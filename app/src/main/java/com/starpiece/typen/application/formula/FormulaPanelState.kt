@@ -1,9 +1,9 @@
 package com.starpiece.typen.application.formula
 
-import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaFailureKind
-import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.document.FormulaDiagnostic
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaFailureKind
+import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.FormulaTarget
 

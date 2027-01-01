@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.viewport.RectPx
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

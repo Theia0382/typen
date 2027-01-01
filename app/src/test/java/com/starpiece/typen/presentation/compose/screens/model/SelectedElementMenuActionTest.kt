@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.core.document.OverlayReorder
+import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

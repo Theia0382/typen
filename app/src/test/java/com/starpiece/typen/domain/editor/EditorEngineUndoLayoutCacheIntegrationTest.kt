@@ -1,13 +1,16 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 통합 테스트 — [EditorEngineImpl] + real [LayoutEngineImpl] 의 Undo / Redo ↔ layout 배선.
@@ -73,11 +76,11 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
     private fun newEngine(): Pair<EditorEngineImpl, LayoutEngineImpl> {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = MockSingleLineBreaker(),
+            lineBreaker = MockSingleLineBreaker(), formulaFonts = TestFormulaFonts, logger = NoOpLogger
         )
         // debounce 비활성화 — 단일 mutation 이 별도 undo entry 로 push 되도록.
         val undoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
         return editorEngine to layoutEngine
     }
 
@@ -91,7 +94,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
     private fun contentWidthOf(layoutEngine: LayoutEngineImpl, page: PermanentPage): Long =
         layoutEngine.computeContentArea(page.pageSettings).width
 
-    private fun firstPermanentPage(document: com.starpiece.typen.core.document.model.Document): PermanentPage =
+    private fun firstPermanentPage(document: com.starpiece.typen.document.model.Document): PermanentPage =
         document.pages.first { it is PermanentPage } as PermanentPage
 
     // =================================================================================

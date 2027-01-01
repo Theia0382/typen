@@ -32,7 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.autosave.SavingState
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 
 /**
  * Editor 화면 상단 AppBar.

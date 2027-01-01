@@ -2,11 +2,11 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -18,8 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [HandwritingRenderer] 의 신규 [StrokeRenderer] interface 시그니처 정합 테스트
@@ -37,7 +37,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  *
  * 본 테스트는 신규 interface method ([StrokeRenderer.render]) 의 시그니처 정합 + 빈 points
  * defensive return + non-empty points 의 정상 path drawPath 호출을 검증한다. module-internal
- * 알고리즘 (DeterministicBrush / variable-width outline path) 의 결정론은 본 테스트 영역
+ * 알고리즘 (BrushProfile / variable-width outline path) 의 결정론은 본 테스트 영역
  * 외 — 별도 module-internal 테스트 영역.
  *
  * @see HandwritingRenderer

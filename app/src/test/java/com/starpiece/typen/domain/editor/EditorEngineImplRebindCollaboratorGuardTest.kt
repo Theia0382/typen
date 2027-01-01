@@ -2,11 +2,12 @@ package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.PageSettings
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [EditorEngineImpl.rebindLayoutEngine] 뒤 모든 협력 객체가 새 엔진을 쓰는지 — 협력 객체가 엔진 참조를
@@ -38,7 +39,7 @@ class EditorEngineImplRebindCollaboratorGuardTest {
     ) {
         val engineA = StubLayoutEngine()
         val engineB = StubLayoutEngine()
-        val editor = EditorEngineImpl(layoutEngine = engineA)
+        val editor = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation())
         prepare(editor)
         editor.rebindLayoutEngine(engineB)
         val engineACallsAtRebind = engineA.totalCalls()

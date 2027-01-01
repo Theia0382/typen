@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.compose.util
 
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaFontIdentity
 import android.text.InputType
 import android.view.KeyEvent as NativeKeyEvent
 import android.view.View
@@ -27,13 +27,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.typography.AndroidLineBreaker
-import com.starpiece.typen.core.typography.AndroidTextMeasurement
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.typography.adapter.android.AndroidTextMeasurement
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import com.starpiece.typen.domain.editor.CursorPolicy
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -42,7 +42,9 @@ import com.starpiece.typen.presentation.compose.screens.editor.handleEditorPrevi
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [ImeInputCoordinator] 의 실 `InputConnection` 종단 주입 instrumented 하니스.
@@ -56,7 +58,7 @@ import com.starpiece.typen.core.document.body.MemoryBodyStore
  * `onValueChange` 를 거쳐 [ImeInputCoordinator.onImeValueChange] 에 도달하는지를 검증한다.
  * `dispatch`/`notifyComposing` 콜백은 실 [EditorViewModel] + 실
  * [com.starpiece.typen.domain.editor.EditorEngineImpl] + 실
- * [com.starpiece.typen.core.layout.LayoutEngineImpl] 로 결선한다(fake 미사용).
+ * [com.starpiece.typen.document.layout.domain.LayoutEngineImpl] 로 결선한다(fake 미사용).
  *
  * `InputConnection` 은 focus 를 쥔 invisible `BasicTextField` 가 등록한 IME 세션을 소유하는
  * 루트 Compose View(`AndroidComposeView`) 로부터 획득한다 — `View.onCreateInputConnection`
@@ -136,7 +138,7 @@ class ImeInputCoordinatorInputConnectionTest {
 
     /**
      * 실 [EditorViewModel] + 실 [EditorEngineImpl] + 실 [LayoutEngineImpl](실 디바이스 Android
-     * Paint 기반 [AndroidTextMeasurement] / [AndroidLineBreaker])을 구동해 [coordinator] 를
+     * Paint 기반 측정 [AndroidTextMeasurement] 과 줄바꿈 [LineBreaker])을 구동해 [coordinator] 를
      * 만든다. Koin scope 를 거치지 않고 `di/ViewModelModule.kt` 의 `EditorDependencies` factory
      * 가 조립하는 것과 동일한 의존성 그래프를 직접 구성한다(production 조립 순서 재현).
      */
@@ -147,16 +149,18 @@ class ImeInputCoordinatorInputConnectionTest {
         // 측정 전용 풀 — 정준 DPI 고정. 이 하네스는 텍스트 측정/줄바꿈만 구동하므로 매체
         // (화면) DPI 는 필요 없다.
         val paintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" })
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
-        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
+        val formulaFonts = object : FormulaFontIdentity { override val fontDigest: String = "instrumented-formula-font" }
+        val textMeasurement = AndroidTextMeasurement(paintPool)
+        val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
+        val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker, formulaFonts = formulaFonts, logger = NoOpLogger)
 
         val document = layoutEngine.layoutDocument(Document.createEmpty())
 
         val policy = CursorPolicy.default()
         val editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs)
+            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
+            pageTranslation = DefaultElementPageTranslation()
         )
 
         viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document, initialBodies = MemoryBodyStore())

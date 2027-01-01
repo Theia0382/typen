@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -14,6 +14,7 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 편집 엔진이 발산 격자([LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 `engineB`)로 상하
@@ -53,7 +54,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(5, 4)) }
         )
-        val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
+        val editorB = EditorEngineImpl(layoutEngine = chain.engineB, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 5)
         val lineIndexAt5 = chain.engineA.locateVisualLine(
             chain.document, chain.p2.id, 5, CursorAffinity.Downstream
@@ -91,7 +92,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
-        val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
+        val editorB = EditorEngineImpl(layoutEngine = chain.engineB, pageTranslation = DefaultElementPageTranslation())
         var result = editorB.execute(
             chain.document,
             Cursor(chain.p2.id, 4),
@@ -136,7 +137,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
-        val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
+        val editorB = EditorEngineImpl(layoutEngine = chain.engineB, pageTranslation = DefaultElementPageTranslation())
 
         val lineIndexAt7Up = chain.engineA.locateVisualLine(
             chain.document, chain.p2.id, 7, CursorAffinity.Downstream

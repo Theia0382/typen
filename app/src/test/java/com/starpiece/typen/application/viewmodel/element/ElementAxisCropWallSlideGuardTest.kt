@@ -1,26 +1,25 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.WallSlide
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.model.HandlePosition
-import com.starpiece.typen.core.layout.testing.wallSlideBeforeMoveLimit
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.WallSlide
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.document.HandlePosition
+import com.starpiece.typen.document.layout.domain.testing.wallSlideBeforeMoveLimit
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +41,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 회전 이미지 crop 이 벽에 닿으면 벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 따른다 — 원본 끝(더 넓힐 수 없는
@@ -244,7 +245,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
             var rule: WallSlide? = null
             for (p in pts) {
                 rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
@@ -305,7 +306,9 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = backgroundScope
+            scope = backgroundScope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         controller.select(image.id)
         controller.enterCropMode()
@@ -321,8 +324,8 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + p.x, grab.y + p.y))
-        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
-        return ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
+        val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
+        return DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
     }
 
     /** 변위 ([dx], [dy]) 의 crop 후보 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect` → `cropFor` → `rebuildCropped`). */
@@ -330,14 +333,14 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + dx, grab.y + dy))
-        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
-        val rect = ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
-        return rebuilder.rebuildCropped(image, rect, ImageCropGeometry.cropFor(rect, source))
+        val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
+        val rect = DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
+        return rebuilder.rebuildCropped(image, rect, DefaultImageCropGeometry().cropFor(rect, source))
     }
 
     /** crop rect 오른변이 source rect 오른변에서 [SLACK] 안인가 (이 가드의 crop 은 source 축 정렬 — 오프셋 0). */
     private fun atFrameRight(e: ImageElement): Boolean {
-        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
         return source.origin.x + source.xAxis.x - e.bounds.right <= SLACK
     }
 
@@ -366,7 +369,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val reference = image.inkBoundsEmu()
         for ((i, r) in results.withIndex()) {
             assertTrue("$label k=${i + 1} 엄격 허용이어야 한다: ${r.inkBoundsEmu()}",
-                ElementPagePlacement.overflowNotIncreased(r.inkBoundsEmu(), reference, A4))
+                DefaultElementPagePlacement().overflowNotIncreased(r.inkBoundsEmu(), reference, A4))
         }
     }
 

@@ -1,13 +1,12 @@
 package com.starpiece.typen.domain.document
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.flowSegmentsBetween
-import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
 
 /**
- * [flowSegmentsBetween] 단위 테스트 — F3 fixture([EditorEngineFixtures.crossFlowF3Document])
+ * [Document.flowSegmentsBetween] 단위 테스트 — F3 fixture([EditorEngineFixtures.crossFlowF3Document])
  * 위의 흐름 구간 분해.
  */
 class FlowSegmentsTest {

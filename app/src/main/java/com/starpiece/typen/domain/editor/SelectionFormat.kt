@@ -1,15 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findRunAtOffset
-import com.starpiece.typen.core.document.flowSegmentsBetween
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.TextFormat
 
 /**
  * 선택 서식을 산출하는 순수 함수 모음.
@@ -31,7 +27,7 @@ internal object SelectionFormat {
     /**
      * [selection] 의 삽입 base 서식.
      *
-     * - **collapsed**: F(커서 문단, [Cursor.charOffset]) — [findRunAtOffset] 의 경계 규약(직전
+     * - **collapsed**: F(커서 문단, [Cursor.charOffset]) — [Paragraph.findRunAtOffset] 의 경계 규약(직전
      *   Run)을 그대로 따른다(editor Spec §20.2 승계 기준).
      * - **비-collapsed**: Document 순서로 정렬한 start 문단에서 `start.charOffset` 이 속하는
      *   **길이 > 0 인 첫 Run**(선택 첫 문자를 포함하는 Run — 전방 경계)의 format. 시작 문단에
@@ -62,7 +58,7 @@ internal object SelectionFormat {
      * ADR-0187).
      *
      * 범위는 서식 적용 명령과 같은 정의를 쓴다: anchor / focus 를 Document 순서로 정렬하고
-     * ([orderSelectionByDocumentPositionOrNull]) 흐름별 구간으로 나눈다([flowSegmentsBetween] —
+     * ([orderSelectionByDocumentPositionOrNull]) 흐름별 구간으로 나눈다([Document.flowSegmentsBetween] —
      * 흐름 횡단 선택 포함, ADR-0134). 그 범위와 겹치는 Run 중 **길이 > 0 인 Run 만** 센다 —
      * 겹침은 Run `[runStart, runEnd)` 와 문단 안 범위 `[rangeStart, rangeEnd)` 의 반열림 교차다.
      * 빈 문단 carrier 등 길이 0 Run 은 보이는 글자가 없어 세지 않는다(서식 적용은 carrier 에도
@@ -239,7 +235,7 @@ internal object SelectionFormat {
      * [charOffset] 을 **포함하는**(경계에서는 다음 Run, zero-length carrier 는 건너뜀) 첫
      * [Run].
      *
-     * [findRunAtOffset] 이 경계에서 직전 Run 을 돌리는 것과 달리, 본 함수는 그 위치에서
+     * [Paragraph.findRunAtOffset] 이 경계에서 직전 Run 을 돌리는 것과 달리, 본 함수는 그 위치에서
      * 시작하거나 그 위치를 내부에 담은 길이 > 0 인 Run 을 찾는다 — 선택 첫 문자의 소유 Run
      * 은 항상 전방이다. 해당 위치 이후 실 문자가 없으면(문단 끝 · 전량 carrier) `null`.
      */

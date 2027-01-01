@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 
 /**
  * insert 탭 스타일 패널 emit 의 라우팅 대상.

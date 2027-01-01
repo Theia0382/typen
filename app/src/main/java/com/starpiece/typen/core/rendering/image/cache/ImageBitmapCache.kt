@@ -3,11 +3,11 @@ package com.starpiece.typen.core.rendering.image.cache
 import android.graphics.Bitmap
 import android.util.LruCache
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.rendering.image.ImageDownscale
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.CompletableDeferred
@@ -74,7 +74,7 @@ import java.lang.ref.WeakReference
  *
  * @param decodeDispatcher 화면 원본 디코드 작업자 — 한 번에 하나만 돌려야 한다. 테스트는 시점을 정하는 디스패처나 요청
  *   자리에서 끝나는 디스패처를 넣는다.
- * @see com.starpiece.typen.core.document.model.ImageElement
+ * @see com.starpiece.typen.document.model.ImageElement
  * @see com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
  */
 class ImageBitmapCache(

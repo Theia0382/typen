@@ -1,24 +1,24 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.domain.editor.engine.traits
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -28,6 +28,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 command 유형별 UndoStack bufferable 분기 검증.
@@ -67,7 +68,8 @@ class EditorEngineImplBufferableTest {
         )
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 

@@ -1,17 +1,16 @@
 package com.starpiece.typen.domain.library.model
 
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.DocumentException
-import com.starpiece.typen.core.document.exception.FileNotFoundException
-import com.starpiece.typen.core.document.exception.IOException
-import com.starpiece.typen.core.document.exception.InputTooLargeException
-import com.starpiece.typen.core.document.exception.InsufficientStorageException
-import com.starpiece.typen.core.document.exception.InvalidTypenFormatException
-import com.starpiece.typen.core.document.exception.InvalidDocumentException
-import com.starpiece.typen.core.document.exception.SerializationException
-import com.starpiece.typen.core.document.exception.UnsupportedFormatVersionException
-import com.starpiece.typen.core.document.exception.failureDiagnosticCode
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.DocumentException
+import com.starpiece.typen.document.FileNotFoundException
+import com.starpiece.typen.document.IOException
+import com.starpiece.typen.document.InputTooLargeException
+import com.starpiece.typen.document.InsufficientStorageException
+import com.starpiece.typen.document.InvalidTypenFormatException
+import com.starpiece.typen.document.InvalidDocumentException
+import com.starpiece.typen.document.SerializationException
+import com.starpiece.typen.document.UnsupportedFormatVersionException
 
 /**
  * 저장 실패의 분류 — 사용자 문면을 고르는 축이다(ADR-0189).
@@ -49,7 +48,7 @@ enum class SaveFailureKind {
  * 운반하고, 표시 계층이 분류로 사용자 문면을 만든다(ADR-0189).
  *
  * @property kind 사용자 문면을 고르는 분류
- * @property diagnostic 진단 코드([failureDiagnosticCode] — 예외 클래스 이름 · 불변식 ID 만, 예외
+ * @property diagnostic 진단 코드([DocumentException.failureDiagnosticCode] — 예외 클래스 이름 · 불변식 ID 만, 예외
  *   메시지는 담지 않는다). 예외가 없는 실패(대상 부재) · 분류 도입 전 레코드는 `null`
  */
 data class SaveFailureReason(val kind: SaveFailureKind, val diagnostic: String?) {
@@ -65,7 +64,7 @@ data class SaveFailureReason(val kind: SaveFailureKind, val diagnostic: String?)
          * 컴파일 오류로 분류 누락이 드러난다. [DocumentException] 밖의 예외는 [SaveFailureKind.INTERNAL].
          */
         fun from(cause: Throwable): SaveFailureReason =
-            SaveFailureReason(classify(cause), failureDiagnosticCode(cause))
+            SaveFailureReason(classify(cause), DocumentException.failureDiagnosticCode(cause))
 
         private fun classify(cause: Throwable): SaveFailureKind = when (cause) {
             is DocumentException -> when (cause) {

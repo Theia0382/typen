@@ -1,9 +1,9 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.Page
 
 /**
  * Renderer Pipeline public API.
@@ -18,11 +18,11 @@ import com.starpiece.typen.core.document.model.Page
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
- * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.core.document.geometry.CoordinateSystem] 책임
+ * - 좌표 변환 (EMU ↔ pixel) — [com.starpiece.typen.document.model.domain.geometry.CoordinateSystem] 책임
  * - Page 격자 합성 단일 위임 — [PageRenderer] 책임 (내부 위임 interface)
  * - Sub-renderer 책임 — [TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  *   [ImageRenderer] / [BackgroundRenderer] 책임
- * - 줄 바꿈 / 페이지 분리 — [com.starpiece.typen.core.layout.LayoutEngine] 책임
+ * - 줄 바꿈 / 페이지 분리 — [com.starpiece.typen.document.LayoutEngine] 책임
  *
  * # 합성 순서 (Renderer spec §11.1)
  *

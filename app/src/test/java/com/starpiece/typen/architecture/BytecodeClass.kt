@@ -19,7 +19,7 @@ import org.objectweb.asm.signature.SignatureVisitor
  * (`androidx.compose.runtime.internal.StabilityInferred`)을 붙여서, 읽으면 모든 층이 androidx 를 쓰는 것으로 나온다. 소스에 쓴
  * 애너테이션은 import 로 보인다.
  *
- * @property name 내부 이름(`com/starpiece/typen/core/document/model/Document`)
+ * @property name 내부 이름(`com/starpiece/typen/document/model/Document`)
  * @property sourceFile 클래스가 나온 소스 파일의 이름. 컴파일러가 적지 않은 클래스는 `null`
  * @property metadata Kotlin 메타데이터 애너테이션의 값. Kotlin 클래스가 아니면 `null`
  * @property uses 쓰는 클래스(내부 이름)와, 메서드 · 필드를 부르면 그 이름. 타입만 쓰면 멤버는 `null`

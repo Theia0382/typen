@@ -8,14 +8,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 원본 디코드가 메모리 부족일 때 [ImageRendererImpl] 의 매체별 처분.
@@ -167,7 +168,7 @@ class ImageRendererImplOutOfMemoryTest : BaseTest() {
     }
 
     private fun render(target: RenderTarget, canvas: Canvas) {
-        val renderer = ImageRendererImpl(imageBitmapCache = cache)
+        val renderer = ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
         renderer.render(canvas, imageElement, RenderMediaContext(target = target, dpi = dpi, bodies = TestBodies.store))
     }
 

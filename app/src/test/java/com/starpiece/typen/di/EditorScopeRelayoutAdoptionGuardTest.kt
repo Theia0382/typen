@@ -1,27 +1,27 @@
 package com.starpiece.typen.di
 
-import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.document.BodyStore
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.layout.testing.assertDisplayConservation
+import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.FormulaTypesetter
+import com.starpiece.typen.document.layout.domain.testing.assertDisplayConservation
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -52,8 +52,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 
 /**
  * Editor 진입점의 **행위** 재-layout 채택 가드 (ADR-0038 규정 1) — `ViewModelModule` 의 scoped
@@ -191,7 +191,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
         }
         startKoin {
             androidContext(ApplicationProvider.getApplicationContext<Context>())

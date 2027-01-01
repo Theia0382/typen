@@ -1,11 +1,12 @@
 package com.starpiece.typen.data.library.thumbnail
 
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.storage.file.moveReplacingAtomically
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentRepository
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.FileOperationException
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,7 +17,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -52,6 +52,7 @@ import java.util.concurrent.ConcurrentHashMap
  * @property cacheDir 앱 캐시 디렉터리 — 썸네일 디스크 캐시의 루트
  * @property dispatcher 생성 작업과 [ensure] 의 파일 존재 확인 I/O 디스패처
  * @property documentRepository [ensure] 가 디스크 파일이 없을 때 본문을 로드하는 문서 저장소
+ * @property fileManager 스테이징 파일로 최종 파일을 원자 교체하는 파일 연산
  * @property sourcePathOf 항목 id → 본문 파일 경로. 항목이 없으면 `null` — [ensure] 가 `null` 을 돌려준다
  * @property commitGenerated 원자 교체를 마친 뒤 부르는 항목 반영(인자는 항목 id). 항목이 없으면 `false` 를
  *   돌려주고, 이 클래스가 방금 만든 최종 파일을 지운다
@@ -63,6 +64,7 @@ internal class LibraryThumbnailLifecycle(
     private val cacheDir: File,
     private val dispatcher: CoroutineDispatcher,
     private val documentRepository: DocumentRepository,
+    private val fileManager: FileManager,
     private val sourcePathOf: (itemId: String) -> String?,
     private val commitGenerated: suspend (itemId: String) -> Boolean,
     private val logger: Logger,
@@ -342,9 +344,9 @@ internal class LibraryThumbnailLifecycle(
      *
      * per-id 직렬화 덕에 id 당 tmp 파일 1개로 충분하다. [ThumbnailGenerator] (Presentation)
      * 에는 tmp 파일을 넘겨 렌더+인코딩만 위임하고 ([ThumbnailGenerator] 계약 무변경), 성공 시
-     * 본 함수(Data)가 [moveReplacingAtomically] 로 최종 경로를 원자 교체한다 — 렌더러가 파일
-     * 수명·교체 정책을 갖지 않는 것이 SRP 정합이고, 교체 절차 자체는 `LocalFileManager` 의
-     * `writeAtomic` 과 같은 단일 정의를 공유한다(DRY). tmp 와 최종 파일이 동일 디렉터리라
+     * 본 함수(Data)가 [FileManager.moveReplacing] 으로 최종 경로를 원자 교체한다 — 렌더러가 파일
+     * 수명·교체 정책을 갖지 않는 것이 SRP 정합이고, 교체 절차 자체는 원자 쓰기([FileManager.writeAtomic])와
+     * 같은 정의를 공유한다(DRY). tmp 와 최종 파일이 동일 디렉터리라
      * 항상 동일 파일시스템 내 rename 이다. 교체가 실패하면 예외를 흡수하고 썸네일을 갱신하지
      * 않는다 — 본 코루틴은 [applicationScope] 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다.
      *
@@ -373,8 +375,8 @@ internal class LibraryThumbnailLifecycle(
         }
 
         try {
-            moveReplacingAtomically(tmpFile, finalFile, logger)
-        } catch (e: IOException) {
+            fileManager.moveReplacing(tmpFile, finalFile)
+        } catch (e: FileOperationException) {
             // 교체 실패는 흡수한다 — 본 코루틴은 applicationScope(CoroutineExceptionHandler 미보유)
             // 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다. 썸네일 미갱신 = 기존 lazy fallback 계약.
             logger.error(TAG, "Failed to replace thumbnail file for itemId=$itemId", e)

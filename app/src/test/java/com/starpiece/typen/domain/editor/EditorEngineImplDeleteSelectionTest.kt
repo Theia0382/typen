@@ -1,11 +1,9 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.plainText
-import com.starpiece.typen.core.document.validation.DocumentValidator
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
 import com.starpiece.typen.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -15,6 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.DeleteSelection] 본문(editor Spec §4.2.4).
@@ -38,7 +37,7 @@ class EditorEngineImplDeleteSelectionTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -115,7 +114,7 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals("Held", paragraphs.single().plainText())
         assertEquals(builder.paragraphIds[0], paragraphs.single().id)
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     @Test
@@ -133,7 +132,7 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals(1, paragraphs.size)
         assertEquals("Heoo", paragraphs.single().plainText())
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     @Test

@@ -20,24 +20,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.inCompositionOrder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.model.unionInkBoundsEmu
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
-import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageViewport
@@ -47,6 +40,8 @@ import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.toMediaRectF
 import com.starpiece.typen.core.rendering.util.ElementChromeColors
 import com.starpiece.typen.presentation.compose.screens.model.ElementHandleMetrics
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 올가미 선 · 묶음 경계 점선의 화면 dp 규격 — 화면 배율과 무관하게 같은 굵기 · 간격으로 보인다. 선 두께는 element 선택
@@ -75,9 +70,9 @@ internal data class LassoDashChrome(val strokeWidthPx: Float, val dashPx: Float,
 /** [LassoChromeMetrics] · 선택 테두리 두께를 이 [density] 로 px 화한 뒤 [scale] 로 역보정한다 — 화면에서 dp 크기로 고정된다. */
 internal fun lassoDashChrome(density: Density, scale: Float): LassoDashChrome = with(density) {
     LassoDashChrome(
-        strokeWidthPx = screenLengthToContentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx(), scale),
-        dashPx = screenLengthToContentPx(LassoChromeMetrics.DASH_DP.dp.toPx(), scale),
-        gapPx = screenLengthToContentPx(LassoChromeMetrics.GAP_DP.dp.toPx(), scale)
+        strokeWidthPx = TransformState.screenLengthToContentPx(ElementHandleMetrics.BOUNDS_BORDER_STROKE_WIDTH_DP.dp.toPx(), scale),
+        dashPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.DASH_DP.dp.toPx(), scale),
+        gapPx = TransformState.screenLengthToContentPx(LassoChromeMetrics.GAP_DP.dp.toPx(), scale)
     )
 }
 
@@ -101,7 +96,7 @@ internal fun bundleDisplay(document: Document, selection: BundleSelection?, move
     selection ?: return null
     val wanted = selection.elementIds.toSet()
     val elements = (document.findPage(selection.ownerPageId) as? PermanentPage)?.overlays
-        ?.inCompositionOrder()
+        ?.let { PageElement.inCompositionOrder(it) }
         ?.filter { it.id in wanted }
         .orEmpty()
     if (elements.isEmpty()) return null
@@ -120,7 +115,7 @@ internal fun movingBundleIds(selection: BundleSelection?, movePreview: BundleMov
  * 전환이면 변위에 든 원점 차가 두 원점의 차와 상쇄된다.
  */
 internal fun bundleLayerTranslationPx(offsetEmu: PointEMU, ownerOrigin: PointPx, sourceOrigin: PointPx, dpi: Float): PointPx =
-    pageLocalToContentPx(offsetEmu, ownerOrigin, dpi) - sourceOrigin
+    PointPx.fromPageLocal(offsetEmu, ownerOrigin, dpi) - sourceOrigin
 
 /**
  * 올가미 묶음 선택 층 — 고른 element 마다 되돌림 강조와 같은 형상 · 색(피크 알파 고정 — 페이드 없음)과, 합집합 잉크 경계의
@@ -190,7 +185,7 @@ internal fun LassoSelectionLayer(
         val d = display ?: return@Box
         val glowCache = remember { RevealGlowPathCache() }
         val sourceOrigin = inputCoordinateResolver.pageOriginContentPx(document, d.pageId, dpi) ?: return@Box
-        val inkBounds = remember(d) { d.elements.unionInkBoundsEmu() }
+        val inkBounds = remember(d) { PageElement.unionInkBoundsEmu(d.elements) }
         val translation: GraphicsLayerScope.() -> Unit = {
             val preview = movePreview()
             val owner = ownerOrigin
@@ -235,7 +230,7 @@ internal fun LassoSelectionLayer(
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer(translation)) {
             val bounds = inkBounds ?: return@Canvas
-            val rect = pageLocalRectToContentPx(bounds, sourceOrigin, dpi)
+            val rect = RectPx.fromPageLocal(bounds, sourceOrigin, dpi)
             applyDash(borderPaint, lassoDashChrome(density, scaleProvider()))
             drawIntoCanvas { composeCanvas ->
                 composeCanvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, borderPaint)
@@ -277,7 +272,7 @@ internal fun drawBundleBodies(
 /**
  * 멈춘 묶음 선택에서 고른 획의 소유 페이지 밖 몫만 그린다 — 페이지 안 몫은 문서 렌더가 이미 그리므로 [pageRectEmu] 를 [dpi] 로
  * 바꾼 page-local 사각형(문서 커밋 렌더와 같은 산출점 [toMediaRectF])의 밖으로만 clip 한다(두 번 그리면 형광펜 같은 반투명 잉크가
- * 진해진다). 잉크 경계([inkBoundsEmu])가 페이지 사각형 안인 획은 그리지 않는다. 도형 · 이미지는 페이지 밖에 걸칠 수 없어 그리지
+ * 진해진다). 잉크 경계([PageElement.inkBoundsEmu])가 페이지 사각형 안인 획은 그리지 않는다. 도형 · 이미지는 페이지 밖에 걸칠 수 없어 그리지
  * 않는다. 페이지 밖에 걸친 획이 없으면 canvas 를 건드리지 않는다. 포괄 갈래가 없어 새 [PageElement] 종류는 이 분기에서 처분을
  * 정해야 컴파일된다.
  *

@@ -40,7 +40,7 @@ internal data class Place(
 /**
  * 옮기지 않은 패키지의 자리 — [prefix] 로 시작하고 [matches] 가 받아들이는 파일이 [place] 에 있다.
  *
- * @property prefix 앱 패키지 아래 경로의 머리(`core/document/`)
+ * @property prefix 앱 패키지 아래 경로의 머리(`domain/editor/`)
  * @property matches 파일 이름으로 더 가르는 조건
  */
 internal class Placement(val prefix: String, val place: Place, val matches: (String) -> Boolean = { true }) {

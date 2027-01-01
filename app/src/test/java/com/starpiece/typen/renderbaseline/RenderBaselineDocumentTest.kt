@@ -2,30 +2,32 @@ package com.starpiece.typen.renderbaseline
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.shape.FillType
-import com.starpiece.typen.core.document.shape.LineCap
-import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.LineJoin
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.formula.TypstFormulaTypesetter
-import com.starpiece.typen.core.formula.testing.HostFormulaFonts
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.FillType
+import com.starpiece.typen.document.LineCap
+import com.starpiece.typen.document.LineDash
+import com.starpiece.typen.document.LineJoin
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
+import com.starpiece.typen.formula.adapter.typst.testing.HostFormulaFonts
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import com.starpiece.typen.formula.adapter.typst.engine.FormulaRecordDecoder
+import com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding
 
 /**
  * 렌더 기준 문서가 비교할 거리를 다 담고 있는지 — 그리는 종류가 하나라도 빠지면 그 종류의 렌더가 바뀌어도 [RenderBaselineTest] 가
@@ -99,7 +101,7 @@ class RenderBaselineDocumentTest {
         fun rewriteDocument() {
             if (RenderBaselineFiles.update != RenderBaselineUpdate.DOCUMENT) return
             writeRenderBaselineDocument(
-                RenderBaselineFiles.document, TypstFormulaTypesetter(HostFormulaFonts, NoOpLogger), HostFormulaFonts,
+                RenderBaselineFiles.document, TypstFormulaTypesetter(HostFormulaFonts, NoOpLogger, timeoutMillis = TypstFormulaTypesetter.DEFAULT_TIMEOUT_MILLIS, engine = TypstNativeBinding(), decoder = FormulaRecordDecoder()), HostFormulaFonts,
             )
         }
     }

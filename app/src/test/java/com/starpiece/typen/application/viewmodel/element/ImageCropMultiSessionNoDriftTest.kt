@@ -3,13 +3,13 @@ package com.starpiece.typen.application.viewmodel.element
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ImageCropGeometry
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -26,9 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * crop 다중 세션 무드리프트 + within-session 무점프 실 경로 가드 (AC2 제약1·제약3 / R6 / R7) —
@@ -101,7 +102,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         val bitmap = bitmap()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(
@@ -187,7 +188,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
-            val s = ImageCropGeometry.sourcePlacement(b, cr)
+            val s = DefaultImageCropGeometry().sourcePlacement(b, cr)
             val f = RectEMU(
                 s.origin.x.toLong(), s.origin.y.toLong(),
                 (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()

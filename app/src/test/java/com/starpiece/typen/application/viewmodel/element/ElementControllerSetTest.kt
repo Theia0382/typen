@@ -1,21 +1,21 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +33,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [ElementControllerSet] hit 단일 권위 단위 테스트.
@@ -70,10 +72,10 @@ class ElementControllerSetTest : BaseTest() {
     }
 
     private fun shapeController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+        ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun imageController(scope: kotlinx.coroutines.CoroutineScope) =
-        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+        ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     // ========================================
     // resolve — type-dispatch

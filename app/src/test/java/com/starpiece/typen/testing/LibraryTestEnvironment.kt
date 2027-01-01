@@ -85,7 +85,7 @@ class LibraryTestEnvironment(
     val filesDir: File = File(tempRoot, "files").apply { mkdirs() }
 
     /**
-     * `filesDir/library` 모방 — production 의 [com.starpiece.typen.core.storage.file.LocalFileManager]
+     * `filesDir/library` 모방 — production 의 [com.starpiece.typen.files.adapter.local.LocalFileManager]
      * 의 baseDir 정책 (`filesDir/library`) 과 동일.
      */
     val libraryDir: File = File(filesDir, "library").apply { mkdirs() }

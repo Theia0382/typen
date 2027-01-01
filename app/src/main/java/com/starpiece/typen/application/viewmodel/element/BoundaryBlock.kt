@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageSides
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSides
 
 /**
  * 조작이 페이지 벽에 막힌 상태 — 편집 화면 경계 막힘 하이라이트의 입력.

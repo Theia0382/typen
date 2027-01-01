@@ -8,9 +8,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +40,7 @@ import org.junit.runner.RunWith
  * - Android 12 (minSdk=31) ~ Android 16 (targetSdk=36) 호환성 검증.
  *
  * @see FontResolver
- * 대응하는 Robolectric 단위 테스트는 `core/typography` 의 `FontResolverTest` 다.
+ * 대응하는 Robolectric 단위 테스트는 `typography` 의 `FontResolverTest` 다.
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest

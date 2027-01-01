@@ -16,9 +16,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.operation.CompletingOperations
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.export.PdfExporter

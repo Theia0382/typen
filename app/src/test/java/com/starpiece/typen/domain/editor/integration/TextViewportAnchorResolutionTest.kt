@@ -2,18 +2,17 @@ package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.plainText
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.captureTextViewportAnchor
 import com.starpiece.typen.core.rendering.resolveTextViewportAnchor
 import com.starpiece.typen.domain.editor.Cursor
@@ -22,6 +21,9 @@ import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * [captureTextViewportAnchor] · [resolveTextViewportAnchor] — 페이지 명령 뒤 화면 유지의 내용 기준
@@ -43,9 +45,11 @@ class TextViewportAnchorResolutionTest {
     private val layoutEngine = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
-    private val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+    private val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
     /** owner(P1~P15 — 4 줄/장) 흐름 + 뒤에 다른 흐름 Q. 배치 완료 문서와 owner · Q 반환. */
     private fun laidOutDocument(): Triple<Document, PermanentPage, PermanentPage> {

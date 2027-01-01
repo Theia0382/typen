@@ -14,10 +14,8 @@ import com.starpiece.typen.application.viewmodel.element.ElementClipboard
 import com.starpiece.typen.application.viewmodel.element.ElementClipboardController
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.core.document.body.strokePointsOf
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.ui.notice.UserNotifier
 import kotlinx.coroutines.Dispatchers
 import org.koin.compose.koinInject
@@ -137,22 +135,24 @@ internal fun rememberEditorSessionParts(
                     pageId,
                     lasso,
                     isCandidate,
-                    editorViewModel.bodies::strokePointsOf
+                    { stroke -> stroke.pointSource(editorViewModel.bodies) }
                 )
             },
             pageRect = pageRect,
+            placement = dependencies.elementPagePlacement,
             scope = sessionScope
         )
     }
     val elementClipboard: ElementClipboard = koinInject()
     val userNotifier: UserNotifier = koinInject()
-    val clipboardController = remember(editorViewModel, elementClipboard, elementClipMarker, userNotifier) {
+    val clipboardController = remember(editorViewModel, elementClipboard, elementClipMarker, userNotifier, dependencies.elementPagePlacement) {
         ElementClipboardController(
             editorViewModel = editorViewModel,
             clipboard = elementClipboard,
             marker = elementClipMarker,
             notifier = userNotifier,
             pageRect = pageRect,
+            placement = dependencies.elementPagePlacement,
             scope = sessionScope,
             workDispatcher = Dispatchers.IO
         )

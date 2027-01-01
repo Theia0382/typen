@@ -5,12 +5,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.common.input.PointerKind
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.presentation.compose.screens.input.resolveInputPointerKind
 import com.starpiece.typen.presentation.compose.screens.input.toGrabBase
 import com.starpiece.typen.presentation.compose.screens.input.toPointPx

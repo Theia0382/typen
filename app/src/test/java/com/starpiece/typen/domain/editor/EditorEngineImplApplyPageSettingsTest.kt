@@ -1,37 +1,36 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
@@ -62,7 +61,7 @@ class EditorEngineImplApplyPageSettingsTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -452,7 +451,7 @@ class EditorEngineImplApplyPageSettingsTest {
     /** Undo 1회 — 용지와 도형 위치가 함께 적용 전으로 돌아온다. */
     @Test
     fun `undo of applyPageSettings restores page size and pushed shape together`() {
-        val undoEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val undoEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         val shape = shapeAt(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
         val (document, cursor, pageId) = documentWith(PageSize.A4.transposed(), listOf(shape))
 

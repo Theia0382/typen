@@ -1,12 +1,12 @@
 package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -24,6 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowTrace
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 편집 명령 실행의 프레임 측정 구간 — [EditorViewModel.dispatch] 가 [EditorEngine.execute] 를 `Typen:dispatch` 구간
@@ -49,9 +52,11 @@ class EditorViewModelDispatchTraceSectionTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        engine = RecordingEngine(EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L)))
+        engine = RecordingEngine(EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()))
         editorViewModel = EditorViewModel(
             editorEngine = engine,
             initialDocument = layoutEngine.layoutDocument(Document.createEmpty())

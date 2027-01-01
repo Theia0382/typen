@@ -1,16 +1,16 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -29,7 +29,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] 의 [EditorViewModel.canUndo] / [EditorViewModel.canRedo] 진실한 boundary
@@ -70,7 +71,8 @@ class EditorViewModelUndoAvailabilityTest {
  // 각 편집을 독립 entry 로 만들어 천이를 결정적으로 검증한다 (프로덕션 무변경, 테스트 한정).
  val engine = EditorEngineImpl(
  layoutEngine = StubLayoutEngine(),
- undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+ pageTranslation = DefaultElementPageTranslation()
  )
  initialDocument = textDocument()
 

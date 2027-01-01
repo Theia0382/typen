@@ -1,12 +1,12 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.model.CaretPosition
-import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.CaretPosition
+import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -16,6 +16,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
@@ -34,7 +35,7 @@ class EditorEngineImplSelectPageTextTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     private fun stubCaretOn(pageId: PageId) {
@@ -179,7 +180,7 @@ class EditorEngineImplSelectPageTextTest {
         override fun execute(document: Document, cursor: Cursor, selection: Selection, command: EditorCommand): EditorResult =
             throw NotImplementedError("Not used in this test")
 
-        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.core.document.fragment.FlowFragment? = null
+        override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.document.FlowFragment? = null
 
         override fun rebindLayoutEngine(layoutEngine: LayoutEngine) = throw NotImplementedError("Not used in this test")
     }

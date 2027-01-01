@@ -5,30 +5,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.formula.FormulaDiagnostic
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaFailureKind
-import com.starpiece.typen.core.document.formula.FormulaLayout
-import com.starpiece.typen.core.document.formula.FormulaLayoutKey
-import com.starpiece.typen.core.document.formula.FormulaRequest
-import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.document.FormulaDiagnostic
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaFailureKind
+import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.FormulaLayoutKey
+import com.starpiece.typen.document.FormulaRequest
+import com.starpiece.typen.document.FormulaTypesetResult
+import com.starpiece.typen.document.FormulaTypesetter
+import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -53,6 +53,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 수식 편집 패널 상태 보유자 — 조판 스케줄(인터럽트 없는 최신 1 건) · 성공만 반영 · 세션 Undo 1 단위 · 닫힘 처분(ADR-0289 ·
@@ -130,12 +131,13 @@ class FormulaPanelViewModelTest {
     private fun editorFor(
         document: Document,
         cursor: Cursor,
-        engineTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter,
+        engineTypesetter: FormulaTypesetter = UnavailableFormulaTypesetter(),
     ): EditorViewModel {
         val engine = EditorEngineImpl(
             layoutEngine = StubLayoutEngine(),
             undoStack = DefaultUndoStack(bufferWindowMs = 0L),
             formulaTypesetter = engineTypesetter,
+            pageTranslation = DefaultElementPageTranslation()
         )
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = TestBodies.store).also {
             it.setDocument(document, cursor, Selection.collapsed(cursor))

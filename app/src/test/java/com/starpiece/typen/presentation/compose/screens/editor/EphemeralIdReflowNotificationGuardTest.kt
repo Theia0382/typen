@@ -7,16 +7,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
@@ -32,9 +32,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
- * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage]
+ * DOCUNOTE-228 Iter02 축 2 — 오버플로 자식 [com.starpiece.typen.document.model.EphemeralPage]
  * id reflow 간 불안정성이 유발하는 `onCurrentPageChanged` 상향 통지 회귀 가드(증상 축, AC2/AC3).
  *
  * # 조립 경계 (DP-5 — Koin·`PageNavigationGuardHarness` 무경유)
@@ -49,7 +53,7 @@ import org.robolectric.annotation.Config
  * 뿐이며, 그 1홉은 기존 ViewModel 테스트 소관이다.
  *
  * 오버플로 자식은 Robolectric 호스팅 밖 순수 JVM 도메인 엔진이 만든다 — Koin / `edgeModule` /
- * `AndroidLineBreaker` 를 전혀 경유하지 않으므로 "측정 stub 아래 자식 미형성" 위험이 원천
+ * `LineBreaker` 를 전혀 경유하지 않으므로 "측정 stub 아래 자식 미형성" 위험이 원천
  * 소멸한다(Investigation §5.2(2)).
  *
  * # 통제 2단 (공허 GREEN 차단)
@@ -91,7 +95,9 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     private fun newDomainEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = singleLineHeightEmu),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** 10 paragraphs / 4-line fit → 부모 + 자식 2개 오버플로 문서. */
@@ -156,7 +162,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      */
     private fun setUpCenteredOnChild(): Scenario {
         val domainEngine = newDomainEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine, pageTranslation = DefaultElementPageTranslation())
 
         val initialDocument = buildOverflowDocument(domainEngine)
         val parentId = initialDocument.pages.filterIsInstance<PermanentPage>().first().id
@@ -295,7 +301,7 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
     @Test
     fun `T-P1 - 점프 요청 소비 전 페이지 불변 reflow 가 끼어들어도 점프가 성립해야 한다`() {
         val domainEngine = newDomainEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = domainEngine, pageTranslation = DefaultElementPageTranslation())
 
         val initialDocument = buildOverflowDocument(domainEngine)
         val parent = initialDocument.pages.filterIsInstance<PermanentPage>().first()

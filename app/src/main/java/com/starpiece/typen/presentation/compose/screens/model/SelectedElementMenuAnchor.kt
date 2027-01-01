@@ -1,10 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.geometry.bottomCenter
-import com.starpiece.typen.core.document.geometry.topCenter
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 
 /**
  * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU)를 산출합니다.

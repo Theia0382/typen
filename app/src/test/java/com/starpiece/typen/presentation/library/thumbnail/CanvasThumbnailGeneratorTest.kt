@@ -1,11 +1,11 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
-import com.starpiece.typen.core.layout.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.assembly.RenderStack
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.typography.adapter.android.FontResolver
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -18,38 +18,38 @@ import android.graphics.RectF
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.generate
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
 import io.mockk.every
 import io.mockk.mockk
 import java.io.ByteArrayOutputStream
@@ -63,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [CanvasThumbnailGenerator] 단위 테스트
@@ -153,7 +154,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         // Robolectric 환경에서 실제 FontResolver 사용
         // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer())
+        stackAssembler = RenderStackAssembler(fontResolver = fontResolver, logger = NoOpLogger, formulaFonts = TestFormulaFonts, formulaRenderer = RecordingFormulaRenderer(), cropGeometry = DefaultImageCropGeometry())
         generator = CanvasThumbnailGenerator(
             renderStackAssembler = stackAssembler,
             width = 100,    // 테스트 속도 위해 작은 사이즈
@@ -729,7 +730,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 좁은 [A4 세로, A4 가로] 2쪽 fixture 에서, 파이프라인 자신의 page-advance translate
      * ([recordTransform.translateCalls] 의 두 번째 항목 — 표면-정합 translate 다음)가 정확히
      * `(0f, 0f)` 이어야 한다. 썸네일 생성기가 첫 page 를
-     * [com.starpiece.typen.core.layout.model.PointPx.ORIGIN] 원점으로 `renderViewport` 에 넘기고,
+     * [com.starpiece.typen.viewport.PointPx.ORIGIN] 원점으로 `renderViewport` 에 넘기고,
      * [com.starpiece.typen.core.rendering.RenderingPipelineImpl.renderViewport] 는 넘겨받은
      * 원점만 소비하기 때문이다 — `renderViewport` 가 문서에서 원점을 스스로 산출하는 회귀(다른 page
      * 의 폭이 썸네일 표면 위치에 새어 들어오는 회귀)가 있었다면 x 가 274.01575 가 된다.
@@ -1115,7 +1116,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * page 원점을 막 벗어난 page-local `x = -3f`(< 0, element 범위 안) 를 CTG-FIT-1 표면 리터럴(`scale = 0.665170f`, `translate = (2.0202f,
      * 0f)`)로 환산하면 표면 `x ≈ 0px` — 400px 폭 안에 남는 극히 좁은 contain-fit **좌측
      * 여백 밴드**(약 2.02px, [CanvasThumbnailGenerator.renderToCanvas] 의
-     * `computeContainPlacement` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
+     * `ContainPlacement.of` 산출) 안이다. `y = 550f` 는 element 세로 범위 안에서
      * 임의로 고른 값이다.
      *
      * 표면은 투명으로 시작하고 페이지 영역만 흰 용지가 칠하므로, 잘린 초과분 자리의 여백 밴드 표본은 투명이다.

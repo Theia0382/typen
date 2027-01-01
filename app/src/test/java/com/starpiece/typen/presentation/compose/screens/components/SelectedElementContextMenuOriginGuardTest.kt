@@ -25,33 +25,33 @@ import com.starpiece.typen.R
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngine
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.screens.TestEditorCanvas
 import com.starpiece.typen.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.typen.presentation.input.InputMode
@@ -72,6 +72,9 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * DOCUNOTE-248 Stage 4 — 층1 실노드 원점·영역 가드 확정판 + P2("Popup = outer Box 직계") 봉인.
@@ -107,7 +110,7 @@ import kotlinx.coroutines.Dispatchers
  * **가로**가 binding axis 여야 한다. `PAGE_WIDTH_EMU`(1000px 상당) / `PAGE_HEIGHT_EMU`(200px
  * 상당)의 커스텀 페이지는 `widthFit = 890*0.92/1000 ≈ 0.819` 가 `heightFit = 1146*0.92/200 ≈
  * 5.27` 보다 작아 가로가 항상 binding 이 된다(marginFactor·binding-axis 산식은
- * [com.starpiece.typen.core.layout.PageSurfaceGeometry] SSoT — 여기서는 그 산식이
+ * [com.starpiece.typen.viewport.ContainPlacement.Companion.of] SSoT — 여기서는 그 산식이
  * 성립시키는 **binding axis 선택**만 이용하고, 최종 clamp 판정은 실노드 측정으로 확인한다).
  * L1-b/L1-c 의 element 중심은 페이지 렌더 영역 **경계 밖**(`FAR_LEFT_CENTER_EMU`/
  * `FAR_RIGHT_CENTER_EMU`, 코드 근거는 그 상수 KDoc)으로 멀찍이 두어, 실측된 popup 폭(단일 삭제
@@ -237,7 +240,7 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val shapeViewModel: ShapeViewModel
         try {
-            shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel)
+            shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
             shapeViewModel.selectShape(shape.id)
         } finally {
             Dispatchers.resetMain()
@@ -476,7 +479,7 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val shapeViewModel: ShapeViewModel
         try {
-            shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel)
+            shapeViewModel = ShapeViewModel(shapeEngine = shapeEngine, editorViewModel = editorViewModel, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
             shapeViewModel.selectShape(shapeId)
         } finally {
             Dispatchers.resetMain()

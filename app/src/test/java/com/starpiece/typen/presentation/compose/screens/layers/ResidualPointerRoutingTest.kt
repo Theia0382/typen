@@ -19,27 +19,27 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.TransformState
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
@@ -47,13 +47,13 @@ import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.EditorInputLayer
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors
@@ -72,6 +72,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 조기 종결 뒤 남은 손가락 — gesture 의 의도 조작이 끝났는데 손가락이 닿아 있으면 잔여 대기로 이어, 두 번째 손가락은
@@ -297,8 +299,8 @@ class ResidualPointerRoutingTest : BaseTest() {
     private fun hostWithShape(): ElementTransformController<ShapeElement> {
         val document = document(listOf(shape))
         val editorViewModel = editorViewModel(document, Selection.collapsed(Cursor(ParagraphId.generate(), 0)))
-        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope)
-        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope)
+        val shapes = ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
+        val images = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), controllerScope)
         val controllers = ElementControllerSet(
             shapes,
             images,

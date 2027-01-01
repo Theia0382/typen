@@ -1,9 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.findRunAtOffset
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.plainText
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
@@ -11,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — Run 경계 착지 SSoT 수렴(editor Spec §20.2 F · editor Spec §20.6) 이후의
@@ -20,7 +18,7 @@ import org.junit.Test
  *
  * - **T38** — 2 Run 경계에서 override 없는 삽입은 직전(bold) Run 에 착지한다.
  * - **T39** — IME `Replace`(Backspace + 재입력) 연쇄에서도 착지 Run 이 유지된다.
- * - **T40** — [com.starpiece.typen.core.document.findRunIndexAtOffset] 과
+ * - **T40** — [com.starpiece.typen.document.model.Paragraph.findRunIndexAtOffset] 과
  *   `ParagraphRunEdits.insert` 착지의 등가 — 도달 가능 fixture 7종. 경계 정책 자체의 판별력은
  *   T38·T39·T41 이 소유하며, 본 테스트는 두 지점이 같은 함수 위에 서 있는지의 수렴
  *   배선을 가드한다.
@@ -36,7 +34,7 @@ class EditorEngineImplRunBoundaryLandingTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -186,7 +184,7 @@ class EditorEngineImplRunBoundaryLandingTest {
     @Test
     fun `T62 - InsertText 는 착지 서식을 debug 로그 1행으로 계측하고 삽입 원문은 포함하지 않는다`() {
         val recordingLogger = RecordingLogger()
-        val loggedEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = recordingLogger)
+        val loggedEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = recordingLogger, pageTranslation = DefaultElementPageTranslation())
         val builder = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf("ab" to TextFormat(bold = true)))
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 2)
 

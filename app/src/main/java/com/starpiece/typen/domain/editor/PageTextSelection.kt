@@ -1,15 +1,11 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.findParentPermanentPage
-import com.starpiece.typen.core.document.flowSegmentsBetween
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.CursorAffinity
 
 /**
  * "표시 페이지가 담는 텍스트 전체" 또는 "선택이 걸친 시각 페이지 전 구간" 을 [Selection] 으로
@@ -52,7 +48,7 @@ internal object PageTextSelection {
      * - [PermanentPage]: `(0,0)` ~ 첫 자식 [EphemeralPage] 의 `flowRange` 시작 tuple(자식이
      *   없으면 flow 끝 `(size,0)`) — 자식 chain 순서 = 흐름 순서(I-PP4 인접 결합)이므로
      *   `ephemeralPageIds.first()` 가 첫 자식이다.
-     * - [EphemeralPage]: 자기 `flowRange`. owner 는 [findParentPermanentPage].
+     * - [EphemeralPage]: 자기 `flowRange`. owner 는 [Document.findParentPermanentPage].
      *
      * **끝점 정규형** — 문단 break 를 범위에 포함하지 않는다: raw 끝 tuple 이 `(Q,0)` 이고
      * `Q` 가 시작 문단 index 보다 크면(문단 경계형 — flow 끝 sentinel `(size,0)` 도 이 규칙에

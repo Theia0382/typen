@@ -7,13 +7,13 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.LineStyle
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -25,9 +25,9 @@ import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [ImageRendererImpl] committed crop 그리기 단위 테스트 — crop rect clip · source 배치 행렬 · 부분 비트맵 src [Rect].

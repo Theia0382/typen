@@ -1,10 +1,9 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.findOwningPermanentPage
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.CaretPosition
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -21,6 +20,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * Collapsed-selection 서식 토글의 end-to-end 통합 테스트.
@@ -59,7 +59,8 @@ class CollapsedFormatPendingIntegrationTest {
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack
+            undoStack = undoStack,
+            pageTranslation = DefaultElementPageTranslation()
         )
     }
 
@@ -478,7 +479,7 @@ class CollapsedFormatPendingIntegrationTest {
      *    bold 로 시드되어 "CD" 가 그 carrier 에 착지 — "CD" 도 bold.
      * 4. paragraph 분할 발생: paragraph 1 = "HelloAB", paragraph 2 = "CD".
      *
-     * @see com.starpiece.typen.core.document.model.Run
+     * @see com.starpiece.typen.document.model.Run
      * @see <a href="/Decisions/ADR-0041-빈문단문자서식carrier불변식">ADR-0041</a>
      */
     @Test

@@ -1,20 +1,22 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockMultiLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `LayoutEngine.promote` 의 `splitMappings` 가 cursor / selection 의 `paragraphId` 를 실제로
@@ -42,7 +44,9 @@ class EditorEnginePromoteCursorRemapGuardTest {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private class Scenario(
@@ -108,7 +112,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
     }
 
     private fun executeAddOverlay(scenario: Scenario, cursor: Cursor, selection: Selection): EditorResult =
-        EditorEngineImpl(layoutEngine = newLayoutEngine()).execute(
+        EditorEngineImpl(layoutEngine = newLayoutEngine(), pageTranslation = DefaultElementPageTranslation()).execute(
             document = scenario.document,
             cursor = cursor,
             selection = selection,
@@ -130,7 +134,7 @@ class EditorEnginePromoteCursorRemapGuardTest {
     @Test
     fun `promote across a paragraph start-side split keeps the cursor paragraphId resolvable`() {
         val scenario = caseBScenario()
-        val editorEngine = EditorEngineImpl(layoutEngine = newLayoutEngine())
+        val editorEngine = EditorEngineImpl(layoutEngine = newLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(
             paragraphId = scenario.originalParagraphId,
             charOffset = 10

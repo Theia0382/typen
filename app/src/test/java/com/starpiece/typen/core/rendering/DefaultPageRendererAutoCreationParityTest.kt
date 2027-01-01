@@ -2,30 +2,30 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.PageTextSlice
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.PageTextSlice
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -36,13 +36,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출 [EphemeralPage] 를 [DefaultPageRenderer] 로
  * 실제 렌더시킨 결과의 렌더 정합 가드 (AC3-c 렌더 축) — 통합 정직성의 **load-bearing** 오라클.
  *
- * [DefaultPageRendererTest] 의 DPR-4 계열은 손조립 [com.starpiece.typen.core.document.model.FlowRange]
+ * [DefaultPageRendererTest] 의 DPR-4 계열은 손조립 [com.starpiece.typen.document.model.FlowRange]
  * 로 "몇 개" paragraph 가 렌더됐는지만 단언한다. 본 클래스는 실 Auto-Creation 이 산출한
  * flowRange 로 렌더한 결과가 **어느 paragraph** 인지까지 단언해, ADR-0023 D1 합집합 모델의
  * fit 경계 시작 자식이 렌더 계층에서도 올바른 뷰포트 슬라이스를 만들어냄을 실증한다.
@@ -159,7 +161,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
 
@@ -310,7 +314,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -390,7 +396,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -441,7 +449,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val result = engine.layoutDocument(doc)
         val parent = result.pages.first { it.id == page.id } as PermanentPage
@@ -521,7 +531,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val coldEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = coldBreaker,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val tr = mockk<TextRenderer>(relaxed = true)
         val renderer = realPageRenderer(coldEngine, tr)

@@ -1,22 +1,22 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
-import com.starpiece.typen.core.storage.serializer.typen.TypenManifest
-import com.starpiece.typen.core.storage.testing.SessionProbe
-import com.starpiece.typen.core.storage.testing.Typen27TestWriter
-import com.starpiece.typen.core.storage.testing.entryChecksum
-import com.starpiece.typen.core.storage.testing.strokesEntryName
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
+import com.starpiece.typen.document.TypenImportInspector
+import com.starpiece.typen.document.TypenManifest
+import com.starpiece.typen.document.storage.adapter.typen.testing.SessionProbe
+import com.starpiece.typen.document.storage.adapter.typen.testing.Typen27TestWriter
+import com.starpiece.typen.document.storage.adapter.typen.testing.entryChecksum
+import com.starpiece.typen.document.storage.adapter.typen.testing.strokesEntryName
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.DeserializationException
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.DeserializationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -27,31 +27,28 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyOrigins
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyOrigins
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.OpenedDocument
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.typen.domain.library.model.LibraryItem
@@ -86,6 +83,16 @@ import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.files.FileOperationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * Library 저장소 · 복구 저장소가 편집 세션 저장소(3.x 판 지연 세션)를 다루는 방식 — 끌어올림, 재결선, 열린 핸들로 읽기,
@@ -127,7 +134,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         File(context.filesDir, "library").deleteRecursively()
         File(context.cacheDir, "library").deleteRecursively()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         serializer = testTypenSerializer()
         documentRepository = CapturingDocumentRepository(LocalDocumentRepository(fileManager, serializer))
         val json = Json {
@@ -136,7 +143,7 @@ class LibrarySessionWiringTest : BaseTest() {
             encodeDefaults = true
         }
         recoveryJson = json
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         recoveryStore = recoveryStoreOn(fileManager)
         thumbnailGenerator = RecordingThumbnailGenerator()
         pdfExporter = GatedPdfExporter()
@@ -206,7 +213,7 @@ class LibrarySessionWiringTest : BaseTest() {
         assertThat(absolute(session.bodies.require(kept.body), kept)).isEqualTo(pointsA2)
         assertThat(after.entryReads).isEqualTo(readsBefore)
         assertThat((session.bodies as BodyOrigins).originOf(added.body))
-            .isInstanceOf(com.starpiece.typen.core.document.body.BodyOrigin.InMemory::class.java)
+            .isInstanceOf(com.starpiece.typen.document.BodyOrigin.InMemory::class.java)
         session.close()
     }
 
@@ -479,6 +486,7 @@ class LibrarySessionWiringTest : BaseTest() {
             cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             dispatcher = Dispatchers.IO,
             documentRepository = documentRepository,
+            fileManager = testFileManager(ApplicationProvider.getApplicationContext()),
             sourcePathOf = { item.sourceUri },
             commitGenerated = { true },
             logger = NoOpLogger,
@@ -491,6 +499,47 @@ class LibrarySessionWiringTest : BaseTest() {
 
         assertThat(thumbnailGenerator.firstStrokePoints.size).isEqualTo(generated)
         assertThat(SessionProbe(session.bodies).isOpen).isFalse()
+    }
+
+    /**
+     * 썸네일 파일의 원자 교체가 실패하면 수명 부품이 그 실패를 흡수한다 — 생성 작업은 앱 수명 범위에서 돌고 그 범위에는 예외
+     * 처리기가 없어, 새는 예외는 앱을 끝낸다. 파일 연산은 교체 실패를 [FileOperationException] 으로 알린다.
+     *
+     * 대조: 같은 조립에서 교체가 성공하면 항목 반영(`commitGenerated`)이 한 번 불린다 — 실패 갈래에서는 불리지 않는다.
+     */
+    @Test
+    fun thumbnailReplaceFailure_isAbsorbedAndNotCommitted() = runBlocking<Unit> {
+        val item = seed()
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> uncaught += e })
+        val realFiles = testFileManager(ApplicationProvider.getApplicationContext())
+        fun lifecycleWith(failMove: Boolean, commits: CopyOnWriteArrayList<String>) = LibraryThumbnailLifecycle(
+            applicationScope = scope,
+            generator = thumbnailGenerator,
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+            dispatcher = Dispatchers.IO,
+            documentRepository = documentRepository,
+            fileManager = object : FileManager by realFiles {
+                override suspend fun moveReplacing(src: File, dst: File) {
+                    if (failMove) throw FileOperationException.Failed("move refused") else realFiles.moveReplacing(src, dst)
+                }
+            },
+            sourcePathOf = { item.sourceUri },
+            commitGenerated = { id -> commits += id; true },
+            logger = NoOpLogger,
+        )
+
+        val failedCommits = CopyOnWriteArrayList<String>()
+        val session = documentRepository.openDocument(item.sourceUri)
+        lifecycleWith(failMove = true, commits = failedCommits).launch(item.id, session.document, session.bodies.share()).join()
+        val okCommits = CopyOnWriteArrayList<String>()
+        lifecycleWith(failMove = false, commits = okCommits).launch(item.id, session.document, session.bodies.share()).join()
+        session.close()
+        scope.cancel()
+
+        assertThat(uncaught).isEmpty()
+        assertThat(failedCommits).isEmpty()
+        assertThat(okCommits).containsExactly(item.id)
     }
 
     /** Import 는 스테이징을 연 세션의 보유를 썸네일에 넘기고(스테이징 파일을 지운 뒤에도 생성이 원본을 읽는다), 생성이 끝나면 닫힌다. */
@@ -531,7 +580,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val external = externalCopyOf(item, "corrupt-body")
         val strokesEntry = ZipFile(external).use { zip -> zip.entries().toList().map { it.name }.first { it.endsWith("/strokes") } }
         corruptEntryInPlace(external, strokesEntry)
-        TypenImportInspector.inspect(external)
+        DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs()).inspect(external)
         val itemsBefore = repository.observeAll().first()
         val filesBefore = baseDir.listFiles { f -> f.name.endsWith(".typen") }!!.map { it.name }.toSet()
 
@@ -630,7 +679,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private suspend fun seed(): LibraryItem {
         val item = repository.createDocument("시드")
         val bodies = MemoryBodyStore()
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val pageA = page(
             createPermanentPage("page a"),
             listOf(
@@ -649,9 +698,9 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun strokeOf(bodies: BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
         val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         bodies.pin(key, body)
-        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, LodFactory.strokeLod(body))
+        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
     }
 
     private fun newStroke(bodies: BodyStore, id: String, points: List<StrokePoint>) = strokeOf(bodies, id, points)
@@ -676,22 +725,22 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun strokesOf(document: Document) = document.pages.flatMap { it.overlays }.filterIsInstance<StrokeElement>()
 
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
-        val source = StrokePoints.of(body, stroke.origin)
+        val source = body.pointSource(stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 
     /** [item] 파일을 새 세션으로 연 문서(원본은 읽지 않는다). */
     private fun reopen(item: LibraryItem): Document =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { it.document }
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { it.document }
 
     private suspend fun requireFresh(item: LibraryItem, stroke: StrokeElement): StrokeBody =
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { opened ->
             opened.bodies.require(strokesOf(opened.document).single { it.id == stroke.id }.body)
         }
 
     /** [item] 파일의 획 · 이미지 원본이 시드 리터럴과 같다 — 새 세션의 `require` 로(먼저 `peek` null). */
     private suspend fun assertSeedBodies(item: LibraryItem) {
-        serializer.open(File(item.sourceUri), com.starpiece.typen.core.storage.serializer.OpenMode.EDIT).use { opened ->
+        serializer.open(File(item.sourceUri), com.starpiece.typen.document.OpenMode.EDIT).use { opened ->
             assertBodies(opened)
         }
     }
@@ -712,7 +761,7 @@ class LibrarySessionWiringTest : BaseTest() {
     private fun containerFile(opened: OpenedDocument): File? = SessionProbe(opened.bodies).file
 
     private fun payloadFile(itemId: String) =
-        File(File(fileManager.getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
+        File(File(testLibraryFiles().getDefaultDirectory(), "recovery"), "$itemId.typen.recovery")
 
     private fun mediaEntryNames(item: LibraryItem): List<String> =
         ZipFile(File(item.sourceUri)).use { zip -> zip.entries().toList().map { it.name }.filter { it.startsWith("media/") } }
@@ -825,11 +874,13 @@ class LibrarySessionWiringTest : BaseTest() {
         serializer = serializer,
         json = recoveryJson,
         baseDirProvider = { baseDir },
-        mainFileNameProvider = fileManager::generateLibraryFileName,
+        mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
     )
 
     private fun repositoryOn(scope: CoroutineScope, json: Json, baseDir: File) = LocalLibraryRepository(
         fileManager = fileManager,
+        libraryFiles = testLibraryFiles(),
+        failureClassifier = AndroidStorageFailureClassifier(),
         documentRepository = documentRepository,
         indexStore = LibraryIndexStore(fileManager = fileManager, json = json, manifestJson = json, baseDirProvider = { baseDir }),
         applicationScope = scope,
@@ -841,6 +892,8 @@ class LibrarySessionWiringTest : BaseTest() {
         recoverySnapshotStore = recoveryStore,
         viewportAnchorStore = InMemoryViewportAnchorStore(),
         pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+        formatDetector = DefaultFormatDetector(),
+        importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
     )
 
     /** 실 문서 저장소 — 연 문서를 기록한다. */

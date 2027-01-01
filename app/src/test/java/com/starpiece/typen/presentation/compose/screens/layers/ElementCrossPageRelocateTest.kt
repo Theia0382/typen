@@ -6,22 +6,19 @@ import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.typen.application.viewmodel.element.ShapeElementRebuilder
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
@@ -29,15 +26,15 @@ import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import com.starpiece.typen.presentation.compose.screens.input.ElementDrag
 import com.starpiece.typen.presentation.compose.screens.input.ElementDragDriver
 import com.starpiece.typen.presentation.compose.screens.input.ElementInputHandler
@@ -45,8 +42,8 @@ import com.starpiece.typen.presentation.compose.screens.input.InputHitResolver
 import com.starpiece.typen.presentation.compose.screens.input.testHitMetrics
 import com.starpiece.typen.presentation.compose.screens.input.testMapping
 import com.starpiece.typen.presentation.gesture.HitTarget
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -63,6 +60,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
@@ -183,7 +183,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val command = ctx.dispatched.single()
 
         // dispatch 를 실 engine 에 적용해 relocate 결과를 봉인한다.
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -247,7 +247,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.finishTransform()
         val command = ctx.dispatched.single()
         assertThat(command).isInstanceOf(EditorCommand.RelocateOverlay::class.java)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
         assertThat(result.document.findOwnerPageId(shape.id)).isEqualTo(page2.id)
@@ -382,7 +382,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.dispatched).hasSize(1)
         val command = ctx.dispatched.single()
 
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -427,7 +427,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val visibleCenter = ctx.controller.rotationCenter()!!
         assertThat(visibleCenter.x).isEqualTo(1_200_000L)   // bounds.center.x + offset(0).
         assertThat(visibleCenter.y).isEqualTo(10_200_000L)  // bounds.center.y + offset(0).
-        val source = ImageCropGeometry.sourcePlacement(image.bounds, image.style.crop)
+        val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
         val sourceCenterY = (source.origin.y + source.yAxis.y / 2).toLong()
         // off-center crop 판별력 — source rect 중심이 가시 중심과 실제로 다름(가드 teeth 확보).
         assertThat(abs(sourceCenterY - visibleCenter.y)).isGreaterThan(geomTolEmu)
@@ -465,7 +465,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.dispatched).hasSize(1)
         val command = ctx.dispatched.single()
 
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(page1.flow.paragraphs.first().id, 0)
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), command)
 
@@ -523,10 +523,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
         every { editorViewModel.dispatch(capture(dispatched)) } answers { }
 
         val shapeSpy = spyk(
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val imageSpy = spyk(
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         val underTest: ElementTransformController<*> = if (useImage) imageSpy else shapeSpy
         val set = ElementControllerSet(shapeSpy, imageSpy)
@@ -607,7 +607,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
         )
 
     /** owner=P1(A4) + P2(A4) fixture. element 는 P1 overlays 에만 귀속. */
-    private fun docWith(element: com.starpiece.typen.core.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+    private fun docWith(element: com.starpiece.typen.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
         val page1 = page(PageId.generate(), listOf(element))
         val page2 = page(PageId.generate(), emptyList())
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
@@ -615,14 +615,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /** P1(A4) + owner=P2(A4) fixture. element 는 P2 overlays 에만 귀속. */
-    private fun docWithOnSecond(element: com.starpiece.typen.core.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+    private fun docWithOnSecond(element: com.starpiece.typen.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
         val page1 = page(PageId.generate(), emptyList())
         val page2 = page(PageId.generate(), listOf(element))
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
         return Triple(document, page1, page2)
     }
 
-    private fun page(pageId: PageId, overlays: List<com.starpiece.typen.core.document.model.PageElement>): PermanentPage {
+    private fun page(pageId: PageId, overlays: List<com.starpiece.typen.document.model.PageElement>): PermanentPage {
         val base = Document.createEmpty().pages.first() as PermanentPage
         return PermanentPage(
             id = pageId,

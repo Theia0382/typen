@@ -2,30 +2,30 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.LineSegment
-import com.starpiece.typen.core.layout.model.PageTextSlice
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.model.ParagraphSliceEntry
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.LineSegment
+import com.starpiece.typen.document.PageTextSlice
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.ParagraphSliceEntry
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -34,7 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.testing.lineSegment
 
 /**
  * [DefaultPageRenderer] 의 걸침 문단(페이지 경계에 걸친 paragraph) 이중 렌더 방지 가드.
@@ -377,7 +378,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val line0 = LineInfo(
             lineIndex = 0,
             segments = listOf(
-                LineSegment(run = run, startOffset = 0, endOffset = half, widthEMU = half * 1_000L)
+                lineSegment(run = run, startOffset = 0, endOffset = half, widthEMU = half * 1_000L)
             ),
             lineHeight = lineHeight,
             baselineOffset = (lineHeight * 0.8).toLong(),
@@ -387,7 +388,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val line1 = LineInfo(
             lineIndex = 1,
             segments = listOf(
-                LineSegment(
+                lineSegment(
                     run = run,
                     startOffset = half,
                     endOffset = text.length,

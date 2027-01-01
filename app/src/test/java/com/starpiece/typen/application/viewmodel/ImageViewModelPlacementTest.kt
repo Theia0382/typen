@@ -6,34 +6,34 @@ import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.testing.ReachabilityProbe
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.image.PixelSize
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -49,15 +49,20 @@ import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.FakeImageIntake
-import com.starpiece.typen.core.document.testing.TestEncodedImageLodEncoder
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.testing.mediaBytes
+import com.starpiece.typen.document.model.domain.testing.TestEncodedImageLodEncoder
+import com.starpiece.typen.document.model.domain.testing.TestImageLodEncoder
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.testing.mediaBytes
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -109,12 +114,15 @@ class ImageViewModelPlacementTest : BaseTest() {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         editorViewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(
                 layoutEngine = layoutEngine,
-                undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+                undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+                pageTranslation = DefaultElementPageTranslation()
             ),
             initialDocument = a4AndA5Document(),
             initialBodies = TestBodies.store
@@ -125,7 +133,9 @@ class ImageViewModelPlacementTest : BaseTest() {
             editorViewModel = editorViewModel,
             contentResolver = contentResolver,
             imageIntake = intake,
-            imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) }
+            imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) },
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
     }
 
@@ -428,7 +438,7 @@ class ImageViewModelPlacementTest : BaseTest() {
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
         // 본문 저장소는 풀린 키의 항목을 다음 접근에서 정리한다 — 기다리는 동안 저장소를 읽어 정리를 일으킨다.
         assertWithMessage("원본 키가 풀린 뒤 저장소를 읽었는데 고른 이미지의 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKeys.newStroke()) }).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { editorViewModel.bodies.peek(BodyKey.newStroke()) }).isTrue()
     }
 
     @Test
@@ -436,7 +446,7 @@ class ImageViewModelPlacementTest : BaseTest() {
         val (key, bytes) = prepareWithGhostAndReferences()
 
         assertThat(ReachabilityProbe.awaitCollected(key)).isFalse()
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        editorViewModel.bodies.peek(BodyKey.newStroke())
         assertThat(ReachabilityProbe.awaitCollected(bytes)).isFalse()
     }
 
@@ -521,13 +531,15 @@ class ImageViewModelPlacementTest : BaseTest() {
     private fun imageViewModelOver(store: MemoryBodyStore): ImageViewModel = ImageViewModel(
         imageEngine = ImageEngineImpl(),
         editorViewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L)),
+            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = a4AndA5Document(),
             initialBodies = store
         ),
         contentResolver = contentResolver,
         imageIntake = intake,
-        imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) }
+        imageLodEncoder = ImageLodEncoder { lodEncoder.encode(it) },
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     /** 이 ViewModel 로 준비를 시작하고 IO 홉 뒤 main 작업까지 끝날 때까지 main 루퍼를 돌린다. 완료 콜백 값을 돌려준다. */

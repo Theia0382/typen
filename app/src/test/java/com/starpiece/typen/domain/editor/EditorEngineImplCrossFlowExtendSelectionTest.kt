@@ -1,11 +1,12 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — `ExtendSelection` 이 `PermanentPage`(흐름) 경계를 넘어 selection 을 확장한다.
@@ -23,7 +24,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
     fun `E-1 collapsed at A1,5 Shift-Right extends focus across the A-M flow boundary`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val start = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 5) // A1 "Alpha" 끝
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -46,7 +47,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
         val anchor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 5) // A1 끝
         val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 0) // Mid1 시작
         val selection = Selection(anchor = anchor, focus = focus)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -75,7 +76,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             segmentIndex = 0,
             charOffset = 3
         )
-        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -107,7 +108,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             segmentIndex = 0,
             charOffset = 2
         )
-        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -131,7 +132,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
     fun `E-5 collapsed at B0,0 Shift-Left extends focus backward across the empty flow E into Mid2 end`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val start = Cursor(paragraphId = builder.paragraphIds[4], charOffset = 0) // B0 "World" 시작
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -153,7 +154,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val anchor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 2) // A0
         val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 1) // Mid1
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation())
         val shiftLeft = EditorCommand.ExtendSelection(
             target = CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
         )
@@ -196,7 +197,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             segmentIndex = 0,
             charOffset = 2
         )
-        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,

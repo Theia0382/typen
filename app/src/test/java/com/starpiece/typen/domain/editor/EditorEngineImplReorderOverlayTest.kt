@@ -1,23 +1,23 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -26,13 +26,14 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 [EditorCommand.ReorderOverlay] 본문.
  *
  * # 검증 영역
  *
- * - Success — `overlays.reordered(...)` 결과 리스트 리터럴 + `flow` / `pageSettings` /
+ * - Success — `PageElement.reordered(...)` 결과 리스트 리터럴 + `flow` / `pageSettings` /
  *   cursor / selection 인스턴스 보존.
  * - NoOp 3종 — Page not found / EphemeralPage 입력 / 이웃 부분열 끝 원소(더 옮길 곳 없음).
  *   NoOp 은 `result.document` 가 입력과 같은 인스턴스이고 `canUndo` 가 바뀌지 않는다.
@@ -54,7 +55,7 @@ class EditorEngineImplReorderOverlayTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -236,7 +237,8 @@ class EditorEngineImplReorderOverlayTest {
         var nowMs = 1_000L
         val bufferedEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs }),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
@@ -261,7 +263,8 @@ class EditorEngineImplReorderOverlayTest {
         var nowMs = 1_000L
         val engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs }),
+            pageTranslation = DefaultElementPageTranslation()
         )
         val s1Id = ElementId("S1")
         val i1Id = ElementId("I1")

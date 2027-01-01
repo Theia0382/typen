@@ -1,28 +1,26 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
-import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.image.isAlignedToImageAxes
-import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.Vec2
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -44,6 +42,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [ElementTransformController] 자르기 모드의 crop rect 회전 · crop rect 이동 단위 테스트.
@@ -100,7 +100,9 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
             editorViewModel = editorViewModel,
             rebuilder = ImageElementRebuilder(),
             elementType = ImageElement::class,
-            scope = scope
+            scope = scope,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
 
     private val quarterTurned = RectEMU(1_500_000L, 1_375_000L, 4_500_000L, 3_625_000L)
@@ -336,7 +338,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         controller.beginTransform()
         assertEquals(90f, controller.rotate(88.0, snap = true))
         controller.finishTransform()
-        assertTrue("전제 — 90° 에 붙은 crop 은 나란함", controller.selectedElement.value!!.style.crop.isAlignedToImageAxes())
+        assertTrue("전제 — 90° 에 붙은 crop 은 나란함", ImageCrop.isAlignedToImageAxes(controller.selectedElement.value!!.style.crop))
 
         controller.beginTransform()
         controller.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(1_500_000L, 1_375_000L), PointEMU(1_700_000L, 1_500_000L))
@@ -347,7 +349,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         val crop = controller.selectedElement.value!!.style.crop
         assertNotEquals("전제 — crop 이 실제로 바뀌었다", quarterTurnedCrop, crop)
-        assertTrue("crop 마크 · 이동 뒤에도 나란함 — $crop", crop.isAlignedToImageAxes())
+        assertTrue("crop 마크 · 이동 뒤에도 나란함 — $crop", ImageCrop.isAlignedToImageAxes(crop))
     }
 
     // ========================================
@@ -609,7 +611,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
     private fun screenCorners(e: ImageElement): List<Vec2> {
         val center = Vec2((e.bounds.left + e.bounds.right) / 2.0, (e.bounds.top + e.bounds.bottom) / 2.0)
         val offset = Vec2(e.transform.offsetX.toDouble(), e.transform.offsetY.toDouble())
-        val source = ImageCropGeometry.sourcePlacement(e.bounds, e.style.crop)
+        val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
         return listOf(source.map(0.0, 0.0), source.map(1.0, 0.0), source.map(1.0, 1.0), source.map(0.0, 1.0)).map { local ->
             center + offset + e.transform.linear(local - center)
         }

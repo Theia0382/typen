@@ -4,14 +4,14 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.core.rendering.handwriting.rendering.HandwritingRenderer
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginal
@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 도형 · 이미지 · 획 렌더러가 픽셀 환산에 **매체 문맥의 dpi**([RenderMediaContext.dpi])를 쓴다는 성질 — 한 프레임의
@@ -64,7 +65,7 @@ class RendererMediaContextDpiTest : BaseTest() {
 
     @Test
     fun `image renderer handles convert with the media context dpi of each render`() {
-        val renderer = ImageRendererImpl(ImageBitmapCache())
+        val renderer = ImageRendererImpl(ImageBitmapCache(), cropGeometry = DefaultImageCropGeometry())
         val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, inch, inch),
@@ -90,7 +91,7 @@ class RendererMediaContextDpiTest : BaseTest() {
 
     @Test
     fun `image renderer body converts with the media context dpi of each render`() {
-        val renderer = ImageRendererImpl(undecodableCache())
+        val renderer = ImageRendererImpl(undecodableCache(), cropGeometry = DefaultImageCropGeometry())
         val image = probeImage()
 
         val first = mockk<Canvas>(relaxed = true)
@@ -104,7 +105,7 @@ class RendererMediaContextDpiTest : BaseTest() {
 
     @Test
     fun `image renderer crop preview converts with the media context dpi of each render`() {
-        val renderer = ImageRendererImpl(undecodableCache())
+        val renderer = ImageRendererImpl(undecodableCache(), cropGeometry = DefaultImageCropGeometry())
         val image = probeImage()
         val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
 

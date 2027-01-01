@@ -18,7 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest

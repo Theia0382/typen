@@ -1,12 +1,11 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 원본 비트맵 보존 범위의 띠 폭 — 화면 주축 길이의 배수. 화면을 주 스크롤 방향 양쪽으로 이만큼 넓힌 띠에 걸친 이미지의 원본
@@ -27,11 +26,11 @@ fun retentionBand(visible: ClosedFloatingPointRange<Float>): ClosedFloatingPoint
  *
  * - [visiblePages] (콘텐츠 Canvas 가 그리는 가시 페이지)의 이미지 전부 — 가시 페이지는 통째로 그리므로 화면 밖 가장자리의
  *   이미지도 그린다.
- * - [bandPages] 가운데 가시 페이지가 아닌 페이지의 이미지 중, 표시 범위([displayBoundsEmu] — 회전 반영 축 정렬 상자)의
+ * - [bandPages] 가운데 가시 페이지가 아닌 페이지의 이미지 중, 표시 범위([PageElement.displayBoundsEmu] — 회전 반영 축 정렬 상자)의
  *   주축 구간이 [band] 와 겹치는(교차 길이 > 0) 것.
  *
  * 주축만 본다 — 가시 페이지 culling 도 주축 구간 교차만 보고, 페이지는 통째로 그려져 교차축 위치는 그리기 여부와 무관하다.
- * 표시 범위(page-local EMU)는 위치 합성 함수 [pageLocalRectToContentPx] 로 그 페이지 원점 위 content px 사각형에 놓고, 그 주축
+ * 표시 범위(page-local EMU)는 위치 합성 함수 [RectPx.fromPageLocal] 로 그 페이지 원점 위 content px 사각형에 놓고, 그 주축
  * 구간을 [band] 와 비교한다.
  *
  * element 종류 분기에 포괄 갈래가 없다 — 원본 비트맵을 가지는 새 종류는 보존 참여 여부를 정해야 컴파일된다.
@@ -64,7 +63,7 @@ fun originalBitmapRetentionKeys(
         for (element in viewport.page.overlays) {
             when (element) {
                 is ImageElement -> {
-                    val rect = pageLocalRectToContentPx(element.displayBoundsEmu(), viewport.pageOriginContentPx, dpi)
+                    val rect = RectPx.fromPageLocal(element.displayBoundsEmu(), viewport.pageOriginContentPx, dpi)
                     val start = axis.main(rect.left, rect.top)
                     val end = axis.main(rect.right, rect.bottom)
                     if (start < band.endInclusive && end > band.start) keys += element.body

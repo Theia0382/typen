@@ -2,8 +2,8 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.core.testing.BaseTest

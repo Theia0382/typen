@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,9 +15,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.absolutePoints
+import com.starpiece.typen.document.model.domain.testing.absolutePoints
 import io.mockk.every
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.core.testing.BaseTest
 
 /**

@@ -7,11 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.layout.contentRectToPageLocalPx
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.rendering.CropDim
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
@@ -212,7 +211,7 @@ internal fun drawImageLayerContent(
             // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
             if (cropDim != null) {
                 val dim = CropDim(
-                    outerPx = contentRectToPageLocalPx(cropDim.outerContentPx, ownerPageOriginContentPx),
+                    outerPx = cropDim.outerContentPx.toPageLocal(ownerPageOriginContentPx),
                     strongArgb = cropDim.strongArgb,
                     lightArgb = cropDim.lightArgb
                 )

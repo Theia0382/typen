@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.preferences
 
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 import kotlinx.coroutines.flow.Flow
 
 /**

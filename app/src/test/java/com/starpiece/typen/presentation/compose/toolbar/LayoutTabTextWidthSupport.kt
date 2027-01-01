@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.ui.unit.fontscaling.FontScaleConverterFactory
-import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.typography.adapter.android.FontResolver
 import java.io.File
 
 /**
@@ -74,7 +74,7 @@ internal class SfntAdvanceMetrics(
 
 /**
  * 비압축 sfnt(TrueType/OpenType) 바이트열에서 `head`·`hhea`·`hmtx`·`cmap` 만 판독한다. 앱 내장 폰트
- * 자산(`core/typography` 의 `.otf` 파일)은 WOFF 압축이 아닌 원본 sfnt 컨테이너다.
+ * 자산(`typography` 의 `.otf` 파일)은 WOFF 압축이 아닌 원본 sfnt 컨테이너다.
  */
 internal object SfntAdvanceParser {
 

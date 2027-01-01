@@ -1,8 +1,8 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-// PageSettings 의 실제 코드 SSoT 는 core.document.model.PageSettings 이다.
-import com.starpiece.typen.core.document.model.PageSettings
+// PageSettings 의 실제 코드 SSoT 는 document.PageSettings 이다.
+import com.starpiece.typen.document.PageSettings
 
 /**
  * 페이지 배경 sub-renderer interface.

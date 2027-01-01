@@ -6,18 +6,18 @@ import androidx.compose.ui.unit.Density
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.element.BundleMovePreview
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ShapeRenderer
@@ -51,7 +51,7 @@ class LassoSelectionLayerTest : BaseTest() {
     private val shape = RenderingFixtures.buildShapeOverlay(zOrder = 1)
     private val image = RenderingFixtures.buildImageOverlay(zOrder = 3)
 
-    private fun document(overlays: List<com.starpiece.typen.core.document.model.PageElement>): Document {
+    private fun document(overlays: List<com.starpiece.typen.document.model.PageElement>): Document {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = pageId,

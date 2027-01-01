@@ -1,24 +1,19 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.inCompositionOrder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.unionInkBoundsEmu
-import com.starpiece.typen.core.document.model.translatedBy
-import com.starpiece.typen.core.layout.ElementPagePlacement
-import com.starpiece.typen.core.layout.PageSides
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.PageSides
 import com.starpiece.typen.domain.editor.EditorCommand
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,6 +99,7 @@ data class LassoPathState(val ownerPageId: PageId, val points: List<PointEMU>)
  * @param elementControllers 단일 선택 진입(도형 · 이미지 하나일 때)과 선택 해제.
  * @param hitTestLasso 올가미 판정 — `(pageId, lasso, isCandidate) -> 걸친 element(합성 순서)`.
  * @param pageRect 페이지 사각형(page-local EMU) — 묶음 이동의 벽. 없으면 벽 없이 따른다.
+ * @param placement 묶음 이동의 벽 규칙 · 끌기 한도 산식.
  * @param scope 문서 관찰 수명 (편집 화면 수명).
  */
 class LassoSelectionController(
@@ -111,6 +107,7 @@ class LassoSelectionController(
     private val elementControllers: ElementControllerSet,
     private val hitTestLasso: (pageId: PageId, lasso: List<PointEMU>, isCandidate: (PageElement) -> Boolean) -> List<PageElement>,
     private val pageRect: (PageId) -> RectEMU?,
+    private val placement: ElementPagePlacement,
     scope: CoroutineScope
 ) {
 
@@ -186,7 +183,7 @@ class LassoSelectionController(
     fun select(ownerPageId: PageId, elementIds: List<ElementId>): LassoOutcome {
         val wanted = elementIds.toSet()
         val elements = overlaysOf(editorViewModel.document.value, ownerPageId)
-            ?.inCompositionOrder()
+            ?.let { PageElement.inCompositionOrder(it) }
             ?.filter { it.id in wanted }
             .orEmpty()
         return applyOutcome(ownerPageId, elements)
@@ -222,7 +219,7 @@ class LassoSelectionController(
     fun beginMove() {
         val selected = _selection.value ?: return
         val elements = elementsOf(editorViewModel.document.value, selected) ?: return
-        val grabVisible = elements.unionInkBoundsEmu() ?: return
+        val grabVisible = PageElement.unionInkBoundsEmu(elements) ?: return
         val page = pageRect(selected.ownerPageId)
         moveSession = MoveSession(
             sourcePageId = selected.ownerPageId,
@@ -328,7 +325,7 @@ class LassoSelectionController(
         elementControllers.deselectAll()
         val selection = BundleSelection(ownerPageId, hits.map { it.id })
         _selection.value = selection
-        _boundsEmu.value = hits.unionInkBoundsEmu()
+        _boundsEmu.value = PageElement.unionInkBoundsEmu(hits)
         _menuRequest.value = true
         return LassoOutcome.Bundle(selection)
     }
@@ -342,7 +339,7 @@ class LassoSelectionController(
             session.deltaX = session.intentX
             session.deltaY = session.intentY
         } else {
-            val move = ElementPagePlacement.bundleMoveDelta(
+            val move = placement.bundleMoveDelta(
                 grabVisible,
                 page,
                 PointEMU(session.intentX, session.intentY),
@@ -367,7 +364,7 @@ class LassoSelectionController(
         if (elements == null) {
             clear()
         } else {
-            _boundsEmu.value = elements.unionInkBoundsEmu()
+            _boundsEmu.value = PageElement.unionInkBoundsEmu(elements)
         }
     }
 

@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.presentation.compose.screens.model.SelectionHandleAnchors

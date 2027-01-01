@@ -1,7 +1,7 @@
 package com.starpiece.typen.data.library
 
 import android.os.Looper
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason

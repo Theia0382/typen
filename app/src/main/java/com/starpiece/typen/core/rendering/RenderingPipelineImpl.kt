@@ -1,9 +1,9 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.Page
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.Page
 
 /**
  * [RenderingPipeline] 의 표준 구현체.

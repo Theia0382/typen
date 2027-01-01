@@ -1,27 +1,25 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +37,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 리사이즈·crop 이 페이지 벽을 따라 미끄러지는지 가드한다 — 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를
@@ -352,7 +352,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     }
 
     private fun overflowNotIncreased(candidate: RectEMU, reference: RectEMU): Boolean =
-        com.starpiece.typen.core.layout.ElementPagePlacement.overflowNotIncreased(candidate, reference, A4)
+        com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement().overflowNotIncreased(candidate, reference, A4)
 
     private fun topRightOf(image: ImageElement): PointEMU = image.transform.transformedCorners(image.bounds)[1]
 
@@ -364,14 +364,18 @@ class ElementWallSlideGuardTest : BaseTest() {
         editorViewModel = editorViewModel,
         rebuilder = ShapeElementRebuilder(),
         elementType = ShapeElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun imageController(scope: CoroutineScope) = ElementTransformController(
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
-        scope = scope
+        scope = scope,
+        placement = DefaultElementPagePlacement(),
+        cropGeometry = DefaultImageCropGeometry()
     )
 
     private fun rectangle(

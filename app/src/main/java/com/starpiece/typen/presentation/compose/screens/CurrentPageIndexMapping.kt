@@ -1,8 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.core.document.pageNumberOf
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
 
 /**
  * 1-based 평탄 인덱스 ↔ [PageId] 사상의 판정 (renderer Spec §16.5). 부수효과 없음.
@@ -22,7 +21,7 @@ internal fun computeCurrentPageIndex(
     lastValidIndex: Int
 ): Int {
     if (currentPageId == null) return 1
-    pages.pageNumberOf(currentPageId)?.let { return it }
+    Page.pageNumberOf(pages, currentPageId)?.let { return it }
     if (lastValidIndex < 1 || pages.isEmpty()) return 1
     return lastValidIndex.coerceAtMost(pages.size)
 }

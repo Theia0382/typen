@@ -7,7 +7,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import com.starpiece.typen.BuildConfig
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.ui.util.isSystemPointerCancel
 import com.starpiece.typen.platform.logging.android.AndroidLogger

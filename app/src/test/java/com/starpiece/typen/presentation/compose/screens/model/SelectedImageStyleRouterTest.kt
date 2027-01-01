@@ -1,18 +1,18 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
 import com.starpiece.typen.application.viewmodel.ImageViewModel
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.LineStyle
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.core.testing.BaseTest
 
 /**

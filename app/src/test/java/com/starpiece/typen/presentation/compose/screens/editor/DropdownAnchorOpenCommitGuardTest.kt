@@ -10,7 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.toolbar.LayoutTabTestTags
 import org.junit.Rule

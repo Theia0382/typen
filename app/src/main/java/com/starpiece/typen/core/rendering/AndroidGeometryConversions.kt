@@ -3,15 +3,15 @@ package com.starpiece.typen.core.rendering
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * Android 의 좌표 타입 ↔ 이 앱의 좌표 타입 변환 Extension Function
  *
- * 앱의 좌표 타입(RectPx · PointPx · RectEMU)은 Android 를 쓰지 않는 문서 모델(`core/document`)에 있어 Android 의 RectF / Rect /
+ * 앱의 좌표 타입(RectPx · PointPx · RectEMU)은 Android 를 쓰지 않는 문서 모듈(`document`)에 있어 Android 의 RectF / Rect /
  * PointF 를 모릅니다. 둘 사이의 변환은 Android 를 쓰는 렌더링 쪽(이 파일)이 맡습니다.
  *
  * 변환 API:
@@ -21,9 +21,9 @@ import com.starpiece.typen.core.layout.model.RectPx
  * - `pointPx.toAndroidPointF()`
  * - `rectEMU.toMediaRectF(dpi)`
  *
- * @see com.starpiece.typen.core.layout.model.RectPx
- * @see com.starpiece.typen.core.layout.model.PointPx
- * @see com.starpiece.typen.core.document.geometry.RectEMU
+ * @see com.starpiece.typen.viewport.RectPx
+ * @see com.starpiece.typen.viewport.PointPx
+ * @see com.starpiece.typen.document.RectEMU
  */
 
 // ============================================================================

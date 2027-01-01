@@ -3,8 +3,8 @@ package com.starpiece.typen.presentation.compose.util
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.CaretPosition
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorPrecedingText
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -17,7 +17,7 @@ import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.CountingUndoGroupEditorEngine
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.RectEMU
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -29,7 +29,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [ImeInputCoordinator] 의 모델 관측 재동기 회귀 방지 하니스 — 실 [EditorViewModel] + 실
@@ -74,7 +75,8 @@ class ImeInputCoordinatorResyncTest {
         }
         val realEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+            undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+            pageTranslation = DefaultElementPageTranslation()
         )
         countingEngine = CountingUndoGroupEditorEngine(realEngine)
         viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document, initialBodies = TestBodies.store)

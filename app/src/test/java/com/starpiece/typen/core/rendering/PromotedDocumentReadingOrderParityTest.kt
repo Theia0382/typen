@@ -2,21 +2,21 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.LineInfo
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.PromotionFixtures
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.LineInfo
+import com.starpiece.typen.document.ParagraphLineLayout
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.PromotionFixtures
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -26,7 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 격상(promote) 산출 [Document] 를 `Document.pages` 시각 순서로 실제 [DefaultPageRenderer] 로
@@ -120,7 +122,9 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = engine.layoutDocument(doc)

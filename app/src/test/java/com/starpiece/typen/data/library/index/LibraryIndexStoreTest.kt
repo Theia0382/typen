@@ -2,14 +2,14 @@ package com.starpiece.typen.data.library.index
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenFormat
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentMetadata
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentMetadata
 import com.starpiece.typen.domain.library.model.LibraryItem
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -21,6 +21,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [LibraryIndexStore] 단위 테스트
@@ -64,7 +66,7 @@ class LibraryIndexStoreTest : BaseTest() {
  }
 
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
- fileManager = LocalFileManager(context)
+ fileManager = testFileManager(context)
  typenSerializer = testTypenSerializer()
 
  indexJson = Json {
@@ -78,7 +80,7 @@ class LibraryIndexStoreTest : BaseTest() {
  encodeDefaults = true
  }
 
- baseDir = File(fileManager.getDefaultDirectory())
+ baseDir = File(testLibraryFiles().getDefaultDirectory())
  baseDir.mkdirs()
 
  indexStore = LibraryIndexStore(
@@ -138,7 +140,7 @@ class LibraryIndexStoreTest : BaseTest() {
  * `Document.metadata.displayName` 사전 갱신 후 표시명 인자 없는 `serialize` 호출.
  */
  private suspend fun writeTypenFile(id: String, displayName: String): File {
- val fileName = fileManager.generateLibraryFileName(id)
+ val fileName = testLibraryFiles().generateLibraryFileName(id)
  val target = File(baseDir, fileName)
  val emptyDoc = Document.createEmpty()
  val docWithDisplayName = Document(

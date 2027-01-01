@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.document.model.StrokeElement
 
 /**
  * 손글씨 sub-renderer interface.

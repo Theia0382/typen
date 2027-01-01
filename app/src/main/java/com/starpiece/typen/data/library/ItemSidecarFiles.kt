@@ -1,6 +1,6 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.storage.file.FileManager
+import com.starpiece.typen.files.FileManager
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

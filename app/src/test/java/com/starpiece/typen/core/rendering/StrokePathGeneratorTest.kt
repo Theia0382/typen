@@ -3,13 +3,12 @@ package com.starpiece.typen.core.rendering
 import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.DeterministicBrush
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,11 +17,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.geometry.PointEMU
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.PointEMU
 
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증
@@ -34,12 +32,12 @@ import com.starpiece.typen.core.document.geometry.PointEMU
  * - B. 외곽선 포인트 정확성 (법선 오프셋, 가변 굵기, 필압별 너비, 대칭성)
  * - C. Catmull-Rom 보간 검증 (데이터 포인트 통과, 2포인트 직선 퇴화)
  * - D. 성능 벤치마크 (100/500/1000 포인트)
- * - E. DeterministicBrush 통합 검증 (SSoT 사용, PRESSURE_PEN 프로파일)
+ * - E. BrushProfile 통합 검증 (SSoT 사용, PRESSURE_PEN 프로파일)
  * - F. 결정론성 검증 (동일 입력 동일 결과)
  * - G. 다양한 baseWidth 조합
  *
  * @see StrokePathGenerator
- * @see DeterministicBrush
+ * @see com.starpiece.typen.document.BrushProfile
  */
 @RunWith(RobolectricTestRunner::class)
 class StrokePathGeneratorTest : BaseTest() {
@@ -531,20 +529,20 @@ class StrokePathGeneratorTest : BaseTest() {
     }
 
     // ================================================================
-    // E. DeterministicBrush 통합 검증
+    // E. BrushProfile 통합 검증
     // ================================================================
 
     @Test
-    fun `DeterministicBrush SSoT 사용 확인 - PRESSURE_PEN 프로파일`() {
-        // DeterministicBrush로 계산한 예상 halfWidth와 outline 실제 폭 비교
+    fun `BrushProfile SSoT 사용 확인 - PRESSURE_PEN 프로파일`() {
+        // BrushProfile 로 계산한 예상 halfWidth와 outline 실제 폭 비교
         val pressure = 0.7f
         val baseWidth = 4.0f
         val points = createHorizontalPoints(count = 5, pressure = pressure)
         val stroke = createStroke(points = points, penType = PenType.PRESSURE_PEN, baseWidth = baseWidth)
 
-        // 예상 halfWidth (DeterministicBrush SSoT)
-        val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
-        val expectedWidthPt = DeterministicBrush.calculateWidth(profile, baseWidth, pressure)
+        // 예상 halfWidth (BrushProfile SSoT)
+        val profile = PenType.PRESSURE_PEN.profile
+        val expectedWidthPt = profile.calculateWidth(baseWidth, pressure)
         val expectedWidthPx = CoordinateSystem.pointToPixel(expectedWidthPt, testDpi)
         val expectedHalfWidth = expectedWidthPx / 2f
 
@@ -562,7 +560,7 @@ class StrokePathGeneratorTest : BaseTest() {
             val expectedFullWidth = expectedHalfWidth * 2f
 
             assertWithMessage(
-                "Outline width at mid point should match DeterministicBrush calculation. " +
+                "Outline width at mid point should match BrushProfile calculation. " +
                     "Expected: $expectedFullWidth, Actual: $actualWidth"
             ).that(actualWidth).isWithin(expectedFullWidth * 0.1f).of(expectedFullWidth)
         }
@@ -582,8 +580,8 @@ class StrokePathGeneratorTest : BaseTest() {
         // Act
         val (left, right) = generator.generateOutlinePoints(stroke)
 
-        // Assert: 테이퍼 범위 밖(양끝 25% 제외)의 내부 포인트에서 DeterministicBrush 계산과 일치
-        val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
+        // Assert: 테이퍼 범위 밖(양끝 25% 제외)의 내부 포인트에서 BrushProfile 계산과 일치
+        val profile = PenType.PRESSURE_PEN.profile
         val startIdx = left.size / 4
         val endIdx = left.size * 3 / 4
 
@@ -593,10 +591,10 @@ class StrokePathGeneratorTest : BaseTest() {
                     (left[i].y - right[i].y).let { it * it }
             )
 
-            val expectedWidthPt = DeterministicBrush.calculateWidth(profile, baseWidth, pressureValues[i])
+            val expectedWidthPt = profile.calculateWidth(baseWidth, pressureValues[i])
             val expectedWidthPx = CoordinateSystem.pointToPixel(expectedWidthPt, testDpi)
 
-            assertWithMessage("Width at index $i (pressure=${pressureValues[i]}) should match DeterministicBrush")
+            assertWithMessage("Width at index $i (pressure=${pressureValues[i]}) should match BrushProfile")
                 .that(actualWidth).isWithin(expectedWidthPx * 0.15f).of(expectedWidthPx)
         }
     }
@@ -941,7 +939,7 @@ class StrokePathGeneratorTest : BaseTest() {
                 StrokePoint(x = 623_457L, y = 0L, pressure = 0.5f, timestamp = 8L),
             )
         )
-        val (left, right) = generator.generateOutlinePoints(StrokePoints.of(body, origin), PenType.PEN, 2.0f)
+        val (left, right) = generator.generateOutlinePoints(body.pointSource(origin), PenType.PEN, 2.0f)
 
         assertThat(left.first().x.toRawBits()).isEqualTo(1147150219)
         assertThat(right.first().x.toRawBits()).isEqualTo(1147150219)

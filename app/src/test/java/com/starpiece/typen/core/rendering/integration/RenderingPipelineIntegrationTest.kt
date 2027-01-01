@@ -2,25 +2,25 @@ package com.starpiece.typen.core.rendering.integration
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.DefaultPageRenderer
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.rendering.RenderingException
 import com.starpiece.typen.core.rendering.RenderingPipelineImpl
 import com.starpiece.typen.core.rendering.testing.RenderingFixtures
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.RectEMU
 import io.mockk.mockk
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.testStroke
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
 
 /**
  * [RenderingPipelineImpl] + [DefaultPageRenderer] 통합 테스트.
@@ -229,7 +229,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val backgroundRenderer = object : RenderingFixtures.MockBackgroundRenderer() {
             override fun render(
                 canvas: Canvas,
-                pageSettings: com.starpiece.typen.core.document.model.PageSettings,
+                pageSettings: com.starpiece.typen.document.PageSettings,
                 mediaContext: com.starpiece.typen.core.rendering.RenderMediaContext
             ) {
                 callOrder.add("background")
@@ -239,10 +239,10 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val textRenderer = object : RenderingFixtures.MockTextRenderer() {
             override fun renderParagraph(
                 canvas: Canvas,
-                paragraph: com.starpiece.typen.core.document.model.Paragraph,
-                lineLayout: com.starpiece.typen.core.layout.model.ParagraphLineLayout,
+                paragraph: com.starpiece.typen.document.model.Paragraph,
+                lineLayout: com.starpiece.typen.document.ParagraphLineLayout,
                 visibleLines: IntRange,
-                paragraphTopPageLocal: com.starpiece.typen.core.document.geometry.PointEMU,
+                paragraphTopPageLocal: com.starpiece.typen.document.PointEMU,
                 mediaContext: com.starpiece.typen.core.rendering.RenderMediaContext
             ) {
                 callOrder.add("text")
@@ -252,7 +252,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val strokeRenderer = object : RenderingFixtures.MockStrokeRenderer() {
             override fun render(
                 canvas: Canvas,
-                element: com.starpiece.typen.core.document.model.StrokeElement,
+                element: com.starpiece.typen.document.model.StrokeElement,
                 mediaContext: com.starpiece.typen.core.rendering.RenderMediaContext
             ) {
                 callOrder.add("stroke")

@@ -1,32 +1,33 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.formula.FormulaLayout
-import com.starpiece.typen.core.document.formula.FormulaLayoutKey
-import com.starpiece.typen.core.document.formula.FormulaRequest
-import com.starpiece.typen.core.document.formula.FormulaTypesetResult
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.FormulaLayoutKey
+import com.starpiece.typen.document.FormulaRequest
+import com.starpiece.typen.document.FormulaTypesetResult
+import com.starpiece.typen.document.FormulaTypesetter
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.domain.editor.engine.FlowCharSpan
 import com.starpiece.typen.domain.editor.engine.deleteFlowCharRange
 import com.starpiece.typen.domain.editor.engine.remapCursorAfterFlowRangeDeletion
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 블록 수식 문단 위의 편집 규칙 — 안의 입력 보내기 · 문단 나누기 · 한 글자 삭제 · 경계 병합 · 범위 접합(editor Spec §36 ·
@@ -81,7 +82,7 @@ class BlockFormulaEditingTest {
 
     private fun Document.shapes() = paragraphs().map { it.shape() }
 
-    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack())
+    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun run(document: Document, cursor: Cursor, command: EditorCommand) =
         engine().execute(document, cursor, Selection.collapsed(cursor), command)
@@ -528,7 +529,7 @@ class BlockFormulaEditingTest {
         val b = block("frac(a, b)")
         val selection = Selection(Cursor(b.id, 0), Cursor(b.id, 1))
 
-        val result = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter)
+        val result = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), formulaTypesetter = typesetter, pageTranslation = DefaultElementPageTranslation())
             .execute(documentOf(paragraph("앞"), b), selection.focus, selection, EditorCommand.ApplyTextFormat(TextFormatPatch(fontSize = 30)))
 
         assertThat(requests).containsExactly(FormulaRequest("frac(a, b)", FormulaDisplay.BLOCK, 30))

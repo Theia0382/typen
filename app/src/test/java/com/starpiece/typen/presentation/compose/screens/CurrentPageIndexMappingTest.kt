@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

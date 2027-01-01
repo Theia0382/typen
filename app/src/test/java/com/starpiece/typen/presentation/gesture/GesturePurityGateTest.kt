@@ -90,7 +90,7 @@ class GesturePurityGateTest {
     fun `gate regexes match violations and not others`() {
         assertThat(frameworkImportRegex.containsMatchIn("import android.os.SystemClock")).isTrue()
         assertThat(frameworkImportRegex.containsMatchIn("import androidx.compose.runtime.Composable")).isTrue()
-        assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.typen.core.layout.model.PointPx")).isFalse()
+        assertThat(frameworkImportRegex.containsMatchIn("import com.starpiece.typen.viewport.PointPx")).isFalse()
 
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("""    android.util.Log.d(TAG, "x")"""))).isTrue()
         assertThat(frameworkQualifiedNameRegex.containsMatchIn(kotlinCodeOnly("    val id = android.R.string.ok"))).isTrue()
@@ -104,14 +104,14 @@ class GesturePurityGateTest {
         assertThat(disallowedImports("import com.starpiece.typen.core.ui.theme.TypenTheme", GESTURE_ALLOWED)).hasSize(1)
         assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", GESTURE_ALLOWED)).isEmpty()
         assertThat(disallowedImports("import com.starpiece.typen.presentation.input.InputMode", INPUT_ALLOWED)).hasSize(1)
-        assertThat(disallowedImports("import com.starpiece.typen.core.layout.model.PointPx", GESTURE_ALLOWED)).isEmpty()
+        assertThat(disallowedImports("import com.starpiece.typen.viewport.PointPx", GESTURE_ALLOWED)).isEmpty()
     }
 
     private companion object {
-        /** 제스처 엔진이 써도 되는 앱 패키지 — 문서 모델과 좌표, 포인터 종류, 선택 핸들의 끝, 입력 모드. */
+        /** 제스처 엔진이 써도 되는 앱 패키지 — 문서(값 · 좌표)와 화면 좌표, 포인터 종류, 선택 핸들의 끝, 입력 모드. */
         val GESTURE_ALLOWED = listOf(
-            "core.document.",
-            "core.layout.model.",
+            "document.",
+            "viewport.",
             "domain.common.input.",
             "domain.editor.SelectionEdge",
             "presentation.gesture.",
@@ -119,6 +119,6 @@ class GesturePurityGateTest {
         )
 
         /** 입력 모드가 써도 되는 앱 패키지. */
-        val INPUT_ALLOWED = listOf("core.document.")
+        val INPUT_ALLOWED = listOf("document.")
     }
 }

@@ -1,24 +1,26 @@
 package com.starpiece.typen.integration
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.storage.testing.deserializeDocument
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserializeDocument
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
- * 오버플로 자식 [com.starpiece.typen.core.document.model.EphemeralPage] id 안정화가
+ * 오버플로 자식 [com.starpiece.typen.document.model.EphemeralPage] id 안정화가
  * `.typen` 직렬화 round-trip 을 거쳐도 성립하는지 확인하는 흡수 검증 가드 — 순수 JVM.
  *
  * 자식 chain 길이가 불변인 두 reflow 를 각각 저장하면, 순번 재사용(pool = 로드된 문서 자신의
@@ -37,7 +39,9 @@ class EphemeralIdSerializationRoundTripTest : BaseTest() {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */

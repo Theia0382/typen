@@ -4,28 +4,24 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeLod
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.displayBoundsEmu
-import com.starpiece.typen.core.document.stroke.DeterministicBrush
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.FillStyle
-import com.starpiece.typen.core.document.shape.FillType
-import com.starpiece.typen.core.document.shape.LineDash
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.layout.TransformState
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.model.RectPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
-import com.starpiece.typen.core.layout.pageLocalToContentPx
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeLod
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.FillStyle
+import com.starpiece.typen.document.FillType
+import com.starpiece.typen.document.LineDash
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ShapeRenderer
@@ -37,7 +33,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * 되돌림(Undo/Redo) 강조가 element 종류별로 그리는 **표시 기하** — page-local EMU 좌표 전용
  * (Android 타입 의존 0).
  *
- * [PageElement] 의 표시 rect([displayBoundsEmu])는 뷰포트 착지에는 항상 충분하지만("전체가
+ * [PageElement] 의 표시 rect([PageElement.displayBoundsEmu])는 뷰포트 착지에는 항상 충분하지만("전체가
  * 화면에 들어왔는가"), 강조가 "무엇이 바뀌었는지" 를 보여주려면 종류별 실제 윤곽이 필요하다 —
  * 획은 잉크 경로, 도형은 자기 윤곽, 이미지는 회전 사각형. 이 sealed type 이 그 형상 종류를
  * 표현하고, [revealBandShapes] 가 [PageElement] 로부터 이를 분류한다.
@@ -175,7 +171,7 @@ internal class RevealGlowPathCache {
  *   `renderShapeElement` 가 실패 시 조용히 아무것도 그리지 않으므로(draw 결과로는 알 수 없다)
  *   호출 **전** 여기서 선판정한다.
  * - [ImageElement] → [RevealBandShape.Quad] — 꼭짓점 변환은
- *   [com.starpiece.typen.core.document.geometry.ElementTransform.transformedCorners] 한 곳만
+ *   [com.starpiece.typen.document.ElementTransform.transformedCorners] 한 곳만
  *   소비한다(presentation 안 꼭짓점 변환 산식 0).
  *
  * @param elements 강조 대상 element list([com.starpiece.typen.domain.editor.RevealArea.Overlays]
@@ -270,13 +266,13 @@ internal sealed interface RevealDrawItem {
  * 채우기만 한다.
  *
  * 획 글로우는 획 원점 기준 좌표(점 열의 원점 0)로 펼치고, 그 원점의 위치는 위치 합성 함수
- * [pageLocalToContentPx] 로 내어 [RevealDrawItem.GlowItem] 이 운반한다. 펼친 경로는 [glowCache] 에서
+ * [PointPx.fromPageLocal] 로 내어 [RevealDrawItem.GlowItem] 이 운반한다. 펼친 경로는 [glowCache] 에서
  * 꺼내고 없을 때만 펼친다 — 직전 산출과 원본 · LOD 인스턴스 · 펜 종류 · 굵기 · dpi 가 같은 획(위치만 바뀐 획 포함)은
  * 다시 펼치지 않는다. 함수 끝에서 [glowCache] 의 이번 산출을 끝낸다([RevealGlowPathCache.commit]). 획마다 원본은
  * 한 번만 조회해 재사용 키와 점 열에 같은 결과를 쓴다.
  *
  * page-local EMU → content pixel 변환은 모두 [dpi] 하나를 쓴다 — rect 항(본문 영역 · 텍스트 줄 ·
- * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [pageLocalRectToContentPx] 로 band page 원점 위에 놓고,
+ * 획 폴백 · 도형 폴백 사각형)은 위치 계산 권위 [RectPx.fromPageLocal] 로 band page 원점 위에 놓고,
  * 이미지 quad 꼭짓점은 원점 없이 page-local px 로 path 를 만든 뒤 원점을 [RevealDrawItem.QuadItem] 이
  * 운반해 그릴 때 평행 이동하므로 [CoordinateSystem.emuToPixel] 로 직접 환산한다(캔버스 안 스칼라
  * 환산). 획 path · 글로우 폭도 같은 [dpi] 다([StrokePathGenerator] · [CoordinateSystem.pointToPixel]).
@@ -286,8 +282,8 @@ internal sealed interface RevealDrawItem {
  * 회전 꼭짓점 · 폴백 사각형이 음수 page-local EMU). 위 두 환산은 음수를 자르거나 거부하지 않는다.
  *
  * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
- * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
- * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.typen.core.document.model.PageId]
+ * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [PageElement.displayBoundsEmu] 사각형
+ * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.typen.document.PageId]
  * 가 [pageViewports] 에 없으면(뷰포트 밖 page — culling) 그 band 는 빈 항 목록을 낸다.
  *
  * @param bands 산출된 강조 대상(page-local EMU).
@@ -314,7 +310,7 @@ internal fun buildRevealDrawItems(
         band.shapes.forEach { shape ->
             when (shape) {
                 is RevealBandShape.Rect ->
-                    items += RevealDrawItem.RectItem(pageLocalRectToContentPx(shape.rect, origin, dpi))
+                    items += RevealDrawItem.RectItem(RectPx.fromPageLocal(shape.rect, origin, dpi))
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
@@ -326,9 +322,9 @@ internal fun buildRevealDrawItems(
                     items += if (fillPath == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
-                        RevealDrawItem.RectItem(pageLocalRectToContentPx(element.displayBoundsEmu(), origin, dpi))
+                        RevealDrawItem.RectItem(RectPx.fromPageLocal(element.displayBoundsEmu(), origin, dpi))
                     } else {
-                        RevealDrawItem.GlowItem(fillPath, pageLocalToContentPx(element.origin, origin, dpi))
+                        RevealDrawItem.GlowItem(fillPath, PointPx.fromPageLocal(element.origin, origin, dpi))
                     }
                 }
 
@@ -374,8 +370,8 @@ private fun spreadStrokeGlow(
     return if (element.penType == PenType.PRESSURE_PEN) {
         revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi))
     } else {
-        val profile = DeterministicBrush.getProfile(element.penType)
-        val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
+        val profile = element.penType.profile
+        val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
         revealGlowFillPath(path, Paint.Style.STROKE, CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi))
     }
 }

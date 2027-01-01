@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DocumentSnapshot
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -34,7 +34,7 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
         command: EditorCommand
     ): EditorResult = delegate.execute(document, cursor, selection, command)
 
-    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.core.document.fragment.FlowFragment? =
+    override fun extractSelectedFragment(document: Document, selection: Selection): com.starpiece.typen.document.FlowFragment? =
         delegate.extractSelectedFragment(document, selection)
 
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =

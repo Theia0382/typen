@@ -1,3 +1,1 @@
-core/storage/file/LocalFileManager.kt -> core.storage.serializer.typen.TypenFormat
-core/storage/repository/LocalDocumentRepository.kt -> core.storage.file.FileManager
 presentation/compose/screens/library/LibraryScreen.kt -> presentation.saf.SafDocumentTransfers

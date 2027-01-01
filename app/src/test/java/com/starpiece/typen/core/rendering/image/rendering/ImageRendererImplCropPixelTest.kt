@@ -5,18 +5,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.geometry.Vec2
-import com.starpiece.typen.core.document.image.ImageCrop
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
-import com.starpiece.typen.core.layout.crop.ImageCropGeometry
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.Vec2
+import com.starpiece.typen.document.ImageCrop
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.CropRotationDrag
+import com.starpiece.typen.document.ImageCropGeometry
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(crop rect 가 source 에 대해 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
@@ -84,7 +85,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
         val cache = mockk<ImageBitmapCache>()
         every { cache.get(any(), any()) } returns bitmap
         every { cache.screenOriginal(any(), any(), any()) } returns ScreenOriginal.Ready(bitmap)
-        return ImageRendererImpl(imageBitmapCache = cache)
+        return ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
     }
 
     private fun mediaContext() = RenderMediaContext(
@@ -112,9 +113,9 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private fun rotatedSourceElement(degrees: Double): ImageElement {
         val c = Math.cos(Math.toRadians(degrees))
         val s = Math.sin(Math.toRadians(degrees))
-        val source = ImageCropGeometry.sourcePlacement(cropRect, null).linearAbout(Vec2(457_200.0, 457_200.0), c, -s, s, c)
-        val fitted = ImageCropGeometry.fitCropRect(cropRect, source)
-        return element(fitted, ImageCropGeometry.cropFor(fitted, source))
+        val source = DefaultImageCropGeometry().sourcePlacement(cropRect, null).linearAbout(Vec2(457_200.0, 457_200.0), c, -s, s, c)
+        val fitted = DefaultImageCropGeometry().fitCropRect(cropRect, source)
+        return element(fitted, DefaultImageCropGeometry().cropFor(fitted, source))
     }
 
     private fun draw(block: (Canvas) -> Unit): Bitmap {

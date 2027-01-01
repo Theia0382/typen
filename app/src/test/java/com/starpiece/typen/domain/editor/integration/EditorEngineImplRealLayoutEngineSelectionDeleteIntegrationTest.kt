@@ -1,17 +1,17 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockMultiLineBreaker
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockMultiLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -23,6 +23,9 @@ import com.starpiece.typen.domain.editor.MoveGranularity
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EditorEngineImpl.execute` 의 `ExtendSelection` → `DeleteSelection` 사다리(다단락·페이지 경계 불변식)와
@@ -60,10 +63,12 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         undoStack = DefaultUndoStack()
-        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+        editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     private fun extendSelection(
@@ -74,7 +79,9 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     private fun newMultiLineEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     // =================================================================================
@@ -86,7 +93,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * `ExtendSelection(Down)` 3회를 연속 dispatch해 첫 자식 밴드(idx `[4,8)`) 안("P5", idx4)까지
      * 선택을 늘린 뒤 `DeleteSelection` 을 dispatch한다.
      *
-     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.core.document.model.ParagraphId]
+     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.typen.document.ParagraphId]
      * 로 접합하고, 선택 밖("P1"·"P6~P10")은 완전히 무변동으로 보존하며, 밴드 밖 문단 수만큼
      * (`10 → 7`) paragraph 가 줄어 자식 chain 이 재계산(밴드 3개 `[4,7)`으로 수렴)된다 — 총
      * 페이지 수도 `3(parent+자식2) → 2(parent+자식1)`로 줄어든다.
@@ -154,7 +161,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         // 페이지 수 감소 — 3(parent+자식2) → 2(parent+자식1).
         assertThat(result.document.pages).hasSize(2)
         // 구조 invariant(id 유일성 포함) — 위반 시 즉시 throw.
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     // =================================================================================
@@ -242,7 +249,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             .inOrder()
         assertThat(result.cursor).isEqualTo(Cursor(paragraphs[4].id, 0))
         assertThat(result.selection.isCollapsed).isTrue()
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 
     // =================================================================================
@@ -252,14 +259,14 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     /**
      * parent fit 경계가 문단 중간(char 20)에서 끝나는 문서에서 parent 자기 fit 안(offset 5)의
      * 커서로 `SelectPageText` 를 dispatch하면 focus 는 그 경계 offset(20) 그대로다 — 그
-     * 경계 tuple 자체는 [com.starpiece.typen.core.layout.LayoutEngine.resolveCaretPosition]
+     * 경계 tuple 자체는 [com.starpiece.typen.document.LayoutEngine.resolveCaretPosition]
      * 규약상 후행(자식) 페이지로 해상되지만, `canSelectPageText` 는 anchorPoint(=선택 시작점)
      * 기준으로 재질의하므로 "이미 전부 선택됨" 을 정확히 판정한다(editor Spec §24.8).
      */
     @Test
     fun `T36c - 문단 중간 fit 경계에서 parent SelectPageText 의 focus 는 e_k 이고 canSelectPageText 는 false 다`() {
         val multiLineEngine = newMultiLineEngine()
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == rawDocument.pages[0].id } as PermanentPage
@@ -300,7 +307,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     @Test
     fun `T36e - parent 전체 선택 후 ExtendSelection Right 1회는 e_k+1 로 이어 늘린다`() {
         val multiLineEngine = newMultiLineEngine()
-        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, pageTranslation = DefaultElementPageTranslation())
         val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val cursor = Cursor(paragraph.id, 5)
@@ -353,7 +360,9 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         val newLayoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 100_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         editorEngine.rebindLayoutEngine(newLayoutEngine)
         val newGenDocument = newLayoutEngine.layoutDocument(rawDocument)
@@ -577,6 +586,6 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.cursor).isEqualTo(Cursor(paragraphsA[4].id, 1))
         assertThat(result.selection.isCollapsed).isTrue()
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 }

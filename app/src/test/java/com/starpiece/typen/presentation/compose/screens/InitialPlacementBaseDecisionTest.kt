@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.viewport.PageFlowAxis
 import org.junit.Test
 
 /**

@@ -1,9 +1,8 @@
 package com.starpiece.typen.application.viewstate
 
-import com.starpiece.typen.core.document.model.FontSizePresets
-import com.starpiece.typen.core.document.model.LineSpacingPresets
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ParagraphFormat
 
 /**
  * HOME 툴바의 텍스트 서식 표시 상태 — 편집 화면이 문서 · 커서 · 선택 · 대기 서식에서 매번
@@ -36,9 +35,9 @@ data class FormattingViewState(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float? = FontSizePresets.DEFAULT,
+    val fontSize: Float? = TextFormat.DEFAULT_FONT_SIZE,
     val color: Int? = TextFormat.DOCUMENT_DEFAULT.color,
     val customStartColor: Int = TextFormat.DOCUMENT_DEFAULT.color,
     val currentAlignment: TextAlignment? = TextAlignment.LEFT,
-    val currentLineSpacing: Float? = LineSpacingPresets.DEFAULT
+    val currentLineSpacing: Float? = ParagraphFormat.DEFAULT_LINE_SPACING
 )

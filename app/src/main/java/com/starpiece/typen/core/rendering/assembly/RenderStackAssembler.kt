@@ -1,7 +1,8 @@
 package com.starpiece.typen.core.rendering.assembly
 
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
 import com.starpiece.typen.core.rendering.BackgroundRendererImpl
 import com.starpiece.typen.core.rendering.DefaultPageRenderer
 import com.starpiece.typen.core.rendering.FormulaRenderer
@@ -15,13 +16,13 @@ import com.starpiece.typen.core.rendering.handwriting.rendering.HandwritingRende
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
 import com.starpiece.typen.core.rendering.shape.rendering.ShapeRendererImpl
-import com.starpiece.typen.core.typography.AndroidLineBreaker
-import com.starpiece.typen.core.typography.AndroidTextMeasurement
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.typography.adapter.android.AndroidTextMeasurement
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import com.starpiece.typen.platform.logging.api.Logger
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.FormulaFontIdentity
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ImageCropGeometry
 
 /**
  * 렌더 스택 조립의 유일한 자리 — 측정 사슬 · 재-layout · sub-renderer 5종 · 페이지 렌더러 · 파이프라인을 한 구성으로 엮는다.
@@ -33,8 +34,8 @@ import com.starpiece.typen.core.document.model.Document
  *
  * # 조립 순서
  *
- * 1. 측정 Paint 풀([PaintPool.measurement] — 측정 정준 DPI 고정) → 텍스트 측정 → 줄바꿈
- * 2. [LayoutEngineImpl] — [logger] 를 넘긴다
+ * 1. 측정 Paint 풀([PaintPool.measurement] — 측정 정준 DPI 고정) → 텍스트 측정 → 줄바꿈([formulaFonts] 를 넘긴다)
+ * 2. [LayoutEngineImpl] — [logger] · [formulaFonts] 를 넘긴다
  * 3. 입력 문서를 그 엔진으로 재-layout 한다 — 렌더러를 만들기 **전**이다. 이 산출이 스택의 유일한 렌더 대상([RenderStack.document])이다
  * 4. sub-renderer 5종 — 텍스트 렌더러는 렌더 시점 매체 문맥 dpi 로 래스터 풀을 만드는 공급 함수를 받고, 이미지 렌더러는 넘겨받은 캐시를 쓴다
  * 5. [DefaultPageRenderer] → [RenderingPipelineImpl]
@@ -49,16 +50,18 @@ import com.starpiece.typen.core.document.model.Document
  *
  * @property fontResolver 앱 내장 폰트 해석기 — 측정 풀과 텍스트 렌더러의 래스터 풀이 함께 쓴다
  * @property logger 레이아웃 엔진의 진단 로그 출력처. 기본값이 없다 — 빠뜨리면 컴파일이 잡는다
- * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 텍스트 측정이 수식의 저장 결과가 지금 폰트에 유효한지
- *   가를 때 쓴다(화면 · PDF · 썸네일 공통). 기본값이 없다
+ * @property formulaFonts 수식 엔진에 등록하는 폰트의 정체 — 줄바꿈기와 레이아웃 엔진이 수식의 저장 결과가 지금 폰트에
+ *   유효한지 가를 때 쓴다(화면 · PDF · 썸네일 공통). 기본값이 없다
  * @property formulaRenderer 텍스트 렌더러가 수식 결과를 그리는 sub-renderer — 상태가 없어 호출 사이에 공유한다.
  *   기본값이 없다
+ * @property cropGeometry 이미지 렌더러가 자른 이미지의 source 배치를 구하는 산식 — 상태가 없어 호출 사이에 공유한다.
  */
 class RenderStackAssembler(
     private val fontResolver: FontResolver,
     private val logger: Logger,
     private val formulaFonts: FormulaFontIdentity,
     private val formulaRenderer: FormulaRenderer,
+    private val cropGeometry: ImageCropGeometry,
 ) {
 
     /**
@@ -72,19 +75,20 @@ class RenderStackAssembler(
      */
     fun assemble(document: Document, imageBitmapCache: ImageBitmapCache): RenderStack {
         val measurementPaintPool = PaintPool.measurement(fontResolver)
-        val textMeasurement = AndroidTextMeasurement(measurementPaintPool, formulaFonts)
-        val lineBreaker = AndroidLineBreaker(textMeasurement)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
+        val lineBreaker = LineBreaker(textMeasurement, formulaFonts)
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
             lineBreaker = lineBreaker,
             logger = logger,
+            formulaFonts = formulaFonts,
         )
         val laidOutDocument = layoutEngine.layoutDocument(document)
 
         val textRenderer = TextRendererImpl(rasterPoolFor = { dpi -> PaintPool.raster(dpi, fontResolver) }, formulaRenderer = formulaRenderer)
         val handwritingRenderer = HandwritingRenderer()
         val shapeRenderer = ShapeRendererImpl()
-        val imageRenderer = ImageRendererImpl(imageBitmapCache)
+        val imageRenderer = ImageRendererImpl(imageBitmapCache, cropGeometry)
         val backgroundRenderer = BackgroundRendererImpl()
 
         val pageRenderer = DefaultPageRenderer(

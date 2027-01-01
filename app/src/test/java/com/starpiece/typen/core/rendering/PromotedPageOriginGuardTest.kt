@@ -1,17 +1,19 @@
 package com.starpiece.typen.core.rendering
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.PromotionFixtures
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.PromotionFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 격상(promote) 산출 문서에서 [ViewportManagerImpl.pageOriginContentPx] 가 promoted 페이지의
@@ -44,7 +46,9 @@ class PromotedPageOriginGuardTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = engine.layoutDocument(doc)

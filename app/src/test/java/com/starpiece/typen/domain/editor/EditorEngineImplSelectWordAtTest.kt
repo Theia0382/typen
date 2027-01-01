@@ -1,19 +1,20 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.model.SelectionFragment
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.SelectionFragment
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] 의
@@ -42,7 +43,7 @@ class EditorEngineImplSelectWordAtTest {
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
         undoStack = DefaultUndoStack()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -74,7 +75,7 @@ class EditorEngineImplSelectWordAtTest {
         val pageId = builder.permanentPageIds[0]
         val cursor = Cursor(builder.paragraphIds[0], 0)
         val selection = Selection.collapsed(cursor)
-        val danglingParagraphId = com.starpiece.typen.core.document.model.ParagraphId.generate()
+        val danglingParagraphId = com.starpiece.typen.document.ParagraphId.generate()
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = danglingParagraphId,
             paragraphIndex = 0,

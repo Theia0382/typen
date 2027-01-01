@@ -7,6 +7,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §11.4 RollbackToSnapshot 본문.
@@ -15,11 +16,11 @@ import org.junit.Test
  *
  * - **§11.4 RollbackToSnapshot** — IME composing cancel path 의 단일 진입점.
  *   - 명시 [DocumentSnapshot] 의 document / cursor / selection 을 그대로 복원.
- *   - [com.starpiece.typen.core.layout.LayoutEngine.layoutDocument] 호출 1 회 (전체 재계산).
+ *   - [com.starpiece.typen.document.LayoutEngine.layoutDocument] 호출 1 회 (전체 재계산).
  *   - [ExecutionOutcome.Success] outcome 반환.
  *   - UndoStack / RedoStack 변동 0 — 본 단위 테스트에서는 outcome / 결과
  * 인스턴스 검증으로 한정. UndoStack 자체 변동 검증은 통합 테스트 영역.
- *   - [com.starpiece.typen.core.layout.LayoutEngine.applyTextFlowChange] 호출 0 회
+ *   - [com.starpiece.typen.document.LayoutEngine.applyTextFlowChange] 호출 0 회
  *     (incremental cascading 이 아니라 layoutDocument 전체 재계산).
  */
 class EditorEngineImplRollbackTest {
@@ -30,7 +31,7 @@ class EditorEngineImplRollbackTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================

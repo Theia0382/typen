@@ -56,14 +56,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
-import com.starpiece.typen.core.document.model.FontSizePresets
-import com.starpiece.typen.core.document.model.LineSpacingPresets
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.core.ui.components.OutlinedStateTextField
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.core.ui.util.editableFocusClaim
 import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import com.starpiece.typen.domain.editor.TextFormatToggle
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ParagraphFormat
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
@@ -294,13 +294,13 @@ fun HomeTabPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = FontSizePresets.DEFAULT,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             currentAlignment = TextAlignment.LEFT,
-            currentLineSpacing = LineSpacingPresets.DEFAULT,
+            currentLineSpacing = ParagraphFormat.DEFAULT_LINE_SPACING,
             onAlignmentChanged = {},
             onLineSpacingChanged = {},
             onColorSelected = {},
@@ -321,13 +321,13 @@ fun HomeTabBoldPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = FontSizePresets.DEFAULT,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             currentAlignment = TextAlignment.LEFT,
-            currentLineSpacing = LineSpacingPresets.DEFAULT,
+            currentLineSpacing = ParagraphFormat.DEFAULT_LINE_SPACING,
             onAlignmentChanged = {},
             onLineSpacingChanged = {},
             onColorSelected = {},
@@ -348,13 +348,13 @@ fun HomeTabAllFormatsPreview() {
             isItalic = true,
             isUnderline = true,
             isStrikethrough = true,
-            currentFontSize = FontSizePresets.DEFAULT,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             currentAlignment = TextAlignment.LEFT,
-            currentLineSpacing = LineSpacingPresets.DEFAULT,
+            currentLineSpacing = ParagraphFormat.DEFAULT_LINE_SPACING,
             onAlignmentChanged = {},
             onLineSpacingChanged = {},
             onColorSelected = {},
@@ -375,13 +375,13 @@ fun HomeTabDarkPreview() {
             isItalic = false,
             isUnderline = true,
             isStrikethrough = false,
-            currentFontSize = FontSizePresets.DEFAULT,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             currentAlignment = TextAlignment.LEFT,
-            currentLineSpacing = LineSpacingPresets.DEFAULT,
+            currentLineSpacing = ParagraphFormat.DEFAULT_LINE_SPACING,
             onAlignmentChanged = {},
             onLineSpacingChanged = {},
             onColorSelected = {},
@@ -405,7 +405,7 @@ internal object LineSpacingFieldTags {
 }
 
 /**
- * 줄 간격 칸 — 직접 입력 칸 + 끝 자리 버튼이 여는 프리셋 메뉴([LineSpacingPresets.values]).
+ * 줄 간격 칸 — 직접 입력 칸 + 끝 자리 버튼이 여는 프리셋 메뉴([ParagraphFormat.lineSpacingPresets]).
  *
  * - 상태 기반 칸([OutlinedStateTextField] — 붙여넣기 · IME · 하드웨어 키가 한 상태를 편집해 붙여넣기 되울림이
  *   구조적으로 없다)이다. 표시값은 [currentLineSpacing] 을 소수 둘째 자리까지(끝 0 제거 — `1`, `1.15`),
@@ -418,7 +418,7 @@ internal object LineSpacingFieldTags {
  * - 입력은 완료 또는 focus 상실에서 확정한다. 칸의 글자가 무편집 기준과 같으면 아무것도 하지 않는다(표시
  *   문자열과 저장값이 다른 문단 — 손으로 만든 1.155 등 — 에 focus 만 넣었다 빼도 값이 바뀌지 않는다). 글자가
  *   다르면 숫자로 읽고([parseLineSpacingOrNull]), 숫자가 아니면 기준으로 되돌리며, 숫자면
- *   [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접은 글자를 칸과 기준에 두고 현재 값과 다를 때만
+ *   [ParagraphFormat.normalizeLineSpacing] 로 범위 · 0.01 단위로 접은 글자를 칸과 기준에 두고 현재 값과 다를 때만
  *   [onLineSpacingChanged].
  * - 칸이 focus 를 가진 동안 [onFocusClaimChanged] 로 양보(claim)를 건다 — 편집 화면이 문서 IME 세션을
  *   끄되 텍스트 선택은 보존하므로, 확정한 값이 그 선택의 문단들에 적용된다(LAYOUT 탭 mm 칸과 같은 관용구).
@@ -483,7 +483,7 @@ private fun LineSpacingField(
             onDismissRequest = { menuExpanded = false },
             properties = PopupProperties(focusable = false)
         ) {
-            LineSpacingPresets.values.forEach { value ->
+            ParagraphFormat.lineSpacingPresets.forEach { value ->
                 DropdownMenuItem(
                     text = { Text(text = formatLineSpacing(value), style = MaterialTheme.typography.bodyMedium) },
                     onClick = {
@@ -526,7 +526,7 @@ internal class LineSpacingEditState(initialDisplay: String) {
      * 칸 글자를 확정한다.
      *
      * 글자가 기준과 같으면(무편집) `null`. 숫자가 아니면 칸을 기준으로 되돌리고 `null`. 숫자면
-     * [LineSpacingPresets.normalize] 로 범위 · 0.01 단위로 접은 값을 돌려주며, 칸과 기준을 그 표시로 둔다 — 확정한
+     * [ParagraphFormat.normalizeLineSpacing] 로 범위 · 0.01 단위로 접은 값을 돌려주며, 칸과 기준을 그 표시로 둔다 — 확정한
      * 글자가 새 무편집 기준이라 이어지는 blur · 앵커 확정은 다시 확정하지 않고, 그 뒤 바깥 표시가 무엇이든 따라간다.
      *
      * @return 정규화한 줄 간격, 확정할 값이 없으면 `null`
@@ -539,7 +539,7 @@ internal class LineSpacingEditState(initialDisplay: String) {
             text.setTextAndPlaceCursorAtEnd(baseline)
             return null
         }
-        val normalized = LineSpacingPresets.normalize(parsed)
+        val normalized = ParagraphFormat.normalizeLineSpacing(parsed)
         val shown = formatLineSpacing(normalized)
         text.setTextAndPlaceCursorAtEnd(shown)
         baseline = shown
@@ -605,7 +605,7 @@ private fun FormatToggleButton(
  * 폰트 크기 드롭다운 Composable
  *
  * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
- * FontSizePresets.values의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
+ * TextFormat.fontSizePresets 의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
  *
  * @param currentSize 현재 글자 크기(포인트). `null` 이면 혼합 — 앵커 문자열이 빈 칸
  * @param onSizeSelected 폰트 크기 선택 콜백
@@ -649,7 +649,7 @@ fun FontSizeDropdown(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            FontSizePresets.values.forEach { size ->
+            TextFormat.fontSizePresets.forEach { size ->
                 DropdownMenuItem(
                     text = {
                         Text(

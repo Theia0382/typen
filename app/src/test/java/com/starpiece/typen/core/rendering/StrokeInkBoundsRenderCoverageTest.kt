@@ -4,16 +4,15 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.StrokeLod
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.inkBoundsEmu
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.testStroke
+import com.starpiece.typen.document.StrokeLod
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.core.rendering.handwriting.rendering.BrushPathBuilder
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -24,6 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 획 잉크 경계가 LOD 로 그린 렌더 곡선을 덮는다 — 렌더(점 걸러내기 · Catmull-Rom · 필압 펜 외곽선 · 끝 캡)가 만든 경로의
@@ -60,7 +60,7 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
     /** [element] 의 LOD 를 [points] 그대로(솎지 않음)로 바꾼 element — 상대 좌표는 element 원점 기준, 필압 단계 128. */
     private fun withUnthinnedLod(element: StrokeElement, points: List<StrokePoint>): StrokeElement {
         val origin = element.origin
-        val lod = StrokeLod(
+        val lod = ArrayStrokeLod(
             IntArray(points.size) { (points[it].x - origin.x).toInt() },
             IntArray(points.size) { (points[it].y - origin.y).toInt() },
             ByteArray(points.size) { 128.toByte() }

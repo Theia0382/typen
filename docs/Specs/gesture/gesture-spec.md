@@ -194,10 +194,10 @@ sequenceDiagram
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| `PointPx` (화면 px 좌표) · `PointEMU` (grab base 좌표) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13 | `app/src/main/java/com/starpiece/typen/core/layout/model/PointPx.kt:PointPx` · `app/src/main/java/com/starpiece/typen/core/document/geometry/PointEMU.kt:PointEMU` |
-| `HandlePosition` (잡은 element 핸들) | [Shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/core/layout/model/HandlePosition.kt:HandlePosition` |
+| `PointPx` (화면 px 좌표) · `PointEMU` (grab base 좌표) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13 | `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:PointPx` · `app/src/main/java/com/starpiece/typen/document/PointEMU.kt:PointEMU` |
+| `HandlePosition` (잡은 element 핸들) | [Shape Spec](../shape/shape-spec.md) | `app/src/main/java/com/starpiece/typen/document/HandlePosition.kt:HandlePosition` |
 | `SelectionEdge` (잡은 텍스트 선택 끝) | [Editor Spec](../editor/editor-spec.md) §24.9 | `app/src/main/java/com/starpiece/typen/domain/editor/SelectionEdge.kt:SelectionEdge` |
-| `PageId` · `ElementId` | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 | `app/src/main/java/com/starpiece/typen/core/document/model/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/typen/core/document/model/Identifiers.kt:ElementId` |
+| `PageId` · `ElementId` | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.12 | `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:PageId` · `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:ElementId` |
 
 경계 계약(§4 · §7)이 지목하는 어댑터의 실행처:
 
@@ -206,7 +206,7 @@ sequenceDiagram
 | `TextInteractionSession` (텍스트 명령 · 명령 결과 · 선택 읽기 · 선택 소거 — `EditorViewModel` 이 구현한다) | [Editor Spec](../editor/editor-spec.md) §13.5 · §24 | `app/src/main/java/com/starpiece/typen/application/viewmodel/TextInteractionSession.kt:TextInteractionSession` |
 | `ElementControllerSet` · `ElementTransformController` (element 선택 해상 · 변형 수명) | [Shape Spec](../shape/shape-spec.md) §4 · [Image Spec](../image/image-spec.md) §4 | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` · `app/src/main/java/com/starpiece/typen/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
 | `InputCoordinateResolver` · `PageLocalHit` (입력 역변환 · 정변환) | [Renderer Spec](../renderer/renderer-spec.md) §11.9 | `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:InputCoordinateResolver` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:PageLocalHit` |
-| `TransformState` · `ViewportCalculator.constrainTransform` (viewport 변환 · 경계 제한) | [Renderer Spec](../renderer/renderer-spec.md) §8.6 · §11.9.1 | `app/src/main/java/com/starpiece/typen/core/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransform` |
+| `TransformState` · `ViewportCalculator.constrainTransform` (viewport 변환 · 경계 제한) | [Renderer Spec](../renderer/renderer-spec.md) §8.6 · §11.9.1 | `app/src/main/java/com/starpiece/typen/viewport/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/typen/core/rendering/ViewportCalculator.kt:constrainTransform` |
 | `HandwritingViewModel` (라이브 스트로크 · 지우개) | [Handwriting Spec](../handwriting/handwriting-spec.md) §4.3 | `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 | `ShapeViewModel` (도형 그리기) | [Shape Spec](../shape/shape-spec.md) §4.4 | `app/src/main/java/com/starpiece/typen/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
 | `LassoSelectionController` (올가미 진행 경로 · 판정 · 묶음 선택 · 묶음 이동 · 메뉴 신호) | [Editor Spec](../editor/editor-spec.md) §38 | `app/src/main/java/com/starpiece/typen/application/viewmodel/element/LassoSelectionController.kt:LassoSelectionController` |
@@ -713,7 +713,7 @@ gesture 의 의도 조작이 끝났는데 손가락이 아직 닿아 있으면 �
 | 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 13항 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` |
 | 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GestureSession.kt:PlacementGestureSession` |
 | 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 취소한 것 — Compose 가 "모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨" 이벤트로 합성해 보낸다. 어댑터가 `Cancel` 로 분류해 진행 중 조작을 확정하지 않는다(§4.3). 선택 드래그의 어댑터 생산 `Cancel`(§4.2 ⓐ ⓑ) · 입력 코루틴 취소(§9.1)와 다르다 | `app/src/main/java/com/starpiece/typen/core/ui/util/SystemPointerCancel.kt:isSystemPointerCancel` |
-| 주축 · 교차축 | 페이지 배열 축(상하 · 좌우)에서 페이지가 이어지는 축과 그에 직교하는 축 — 상하 배열은 주축 Y · 교차축 X, 좌우 배열은 그 반대다. **문서 주축 범위 밖**은 페이지 hit 이 실패하는 곳(§5.3 3단계)이고, **교차축 회색**은 hit 은 성립하나 작은 페이지 옆이라 페이지 사각형 밖인 곳이고, **페이지 간격**은 이웃한 두 페이지 사이라 hit 은 성립하나(간격 중간점 기준 가까운 페이지) 페이지 사각형 밖인 곳이다. **주축 band** 는 주축 위치로만 고른 페이지다(교차축 회색이어도 그 줄의 페이지, 간격이면 가까운 페이지). 정의 정본: [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/core/layout/PageFlowAxis.kt:PageFlowAxis` |
+| 주축 · 교차축 | 페이지 배열 축(상하 · 좌우)에서 페이지가 이어지는 축과 그에 직교하는 축 — 상하 배열은 주축 Y · 교차축 X, 좌우 배열은 그 반대다. **문서 주축 범위 밖**은 페이지 hit 이 실패하는 곳(§5.3 3단계)이고, **교차축 회색**은 hit 은 성립하나 작은 페이지 옆이라 페이지 사각형 밖인 곳이고, **페이지 간격**은 이웃한 두 페이지 사이라 hit 은 성립하나(간격 중간점 기준 가까운 페이지) 페이지 사각형 밖인 곳이다. **주축 band** 는 주축 위치로만 고른 페이지다(교차축 회색이어도 그 줄의 페이지, 간격이면 가까운 페이지). 정의 정본: [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/viewport/PageFlowAxis.kt:PageFlowAxis` |
 | 잔여 대기 | gesture 의 의도 조작이 끝났는데 손가락이 남아 있는 상태 `Lingering` — 두 손가락(세는 Touch 2개 이상)은 viewport 승격, 한 손가락 잔여 이동은 pan 대상일 때만 pan(§8.5) | `app/src/main/java/com/starpiece/typen/presentation/gesture/GestureState.kt:Lingering` |
 | 추적 포인터 | 이 gesture 의 첫 down 포인터 — 위치 · 손 뗌을 이 포인터에서 읽고, 그리기 경로는 필압도 이 포인터에서 읽는다(§4.1 · §4.2) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/PointerTally.kt:trackedChange` |
 | 남은 포인터 수 | 눌린 Touch 포인터 수 + 추적 포인터가 비-Touch 로 눌려 있으면 1 — 0 이면 손 뗌, 1 이상이면 잔여 펌프를 열 수 있다(§4.2 · §8.5) | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/PointerTally.kt:remainingPointerCount` |

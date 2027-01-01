@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.layout.model.MarginPreset
-import com.starpiece.typen.core.layout.model.PageSizePreset
+import com.starpiece.typen.document.MarginPreset
+import com.starpiece.typen.document.PageSizePreset
 import com.starpiece.typen.core.ui.theme.TypenTypography
 import org.junit.Test
 

@@ -1,9 +1,9 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.layout.PageSide
-import com.starpiece.typen.core.layout.model.PointPx
-import com.starpiece.typen.core.layout.pageLocalRectToContentPx
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PageSide
+import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.viewport.RectPx
 
 /**
  * 막힌 [side] 위 접촉 구간 — [contactBounds](지금 보이는 결과의 잉크 경계)를 그 변 방향으로 투영해 페이지 변 길이로 자른
@@ -24,7 +24,7 @@ internal fun contactSpanEmu(contactBounds: RectEMU, page: RectEMU, side: PageSid
 
 /**
  * 막힌 [side] 의 빛 선분 — 페이지 사각형(content px)의 그 변 위 접촉 구간 [span] 이다. 위치는 위치 합성 함수
- * ([pageLocalRectToContentPx])로 놓는다. 구간을 넓히거나 페이지 변 길이로 자르지 않는다 — 구간 양 끝의 둥근 퍼짐 · 모서리
+ * ([RectPx.fromPageLocal])로 놓는다. 구간을 넓히거나 페이지 변 길이로 자르지 않는다 — 구간 양 끝의 둥근 퍼짐 · 모서리
  * 이음은 빛 그리기([EdgeGlowPainter])가 반지름으로 낸다.
  *
  * @param pageOriginContentPx 페이지의 content px 원점.
@@ -43,9 +43,9 @@ internal fun boundaryGlowSegment(
     dpi: Float,
     alpha: Float
 ): EdgeGlowSegment {
-    val pagePx = pageLocalRectToContentPx(page, pageOriginContentPx, dpi)
+    val pagePx = RectPx.fromPageLocal(page, pageOriginContentPx, dpi)
     val vertical = side.isVerticalEdge()
-    val spanPx = pageLocalRectToContentPx(
+    val spanPx = RectPx.fromPageLocal(
         if (vertical) RectEMU(page.left, span.first, page.left, span.last) else RectEMU(span.first, page.top, span.last, page.top),
         pageOriginContentPx,
         dpi

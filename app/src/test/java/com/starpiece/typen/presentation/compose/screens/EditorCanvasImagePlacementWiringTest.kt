@@ -13,24 +13,24 @@ import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.PendingImagePlacement
 import com.starpiece.typen.application.viewmodel.PlacementGhost
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.testing.ImageLodForTest
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.domain.testing.ImageLodForTest
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.rendering.testing.NoOpRenderingPipeline
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.ui.testing.onAllModeHintBanners
 import com.starpiece.typen.core.ui.testing.onModeHintBanner
 import com.starpiece.typen.core.ui.testing.onModeHintBannerCancel
@@ -44,8 +44,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 
 /**
  * 편집 캔버스의 이미지 배치 모드 결선 — 실 [EditorCanvas] 호스팅.

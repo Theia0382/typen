@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -25,7 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 
 /**
  * [EditorViewModel] 의 `verticalGoal` 슬롯 — `dispatch` Phase 2 주입 / Phase 5 갱신 계약을
@@ -35,7 +35,7 @@ import com.starpiece.typen.core.document.testing.TestBodies
  *
  * [EditorEngine] 을 mockk 로 대역해 dispatch 마다 어떤 [EditorCommand] 가 [EditorEngine.execute]
  * 로 전달됐는지(`goalXInContent` 필드 값)를 직접 관찰한다 — VM 이 슬롯을 소유·재작성하는
- * 계약만을 겨눈 화이트박스 검증이며, 실 [com.starpiece.typen.core.layout.LayoutEngineImpl]
+ * 계약만을 겨눈 화이트박스 검증이며, 실 [com.starpiece.typen.document.layout.domain.LayoutEngineImpl]
  * 관통 시나리오(goal X 열 보존의 실제 산출값)는
  * [EditorViewModelVerticalGoalIntegrationTest](T-V2) 소관으로 분리한다.
  *

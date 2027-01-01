@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.document.BodyOrigins
 import android.os.Looper
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository
@@ -37,12 +37,12 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.record
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
 
 /**
  * 화면 이탈 flush 와 자동 저장 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.

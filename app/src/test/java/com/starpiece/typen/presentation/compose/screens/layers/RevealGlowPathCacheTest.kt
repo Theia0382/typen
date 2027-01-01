@@ -2,15 +2,15 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 획 글로우 면 경로 재사용 저장소([RevealGlowPathCache])의 수명 — 한 산출 안의 중복 · 직전 산출 재사용 · 쓰지 않은 키 놓기 ·
@@ -23,7 +23,7 @@ class RevealGlowPathCacheTest : BaseTest() {
     private fun body(): StrokeBody = StrokeBody(listOf(StrokePoint(x = 0L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_000L, y = 0L, pressure = 0.5f)))
 
     private val sharedBody = body()
-    private val sharedLod = LodFactory.strokeLod(sharedBody)
+    private val sharedLod = ArrayStrokeLod.of(sharedBody)
 
     private fun key(
         body: StrokeBody? = sharedBody,

@@ -1,25 +1,24 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
-import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.createMockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -28,9 +27,13 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
- * R1 pagination/수렴 가드 (guard-first) — 실 [AndroidLineBreaker] + `createMockTextMeasurement()`
+ * R1 pagination/수렴 가드 (guard-first) — 실 [LineBreaker] + `createMockTextMeasurement()`
  * (format 민감 측정)를 [LayoutEngineImpl] 의 lineBreaker 로 주입해, 큰 서식 carrier 빈 문단이
  * 실제 pagination 경계를 이동시키고(G20) 그 상태의 [EphemeralPage] 삭제가 여전히 수렴함(G26)을
  * 검증한다.
@@ -39,8 +42,8 @@ import org.junit.Test
  *
  * `LayoutEngineV2Fixtures.MockSingleLineBreaker` / `MockMultiLineBreaker` /
  * `MockTextMeasurement` 는 전부 format 무감(고정값 반환)이라 본 두 가드의 오라클로 쓸 수 없다 —
- * carrier 서식에 반응하는 실 [AndroidLineBreaker.createEmptyParagraphLayout] 을 우회하기
- * 때문이다. 본 파일은 대신 실 [AndroidLineBreaker] + `createMockTextMeasurement()` (fontSize
+ * carrier 서식에 반응하는 실 [LineBreaker.createEmptyParagraphLayout] 을 우회하기
+ * 때문이다. 본 파일은 대신 실 [LineBreaker] + `createMockTextMeasurement()` (fontSize
  * 비례 측정)를 직접 주입한다.
  *
  * # fixture 구성
@@ -67,8 +70,10 @@ class CarrierHeightPaginationGuardTest {
         val textMeasurement = createMockTextMeasurement()
         return LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = AndroidLineBreaker(textMeasurement),
-            cacheConfig = LayoutCacheConfig.default()
+            lineBreaker = LineBreaker(textMeasurement, TestFormulaFonts),
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
     }
 
@@ -129,7 +134,7 @@ class CarrierHeightPaginationGuardTest {
         // Given: G20 과 동일 오버플로 상태 (2 페이지, EphemeralPage 는 carrier 단독 보유).
         val (rawDocument, parentId) = documentWithTrailingCarrier(TextFormat(fontSize = 200))
         val layoutEngine = newLayoutEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
         val materialized = layoutEngine.layoutDocument(rawDocument)
         val parent = materialized.pages.first { it.id == parentId } as PermanentPage
         // non-vacuity 선행 단언 — G20 이 실제로 봉인한 오버플로 상태에서 출발.
@@ -167,7 +172,7 @@ class CarrierHeightPaginationGuardTest {
     }
 
     /**
-     * G20/G26 과 같은 실 [AndroidLineBreaker] 기반 3 페이지 cascading 문서 — 문단 하나가 정확히
+     * G20/G26 과 같은 실 [LineBreaker] 기반 3 페이지 cascading 문서 — 문단 하나가 정확히
      * 페이지 하나를 차지하도록 세 문단 전부 100pt(1,524,000 EMU ≤ contentHeight 1,600,000)로 맞춘다.
      * 폭 측정은 `createMockTextMeasurement()` 에서 글자당 100,000 EMU 고정(서식 무관)이라 6 글자
      * 이하 텍스트는 항상 1 줄이다.
@@ -237,7 +242,7 @@ class CarrierHeightPaginationGuardTest {
         val (rawDocument, parentId) =
             threePageDocumentEndingWithCarrier(middleFormat, trailingCarrierFormat)
         val layoutEngine = newLayoutEngine()
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack())
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
         val materialized = layoutEngine.layoutDocument(rawDocument)
 
         // non-vacuity 선행 단언 — 실 pagination 이 실제로 3 페이지 + 중간 자식 밴드 (1,0)-(2,0) 을

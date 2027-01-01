@@ -1,16 +1,15 @@
 package com.starpiece.typen.application.residency
 
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.PageWeight
-import com.starpiece.typen.core.document.body.ResidencyPlanner
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.body.bodyKeys
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.PageWeight
+import com.starpiece.typen.document.model.ResidencyPlan
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +36,7 @@ import java.lang.ref.WeakReference
  * 변경 없이 고정 ↔ 상주가 바뀐 때). 텍스트 · 서식만 바뀐 문서는 원본 구성이 같아 다시 계획하지 않는다. 한 번의 갱신은:
  *
  * 1. 보이는 페이지가 없으면 아무것도 하지 않는다 — 화면을 재기 전이나 화면 크기 0 인 순간에 전부 내리지 않는다.
- * 2. [ResidencyPlanner] 로 남길 페이지를 정한다 — 보이지 않는 곳의 고정 원본 무게(저장소 고정 합 − 보이는 페이지 고정)를
+ * 2. [ResidencyPlan.plan] 으로 남길 페이지를 정한다 — 보이지 않는 곳의 고정 원본 무게(저장소 고정 합 − 보이는 페이지 고정)를
  *    예산에서 먼저 빼고, 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다. 남길 페이지가 없으면(보이는 페이지가
  *    지금 문서에 없다) 아무것도 하지 않는다.
  * 3. 내릴 것이 생길 수 있는 계획(아래 기억 문단의 조건)이면 남길 페이지 밖의 상주 원본을 올리기보다 **먼저** 내린다 —
@@ -154,7 +153,7 @@ class ResidencyController(
         var keysChanged = false
         // 플래너는 보이는 페이지와 거리순으로 방문한 페이지의 무게만 묻는다 — 문서가 커도 예산 창 밖은 훑지 않고, 기억한
         // 페이지는 저장소에 묻지 않는다.
-        val plan = ResidencyPlanner.plan(layout.pages.map { it.id }, pages, budgetBytes, store.pinnedBytes()) { id ->
+        val plan = ResidencyPlan.plan(layout.pages.map { it.id }, pages, budgetBytes, store.pinnedBytes()) { id ->
             visited += id
             val page = pageById.getValue(id)
             val remembered = memo[id]

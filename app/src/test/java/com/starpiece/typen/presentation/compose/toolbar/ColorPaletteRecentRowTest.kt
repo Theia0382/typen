@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.stroke.HighlighterColors
+import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.domain.handwriting.model.PenColors

@@ -6,9 +6,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.layout.model.CaretPosition
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.CaretPosition
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -19,7 +19,7 @@ import com.starpiece.typen.domain.editor.TextFormatPatch
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.presentation.compose.screens.editor.EditorClipboardActions
 import com.starpiece.typen.presentation.compose.screens.editor.EditorCommandHub
 import com.starpiece.typen.presentation.compose.screens.editor.EditorToolState
@@ -38,8 +38,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.application.viewmodel.element.LassoKind
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 한글 IME 조합 입력과 커서 서식(대기 서식 · 조합 중 서식 변경)의 종단 가드.
@@ -88,7 +89,7 @@ class ImeComposingFormatEndToEndTest {
             )
         }
         viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L)),
+            editorEngine = EditorEngineImpl(stubLayoutEngine, DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = built.document,
             initialBodies = TestBodies.store
         )

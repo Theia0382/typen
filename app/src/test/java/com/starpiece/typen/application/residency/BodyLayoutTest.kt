@@ -1,20 +1,20 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import org.junit.Test
+import com.starpiece.typen.document.BodyKeyInterner
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 원본 구성 — 페이지 id 순서와 페이지별 원본 키 집합이 같으면 같은 구성이고, 앞 구성과 overlay 목록이 같은 인스턴스인
@@ -22,7 +22,7 @@ import org.junit.Test
  */
 class BodyLayoutTest {
 
-    private val keys = BodyKeys.interner()
+    private val keys = BodyKeyInterner.create()
     private val k0 = keys.stroke("k0")
     private val k1 = keys.stroke("k1")
     private val p0 = page("p0", k0)
@@ -91,7 +91,7 @@ class BodyLayoutTest {
         color = 0,
         baseWidth = 2f,
         body = key,
-        lod = LodFactory.strokeLod(BODY),
+        lod = ArrayStrokeLod.of(BODY),
     )
 
     private companion object {

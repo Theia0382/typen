@@ -1,11 +1,11 @@
 package com.starpiece.typen.application.viewmodel.element
 
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageElement
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.model.PageElement
 
 /**
  * 복사한 element 묶음 — 원본을 메모리로 꺼내 쥔다(앱 안 다른 문서에 붙일 수 있게, editor Spec §38).

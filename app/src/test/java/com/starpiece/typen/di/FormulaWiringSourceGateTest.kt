@@ -58,7 +58,7 @@ class FormulaWiringSourceGateTest {
 
     @Test
     fun `대조 - 판정식은 결선 형태를 잡고 퇴화 형태는 잡지 않는다`() {
-        assertThat(FRAGMENT_FILL.containsMatchIn("fragmentLayoutFill = run {\n val fill = { f -> FlowFragmentLayoutFill.fillInvalid(f, t, s) }")).isTrue()
+        assertThat(FRAGMENT_FILL.containsMatchIn("fragmentLayoutFill = run {\n val ff = FlowFragmentLayoutFill(x)\n val fill = { f -> ff.fillInvalid(f, s) }")).isTrue()
         assertThat(FRAGMENT_FILL.containsMatchIn("residencyBudgetBytes = 1L,\n)")).isFalse()
         assertThat(FRAGMENT_FILL.containsMatchIn("fragmentLayoutFill = { it }")).isFalse()
         assertThat(TYPESETTER_LOOKUP.containsMatchIn("logger = get(),\n formulaTypesetter = get()")).isTrue()
@@ -79,7 +79,7 @@ class FormulaWiringSourceGateTest {
         val EDITOR_ENGINE_BLOCK = Regex("""EditorEngineImpl\(([\s\S]{0,400}?)\n\s*\)""")
         /** DI 의 `EditorViewModel(` 생성부터 `).also` 까지. */
         val EDITOR_VIEW_MODEL_BLOCK = Regex("""EditorViewModel\(([\s\S]{0,1500}?)\n\s*\)\.also""")
-        val FRAGMENT_FILL = Regex("""fragmentLayoutFill\s*=[\s\S]{0,300}?FlowFragmentLayoutFill\.fillInvalid\(""")
+        val FRAGMENT_FILL = Regex("""fragmentLayoutFill\s*=[\s\S]{0,300}?FlowFragmentLayoutFill\([\s\S]{0,300}?\.fillInvalid\(""")
         val TYPESETTER_LOOKUP = Regex("""formulaTypesetter\s*=\s*get\(\s*\)""")
         val TYPESETTER_REGISTRATION = Regex("""single<FormulaTypesetter>\s*\{\s*TypstFormulaTypesetter\(""")
         val OPEN_FILL = Regex("""OpenedDocument\(\s*formulaOpenFill\.fill\(\s*verified\.document\s*\)\s*,\s*verified\.bodies\s*\)""")

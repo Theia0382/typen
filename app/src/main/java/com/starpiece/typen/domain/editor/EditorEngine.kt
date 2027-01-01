@@ -1,10 +1,10 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.LayoutEngine
 
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.

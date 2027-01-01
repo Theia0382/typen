@@ -2,10 +2,10 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageSide
-import com.starpiece.typen.core.layout.PageSides
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSide
+import com.starpiece.typen.document.PageSides
 import org.junit.Test
 
 /**

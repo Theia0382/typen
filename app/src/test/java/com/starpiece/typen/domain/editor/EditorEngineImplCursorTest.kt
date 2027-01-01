@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.layout.model.TextHitResult
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존 + §11.1 MoveCursor / ExtendSelection.
@@ -38,7 +39,7 @@ class EditorEngineImplCursorTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================

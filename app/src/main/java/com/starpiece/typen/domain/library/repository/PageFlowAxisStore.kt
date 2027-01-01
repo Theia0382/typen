@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.library.repository
 
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.viewport.PageFlowAxis
 
 /**
  * 항목별 페이지 배열 축(이 문서만의 방향)의 영속 기록 포트.

@@ -5,11 +5,12 @@ import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
- * 계층 경계 게이트 — 저장소 구현(data 계층과 저장 모듈)과 조립 루트(di 패키지)를 아무나 참조하지 않고, Composable 이 Koin
+ * 계층 경계 게이트 — 저장소 구현(data 계층)과 조립 루트(di 패키지)를 아무나 참조하지 않고, Composable 이 Koin
  * 전역 컨텍스트(`GlobalContext`)를 직접 부르지 않는지 소스 구조로 본다.
  *
- * - **저장소 구현 참조 0**: data 패키지와 `core.storage` 의 이름은 import 줄에도, 코드 안 완전한 이름으로도 나오지 않는다. 화면과
- *   application 은 domain 포트에만 의존한다. 구체(캐시 · 형식 정의 등)가 필요하면 domain 으로 옮기거나 소비 계층이 소유한다
+ * - **저장소 구현 참조 0**: data 패키지의 이름은 import 줄에도, 코드 안 완전한 이름으로도 나오지 않는다. 화면과
+ *   application 은 domain 포트에만 의존한다. 구체(캐시 · 형식 정의 등)가 필요하면 domain 으로 옮기거나 소비 계층이 소유한다.
+ *   문서 모듈의 저장(`document/storage`)은 구조 검사가 지킨다 — 다른 모듈은 하위 모듈을 루트라도 쓰지 못한다(ADR-0321 4항)
  * - **di 참조 0**: di 패키지는 조립 루트라 나머지를 모두 알지만(그 방향만 허용), 나머지는 di 를 모른다 — 화면이 쓰는 런타임
  *   타입(편집 화면 의존 묶음 · 편집 scope qualifier)은 그 소비 계층에 둔다
  * - **`GlobalContext` 0**: 화면은 `koinViewModel` · `koinInject` 로 의존성을 받고, 편집 scope 생성처럼 Koin 자체가
@@ -74,9 +75,7 @@ class LayerBoundarySourceGateTest {
     fun `대조 - 판정식은 data · di 패키지의 import 줄 · 코드 속 완전한 이름과 GlobalContext 를 잡고 주석 속 언급은 세지 않는다`() {
         assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.data.library.Foo\n")).isTrue()
         assertThat(DATA_REFERENCE.containsMatchIn("val x = com.starpiece.typen.data.library.Foo()\n")).isTrue()
-        assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.core.storage.file.Foo\n")).isTrue()
-        assertThat(DATA_REFERENCE.containsMatchIn("val x = com.starpiece.typen.core.storage.Foo()\n")).isTrue()
-        assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.core.document.Foo\n")).isFalse()
+        assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.document.storage.adapter.typen.Foo\n")).isFalse()
         assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.domain.library.Foo\n")).isFalse()
         assertThat(DATA_REFERENCE.containsMatchIn("import com.starpiece.typen.database.Foo\n")).isFalse()
         assertThat(DATA_REFERENCE.containsMatchIn(stripKotlinComments("// import com.starpiece.typen.data.X\n"))).isFalse()
@@ -91,13 +90,13 @@ class LayerBoundarySourceGateTest {
 
     private companion object {
         /** 저장소 구현과 조립 루트 — 앱 패키지 아래 경로의 머리. */
-        val EXEMPT = listOf("core/storage/", "data/", "di/", "TypenApplication.kt")
+        val EXEMPT = listOf("data/", "di/", "TypenApplication.kt")
 
         /** 스캔 파일 수 하한(실측 수의 여유 — 범위가 통째로 비는 공허 통과만 막는다). */
         const val MIN_SCANNED_FILES = 400
 
         /** 저장소 구현의 이름 — import 줄과 코드 속 완전한 이름 모두(주석은 판정 전에 걷는다). */
-        val DATA_REFERENCE = Regex("""\bcom\.starpiece\.typen\.(?:data|core\.storage)\.""")
+        val DATA_REFERENCE = Regex("""\bcom\.starpiece\.typen\.data\.""")
         /** di 패키지(조립 루트)의 이름 — import 줄과 코드 속 완전한 이름 모두. */
         val DI_REFERENCE = Regex("""\bcom\.starpiece\.typen\.di\.""")
         val DOMAIN_IMPORT = Regex("""(?m)^import com\.starpiece\.typen\.domain\.""")

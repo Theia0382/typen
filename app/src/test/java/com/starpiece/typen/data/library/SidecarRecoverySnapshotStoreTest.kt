@@ -1,28 +1,28 @@
 package com.starpiece.typen.data.library
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.deserializeDocument
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserializeDocument
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.library.model.SaveFailureKind
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotMeta
@@ -45,11 +45,12 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.readDocumentForTest
 import com.starpiece.typen.record
-import com.starpiece.typen.core.document.testing.mediaBytes
+import com.starpiece.typen.document.model.domain.testing.mediaBytes
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트 — 기록 실측 / 세대 대조 / 읽기 처분 / 세대 교체.
@@ -403,8 +404,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             fileManager = failingFileManager,
             serializer = serializer,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
 
         val thrown = runCatching {
@@ -425,7 +426,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     ) : FileManager {
         override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) {
             if (path == failingPath) {
-                throw com.starpiece.typen.core.document.exception.IOException("의도된 테스트 실패: $path")
+                throw com.starpiece.typen.document.IOException("의도된 테스트 실패: $path")
             }
             delegate.writeAtomic(path, writer)
         }
@@ -436,6 +437,8 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         override suspend fun deleteFile(path: String) = delegate.deleteFile(path)
 
         override suspend fun fileExists(path: String): Boolean = delegate.fileExists(path)
+
+        override suspend fun moveReplacing(src: File, dst: File) = delegate.moveReplacing(src, dst)
     }
 
     // ========================================
@@ -615,6 +618,6 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         serializer = serializer,
         json = json,
         baseDirProvider = { throw IllegalStateException("라이브러리 디렉터리를 얻지 못함") },
-        mainFileNameProvider = fileManager::generateLibraryFileName,
+        mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
     )
 }

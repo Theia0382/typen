@@ -23,27 +23,25 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.document.plainText
-import com.starpiece.typen.core.document.shape.ShapeGeometry
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.ShapeGeometry
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -989,7 +987,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 판정 → 어댑터 dispatch → VM 반영 → 하이라이트/메뉴 재렌더 → 클립보드 host)을 종단으로
      * 확인한다.
      *
-     * # 좌표 유도(오라클이 아니다 — 실 프로덕션 [com.starpiece.typen.core.layout.LayoutEngine]
+     * # 좌표 유도(오라클이 아니다 — 실 프로덕션 [com.starpiece.typen.document.LayoutEngine]
      * 로 "핸들이 실제로 그려질 위치"를 구하는 준비 단계다)
      *
      * [PageNavigationGuardHarness.startTestKoin] 이 조립한 production Koin 그래프에서

@@ -3,8 +3,8 @@ package com.starpiece.typen.core.rendering.handwriting.rendering
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.StrokePathGenerator
 import com.starpiece.typen.core.rendering.StrokeRenderer
@@ -25,7 +25,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * # 도메인 모델
  *
  * 본 renderer 는 [StrokeElement] 만 입력으로 받습니다 (PageElement 종류 분기는 페이지 렌더러가 한다).
- * DeterministicBrush 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
+ * 결정론적 브러시 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
  * + 4 brush 종류) 을 사용하며, 각 손글씨 stroke 는 독립된 [StrokeElement] 로서
  * [Page.overlays] 안에 직접 보유됩니다 (Page-First 정합). 호출자 (DefaultPageRenderer) 는
  * [Page.overlays] 의 각 [StrokeElement] 마다 [render] 를 호출합니다.
@@ -35,7 +35,7 @@ import com.starpiece.typen.core.rendering.strokePointsToDraw
  * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline,
- *      DeterministicBrush variable-width outline)
+ *      결정론적 브러시 variable-width outline)
  *    - ERASER → null (영구 stroke 안 ERASER 자체 없음)
  * 2. [BrushPathBuilder.configureLivePaint] — Paint 풀 활용 + HIGHLIGHTER cap/join ROUND/ROUND.
  *
@@ -97,7 +97,7 @@ class HandwritingRenderer : StrokeRenderer {
      *
      * 점은 [RenderMediaContext.bodies] 에 원본이 있으면 원본, 없으면 화면([RenderMediaContext.target] = Screen)에서만
      * 그 획의 LOD 다. PDF · 썸네일에서 원본이 없으면
-     * [com.starpiece.typen.core.document.body.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
+     * [com.starpiece.typen.document.BodyUnavailableException] 을 던진다 — 그 매체는 언제나 원본으로
      * 그린다.
      *
      * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / 원본 키 / LOD).

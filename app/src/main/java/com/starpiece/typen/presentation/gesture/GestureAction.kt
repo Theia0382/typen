@@ -1,6 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.viewport.PointPx
 
 /**
  * 엔진이 산출하는 제스처 의도 — "무엇을 하라" 만 담고 입력 소스(터치 / 펜 / 마우스)는 모른다.

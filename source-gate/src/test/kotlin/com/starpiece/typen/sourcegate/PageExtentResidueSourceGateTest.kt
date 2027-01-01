@@ -359,7 +359,7 @@ class PageExtentResidueSourceGateTest {
         private const val LAYOUT_TAB_FILE_NAME = "LayoutTab.kt"
 
         /**
-         * `PageSettingsWire.orientation` 필드 선언·`fromWire`/`PageSettingsSerializer` KDoc 의
+         * `PageSettingsWire.orientation` 필드 선언·`fromWire`/`PageSettings.Serializer` KDoc 의
          * 구세대 wire 키 서술(P16) 총 hit 수. 실측(2026-09 Stage 7 착수 시점): `:57, :111, :115,
          * :118, :126, :128, :285, :288, :297, :301, :305, :327`(×2 — 같은 줄에 `Orientation` ·
          * `orientation` 두 hit).

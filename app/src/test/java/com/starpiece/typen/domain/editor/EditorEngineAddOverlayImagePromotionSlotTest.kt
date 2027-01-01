@@ -1,19 +1,22 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
- * `EphemeralPage` 에 [EditorCommand.AddOverlay] 로 [com.starpiece.typen.core.document.model.ImageElement]
+ * `EphemeralPage` 에 [EditorCommand.AddOverlay] 로 [com.starpiece.typen.document.model.ImageElement]
  * 를 dispatch 했을 때, 격상(promote) 이 element 를 실은 페이지의 원 시각 슬롯(`Document.pages`
  * 인덱스)을 보존하는지 검증하는 도메인 dispatch 사슬 가드 — 이미지 축.
  *
@@ -38,7 +41,9 @@ class EditorEngineAddOverlayImagePromotionSlotTest {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     @Test
@@ -46,7 +51,7 @@ class EditorEngineAddOverlayImagePromotionSlotTest {
         val layoutEngine = newLayoutEngine()
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = layoutEngine.layoutDocument(doc)
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val parentBefore = overflowed.pages.first { it.id == pageId } as PermanentPage
         assertThat(parentBefore.ephemeralPageIds).hasSize(2)
@@ -91,6 +96,6 @@ class EditorEngineAddOverlayImagePromotionSlotTest {
         ).inOrder()
 
         // 단언 4 — 결과 Document 는 DocumentValidator 를 통과한다.
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 }

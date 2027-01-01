@@ -1,41 +1,44 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.CountingLineBreaker
-import com.starpiece.typen.core.layout.testing.assertDisplayConservation
-import com.starpiece.typen.core.layout.testing.cachedBoundaryMetric
-import com.starpiece.typen.core.layout.testing.createMockTextMeasurement
-import com.starpiece.typen.core.typography.AndroidLineBreaker
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.CountingLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.assertDisplayConservation
+import com.starpiece.typen.document.layout.domain.testing.cachedBoundaryMetric
+import com.starpiece.typen.document.layout.domain.testing.createMockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.engine.LineBreaker
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * H-R(재생성 뒤 엔진 세대 분리) 가드 — 순수 domain 2엔진(gen-1 편집 엔진 A · gen-2 렌더 엔진 B)이
  * 같은 line 격자로 조립되고 같은 [Document] 를 공유하되 서로 다른 Tier-3
- * ([com.starpiece.typen.core.layout.cache.PageBoundaryCache]) 인스턴스를 보유할 때, A 의
+ * ([com.starpiece.typen.document.layout.domain.cache.PageBoundaryCache]) 인스턴스를 보유할 때, A 의
  * 편집이 B 의 캐시된 부모 boundary metric 을 stale 로 남기지 않음(I-LE3 규칙 3 — 산출 원본
  * 자기 검증)을 검증한다.
  *
@@ -64,8 +67,10 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val textMeasurement = createMockTextMeasurement()
         return LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = lineBreaker ?: AndroidLineBreaker(textMeasurement),
-            cacheConfig = LayoutCacheConfig.default()
+            lineBreaker = lineBreaker ?: LineBreaker(textMeasurement, TestFormulaFonts),
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
     }
 
@@ -111,7 +116,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
             .isEqualTo(1 to 6)
 
         // gen-1 편집 — p1("ghijklmno") offset 3 에서 Enter: p1="ghi", pNew="jklmno".
-        val editResult = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -185,7 +190,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val v0 = engineA.layoutDocument(doc0)
         engineB.layoutDocument(v0)
 
-        val editResult = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -215,11 +220,13 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
     fun `AC5a 부속 - gen-2 재산출은 편집 1회당 1회이고 이어지는 동일 질의는 재산출을 유발하지 않는다`() {
         val engineA = newEngine()
         val textMeasurementB = createMockTextMeasurement()
-        val counting = CountingLineBreaker(AndroidLineBreaker(textMeasurementB))
+        val counting = CountingLineBreaker(LineBreaker(textMeasurementB, TestFormulaFonts))
         val engineB = LayoutEngineImpl(
             textMeasurement = textMeasurementB,
             lineBreaker = counting,
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         val (doc0, parentId, p1Id) = buildDocument()
 
@@ -227,7 +234,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         engineB.layoutDocument(v0)
         val callCountAfterInitialLayout = counting.callCount
 
-        val editResult1 = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult1 = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v0,
             cursor = Cursor(p1Id, 3),
             selection = Selection.collapsed(Cursor(p1Id, 3)),
@@ -249,7 +256,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
 
         // 다시 편집 — 재증가.
         val p1IdAfterFirstEdit = parent1.flow.paragraphs[1].id
-        val editResult2 = EditorEngineImpl(layoutEngine = engineA).execute(
+        val editResult2 = EditorEngineImpl(layoutEngine = engineA, pageTranslation = DefaultElementPageTranslation()).execute(
             document = v1,
             cursor = Cursor(p1IdAfterFirstEdit, 1),
             selection = Selection.collapsed(Cursor(p1IdAfterFirstEdit, 1)),

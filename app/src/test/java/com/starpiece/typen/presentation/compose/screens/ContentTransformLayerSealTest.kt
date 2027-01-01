@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.layout.GraphicsLayerSpec
+import com.starpiece.typen.viewport.GraphicsLayerSpec
 import com.starpiece.typen.core.testing.BaseTest
 import java.io.File
 import org.junit.Rule

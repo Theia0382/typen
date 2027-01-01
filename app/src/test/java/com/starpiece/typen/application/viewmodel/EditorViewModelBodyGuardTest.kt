@@ -2,20 +2,19 @@ package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.ReachabilityProbe
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -30,6 +29,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.ref.WeakReference
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 편집 화면 ViewModel 의 원본 결선 가드 — 원본 조회가 설치된 저장소를 따라가고, 확정한 획마다 원본 키가 따로 생기며,
@@ -59,11 +62,13 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
         store = MemoryBodyStore()
         editorViewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack),
+            editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation()),
             initialDocument = layoutEngine.layoutDocument(Document.createEmpty()),
             initialBodies = store
         )
@@ -88,7 +93,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
     /** 저장소가 풀린 키의 항목을 정리하도록 한 번 읽는다. */
     private fun touchStore() {
-        editorViewModel.bodies.peek(BodyKeys.newStroke())
+        editorViewModel.bodies.peek(BodyKey.newStroke())
     }
 
     // ============================================================
@@ -101,7 +106,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
     @Test
     fun `원본 조회는 같은 인스턴스로 지금 설치된 저장소를 따라간다`() {
         val bodies = editorViewModel.bodies
-        val keyA = BodyKeys.newStroke()
+        val keyA = BodyKey.newStroke()
         val bodyA = StrokeBody(points())
         val storeA = MemoryBodyStore().apply { pin(keyA, bodyA) }
         val documentA = Document.createEmpty()
@@ -110,7 +115,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         assertThat(editorViewModel.bodies).isSameInstanceAs(bodies)
         assertThat(bodies.peek(keyA)).isSameInstanceAs(bodyA)
 
-        val keyB = BodyKeys.newStroke()
+        val keyB = BodyKey.newStroke()
         val bodyB = StrokeBody(points())
         val storeB = MemoryBodyStore().apply { pin(keyB, bodyB) }
         val documentB = Document.createEmpty()
@@ -123,7 +128,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
 
     @Test
     fun `대조 - 같은 출처의 설치는 무변화라 앞 저장소를 그대로 본다`() {
-        val keyA = BodyKeys.newStroke()
+        val keyA = BodyKey.newStroke()
         val bodyA = StrokeBody(points())
         val storeA = MemoryBodyStore().apply { pin(keyA, bodyA) }
         val documentA = Document.createEmpty()

@@ -1,27 +1,28 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FragmentParagraph
-import com.starpiece.typen.core.document.fragment.FragmentPiece
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.model.CursorAffinity
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FragmentParagraph
+import com.starpiece.typen.document.FragmentPiece
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 흐름 조각 넣기 [EditorCommand.InsertFragment] — 붙여넣기의 문단 배치 · 서식 · 되돌리기 단위(editor Spec §37).
@@ -67,7 +68,7 @@ class InsertFragmentTest {
     /** 문단의 Run 열 — (텍스트, 표시 형식). */
     private fun Paragraph.shape() = runs.map { it.text to it.formula?.display }
 
-    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack())
+    private fun engine() = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())
 
     private fun paste(
         document: Document,

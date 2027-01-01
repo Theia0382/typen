@@ -4,10 +4,10 @@ import android.graphics.Paint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.model.FontFamily
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.typography.FontResolver
-import com.starpiece.typen.core.typography.PaintPool
+import com.starpiece.typen.document.FontFamily
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.typography.adapter.android.FontResolver
+import com.starpiece.typen.typography.adapter.android.PaintPool
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
  *
  * # 왜 리터럴을 여기 다시 적는가 (androidTest 는 test 소스셋을 공유하지 못한다)
  *
- * `CanonicalDpiAdvanceLiterals` 는 `core/typography` 의 단위 테스트 소스셋에 있어
+ * `CanonicalDpiAdvanceLiterals` 는 `typography` 의 단위 테스트 소스셋에 있어
  * `app/src/androidTest`(instrumented)에서 import 할 수 없으므로,
  * 같은 값을 이 파일 안에 독립된 사본으로 갖는다. 두 사본이 갈리면 `CanonicalDpiAdvanceLiterals`
  * KDoc 의 "기기값" 이 어느 쪽인지 불분명해지므로, 갱신 시 두 파일을 함께 고친다.

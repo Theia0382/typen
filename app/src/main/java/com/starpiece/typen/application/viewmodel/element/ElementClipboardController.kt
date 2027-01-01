@@ -1,29 +1,22 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.findOwnerPageId
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.inCompositionOrder
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.translatedBy
-import com.starpiece.typen.core.document.model.unionDisplayBoundsEmu
-import com.starpiece.typen.core.document.model.unionInkBoundsEmu
-import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.ElementPagePlacement
 import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -32,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.starpiece.typen.document.BodyKey
 
 /**
  * 붙여넣은 결과 — 대상 페이지와 새 element id(합성 순서). 화면이 입력 모드를 올가미로 바꾼 뒤 이 결과로 선택한다.
@@ -64,6 +58,7 @@ data class PastedElements(val pageId: PageId, val elementIds: List<ElementId>)
  * @param marker 시스템 클립보드 표지.
  * @param notifier 복사 실패 알림.
  * @param pageRect 페이지 사각형 (page-local EMU).
+ * @param placement 붙인 묶음을 페이지 안에 넣는 이동량 산식.
  * @param scope 복사 실행 수명.
  * @param workDispatcher 원본을 꺼내는 작업 디스패처.
  */
@@ -73,6 +68,7 @@ class ElementClipboardController(
     private val marker: ElementClipMarker,
     private val notifier: UserNotifier,
     private val pageRect: (PageId) -> RectEMU?,
+    private val placement: ElementPagePlacement,
     private val scope: CoroutineScope,
     private val workDispatcher: CoroutineDispatcher
 ) {
@@ -96,7 +92,7 @@ class ElementClipboardController(
         val document = editorViewModel.document.value
         val wanted = elementIds.toSet()
         val elements = (document.findPage(ownerPageId) as? PermanentPage)?.overlays
-            ?.inCompositionOrder()
+            ?.let { PageElement.inCompositionOrder(it) }
             ?.filter { it.id in wanted }
             .orEmpty()
         if (elements.isEmpty()) return
@@ -144,13 +140,13 @@ class ElementClipboardController(
         if (clones.isEmpty()) return null
 
         val page = pageRect(pageId)
-        val display = clones.unionDisplayBoundsEmu() ?: return null
+        val display = PageElement.unionDisplayBoundsEmu(clones) ?: return null
         val anchor = point ?: page?.let { PointEMU(it.centerX, it.centerY) } ?: PointEMU(display.centerX, display.centerY)
         val toPointX = anchor.x - display.centerX
         val toPointY = anchor.y - display.centerY
-        val ink = clones.unionInkBoundsEmu() ?: return null
+        val ink = PageElement.unionInkBoundsEmu(clones) ?: return null
         val intoPage = page?.let {
-            ElementPagePlacement.translationInto(ink.offset(toPointX, toPointY), it)
+            placement.translationInto(ink.offset(toPointX, toPointY), it)
         } ?: PointEMU(0L, 0L)
         val placed = clones.map { it.translatedBy(toPointX + intoPage.x, toPointY + intoPage.y) }
 
@@ -172,7 +168,7 @@ class ElementClipboardController(
             if (body == null) {
                 null
             } else {
-                val key = BodyKeys.newStroke()
+                val key = BodyKey.newStroke()
                 editorViewModel.bodyPinning.pin(key, body)
                 StrokeElement(
                     id = ElementId.generate(),
@@ -192,7 +188,7 @@ class ElementClipboardController(
                 body == null -> null
                 sameDocument -> element.body.also { editorViewModel.bodyPinning.pinIfAbsent(it, body) }
                 else -> MediaFormat.ofMimeType(element.mimeType)?.let { format ->
-                    BodyKeys.newMedia(format).also { editorViewModel.bodyPinning.pin(it, body) }
+                    BodyKey.newMedia(format).also { editorViewModel.bodyPinning.pin(it, body) }
                 }
             }
             key?.let {

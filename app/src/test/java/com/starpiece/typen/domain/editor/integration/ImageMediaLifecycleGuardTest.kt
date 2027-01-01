@@ -1,40 +1,44 @@
 package com.starpiece.typen.domain.editor.integration
 
-import com.starpiece.typen.core.document.testing.ReachabilityProbe
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.storage.testing.deserialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
-import com.starpiece.typen.core.document.exception.SerializationException
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.SerializationException
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.util.zip.ZipInputStream
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.BodyKeyInterner
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 이미지 원본 바이트의 수명 가드 — 원본은 본문 저장소가 원본 키로 쥐고, 그 키를 쥔 값이 도달 가능한 동안만 산다.
@@ -67,7 +71,7 @@ class ImageMediaLifecycleGuardTest {
 
     /** [store] 에 [bytes] 원본을 새 키로 고정하고 그 키를 돌려준다(항목 이름 [raw]). */
     private fun pinnedMedia(store: BodyStore, raw: String, bytes: ByteArray): MediaBodyKey {
-        val key = BodyKeys.interner().media(raw)
+        val key = BodyKeyInterner.create().media(raw)
         store.pin(key, MediaBody(MediaBytes(bytes)))
         return key
     }
@@ -177,9 +181,11 @@ class ImageMediaLifecycleGuardTest {
         val layoutEngine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            cacheConfig = LayoutCacheConfig.default()
+            cacheConfig = LayoutCacheConfig.default(),
+            formulaFonts = TestFormulaFonts,
+            logger = NoOpLogger
         )
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         val document = layoutEngine.layoutDocument(Document.createEmpty())
         val page = document.pages.first() as PermanentPage
         val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
@@ -225,7 +231,7 @@ class ImageMediaLifecycleGuardTest {
 
         assertWithMessage("Undo 이력이 쥔 원본 키가 해제됐다 — Undo 로 되살릴 수 없다")
             .that(ReachabilityProbe.awaitCollected(key)).isFalse()
-        store.peek(BodyKeys.newStroke())
+        store.peek(BodyKey.newStroke())
         assertWithMessage("Undo 이력이 쥔 이미지 바이트가 해제됐다 — Undo 로 되살릴 수 없다")
             .that(ReachabilityProbe.awaitCollected(bytes)).isFalse()
 
@@ -233,7 +239,7 @@ class ImageMediaLifecycleGuardTest {
         assertWithMessage("세션을 놓았는데 원본 키가 해제되지 않았다")
             .that(ReachabilityProbe.awaitCollected(key)).isTrue()
         assertWithMessage("세션을 놓고 저장소를 읽었는데 이미지 바이트가 해제되지 않았다")
-            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKeys.newStroke()) }).isTrue()
+            .that(ReachabilityProbe.awaitCollected(bytes) { store.peek(BodyKey.newStroke()) }).isTrue()
     }
 
     @Test

@@ -4,18 +4,18 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.autosave.AutoSaveController
-import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.document.testing.saveDocument
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
+import com.starpiece.typen.document.model.domain.testing.saveDocument
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
-import com.starpiece.typen.core.document.exception.DomainInvariantViolation
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.exception.DeserializationException
-import com.starpiece.typen.core.document.exception.IOException as DomainIOException
+import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DeserializationException
+import com.starpiece.typen.document.IOException as DomainIOException
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -31,8 +31,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * 로드 실패 다이얼로그 · 복구 제안 modal 문면 가드 — 실 저장 스택이 만든 실패를 문면 함수에 넣는다.
@@ -61,8 +63,8 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val serializer = testTypenSerializer()
         documentRepository = LocalDocumentRepository(fileManager, serializer)
         val json = Json {
@@ -80,7 +82,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
             serializer = serializer,
             json = json,
             baseDirProvider = { baseDir },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
     }
 
@@ -148,7 +150,7 @@ class LoadAndRecoveryFailureMessageGuardTest : BaseTest() {
     private suspend fun recordSaveFailure(itemId: String) {
         documentRepository.saveDocument(
             Document.createEmpty(),
-            File(baseDir, fileManager.generateLibraryFileName(itemId)).absolutePath,
+            File(baseDir, testLibraryFiles().generateLibraryFileName(itemId)).absolutePath,
         )
         val libraryRepository = mockk<LibraryRepository>()
         coEvery { libraryRepository.saveDocument(any(), any(), any()) } throws DomainIOException(

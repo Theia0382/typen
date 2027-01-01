@@ -1,7 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.DefaultUndoStack
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -20,7 +20,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [EditorViewModel] 의 대기 서식(pendingFormat) 처리와 커서 앞 N자 명령 —
@@ -57,7 +58,8 @@ class EditorViewModelPrecedingTextCommandsTest {
         val viewModel = EditorViewModel(
             editorEngine = EditorEngineImpl(
                 layoutEngine = StubLayoutEngine(),
-                undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+                undoStack = DefaultUndoStack(bufferWindowMs = 0L),
+                pageTranslation = DefaultElementPageTranslation()
             ),
             initialDocument = built.document,
             initialBodies = TestBodies.store

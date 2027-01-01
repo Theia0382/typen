@@ -1,21 +1,21 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -23,6 +23,9 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 텍스트 편집 협력 객체(`TextEditing.insertText`)의 입력 직후 축 조립(caret 은 무조건 upstream)을 실
@@ -38,7 +41,9 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
     private fun newLayoutEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
@@ -66,7 +71,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 3)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("X"))
@@ -109,7 +114,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         )
         val document = LayoutEngineV2Fixtures.document(pages = listOf(parentPermanent, ephemeralPage))
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(paragraph.id, 3)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("X"))
@@ -131,7 +136,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         val breaker = RegistryLineBreaker()
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 2)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.InsertText("XY"))

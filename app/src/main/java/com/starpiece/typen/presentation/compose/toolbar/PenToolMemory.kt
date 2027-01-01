@@ -2,7 +2,7 @@ package com.starpiece.typen.presentation.compose.toolbar
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 
 /**

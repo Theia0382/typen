@@ -1,6 +1,6 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.PermanentPage
+import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §5 AddOverlay 본문 (격상 트리거).
@@ -37,7 +38,7 @@ class EditorEngineImplPromotionTriggerTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -224,7 +225,7 @@ class EditorEngineImplPromotionTriggerTest {
      *
      * splitMappings 가 비어 있으므로 overlay 협력 객체(`OverlayEditing`)가 부르는 `remapCursorAfterPromotion` 은 항상
      * 조기 반환 leg 를 탄다 — 재매핑이 실제로 동작하는 leg(paragraph split 대상)는 real
-     * [com.starpiece.typen.core.layout.LayoutEngineImpl] 로 구동하는
+     * [com.starpiece.typen.document.layout.domain.LayoutEngineImpl] 로 구동하는
      * [EditorEnginePromoteCursorRemapGuardTest] 가 담당한다.
      */
     @Test

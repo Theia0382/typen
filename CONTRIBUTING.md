@@ -128,7 +128,7 @@ Issue: #12
 
 | 영역 | 대상 |
 |---|---|
-| `document` · `editor` · `handwriting` · `shape` · `image` · `layout` · `rendering` · `library` · `export` · `navigation` · `ui` · `gesture` · `element` · `foundation` · `preferences` · `formula` | 모듈 ([Overview §4 모듈 지도](docs/Overview.md)) |
+| `document` · `editor` · `handwriting` · `shape` · `image` · `layout` · `rendering` · `library` · `export` · `navigation` · `ui` · `gesture` · `element` · `foundation` · `preferences` · `formula` · `viewport` · `files` | 모듈 ([Overview §4 모듈 지도](docs/Overview.md)) |
 | `adr` · `overview` · `qa` · `guide` | ADR 원장 · Overview · 문서 진입점 · 인덱스 · QA · Guidelines 문서 |
 | `build` · `tools` · `benchmark` | Gradle 설정 · 저장소 도구(`tools/`) · 측정 모듈 |
 

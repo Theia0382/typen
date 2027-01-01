@@ -12,7 +12,7 @@ import java.io.File
  * 고정이 풀린다). 이 성질은 실행 테스트로는 위반을 찾아내기 어려워 소스 텍스트로 잠근다.
  *
  * - `BodyKey` 와 하위 클래스는 `equals` · `hashCode` 를 재정의하지 않고, 그것을 생성하는 `data` · `value` 클래스도 아니다.
- * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 `BodyKey` 상속은 `BodyKey.kt` 밖에 없다 — 발급은 `BodyKeys` 하나.
+ * - 키 생성자(`StrokeBodyKey(` · `MediaBodyKey(`)와 `BodyKey` 상속은 `BodyKey.kt` 밖에 없다 — 발급은 그 파일의 `BodyKey` companion · `BodyKeyInterner` 구현뿐.
  *   생성자가 `internal` 이어도 같은 Gradle 모듈 안에서는 막히지 않으므로 앱에 들어가는 모든 모듈의 main 소스를 본다.
  *   판정은 줄 원문이다 — 주석 속 생성 호출도 잡는다.
  */
@@ -47,13 +47,13 @@ class BodyKeySourceGateTest {
                 }
             }
 
-        assertWithMessage("본문 키를 BodyKey.kt 밖에서 만들거나 상속한다 — 발급은 BodyKeys 로만 한다")
+        assertWithMessage("본문 키를 BodyKey.kt 밖에서 만들거나 상속한다 — 발급은 BodyKey.kt 안에서만 한다")
             .that(offenders).isEmpty()
     }
 
     private companion object {
         /** 키 파일의 패키지(앱 패키지 아래 경로)와 이름. */
-        const val KEY_PACKAGE = "core/document/body"
+        const val KEY_PACKAGE = "document"
         const val KEY_FILE_NAME = "BodyKey.kt"
 
         /** 스캔한 생산 `.kt` 파일 수의 하한 — 실측 577(키 파일 제외)의 여유. 범위가 문서 모델(85)로 좁아지거나 통째로 비는 것을 막는다. */

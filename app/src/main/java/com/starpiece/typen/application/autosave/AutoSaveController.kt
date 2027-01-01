@@ -1,8 +1,8 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.model.SaveFailureReason
 import com.starpiece.typen.domain.library.repository.LibraryRepository

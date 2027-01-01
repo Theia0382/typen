@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.typen.application.viewmodel.LiveShapeState
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.core.rendering.ShapeRenderer

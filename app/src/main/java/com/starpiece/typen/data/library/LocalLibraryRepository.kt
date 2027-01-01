@@ -1,19 +1,20 @@
 package com.starpiece.typen.data.library
 
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.bodyKeys
-import com.starpiece.typen.core.document.exception.CorruptedContainerException
-import com.starpiece.typen.core.document.exception.FileNotFoundException
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentMetadata
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenFormat
-import com.starpiece.typen.core.storage.serializer.typen.TypenImportInspector
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.CorruptedContainerException
+import com.starpiece.typen.document.FileNotFoundException
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentMetadata
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.FormatDetector
+import com.starpiece.typen.document.TypenFileType
+import com.starpiece.typen.document.TypenImportInspector
 import com.starpiece.typen.data.library.index.LibraryIndexFile
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.files.StorageFailureClassifier
 import com.starpiece.typen.data.library.index.LibraryIndexStore
 import com.starpiece.typen.data.library.thumbnail.LibraryThumbnailLifecycle
 import com.starpiece.typen.domain.export.PdfExporter
@@ -107,7 +108,7 @@ import java.util.UUID
  * 신규 [Document] 인스턴스 생성 (id / pages 보존, metadata 만 교체).
  * - [DocumentMetadata] 는 `data class` 이므로 `copy(displayName = ..., modifiedAt = ...)` 안전.
  * 2. `documentRepository.saveDocument(updated, bodies, sourceUri)` 호출(표시명 인자 없음 — 표시명은 문서 값이 싣는다)
- * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.typen.core.document.validation.DocumentValidator] 검증 + atomic write 수행.
+ * - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.typen.document.model.DocumentValidator] 검증 + atomic write 수행.
  * - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
  *
  * 이 흐름으로 Editor 흐름과 Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다 — 본문을 쓰는 세 경로
@@ -145,7 +146,9 @@ import java.util.UUID
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
  * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
- * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
+ * @property fileManager 파일 연산 — 썸네일 파일의 원자 교체에 쓴다
+ * @property libraryFiles `.typen` 디렉터리와 항목 파일 이름(`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory`)
+ * @property failureClassifier Import 의 쓰기 · 본문 실패를 공간 부족과 입출력 실패로 가른다
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / openForOperation / saveDocument / deleteDocument)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
@@ -184,6 +187,8 @@ import java.util.UUID
  * 두 훅([clearItemSidecars] 의 [PageFlowAxisStore.clear] · [performLoadAndReconcile] 의
  * [PageFlowAxisStore.purgeOrphans])을 따른다. 기본값이 없다 — 기록/조회의 주 경로는 편집 진입 host 와 앱 수명
  * 보유자다.
+ * @property formatDetector 가져오기 스테이징 복사의 앞부분 판정.
+ * @property importInspector 가져오기의 ZIP 검사 게이트.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([LibraryThumbnailLifecycle.launch]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처 — 썸네일 수명 부품에 그대로 넘긴다.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -196,7 +201,9 @@ import java.util.UUID
  * @property logger 저장소 연산 · 인덱스 조정 · 썸네일 수명 로그를 남기는 로깅 포트
  */
 class LocalLibraryRepository(
- private val fileManager: LocalFileManager,
+ private val fileManager: FileManager,
+ private val libraryFiles: LibraryFiles,
+ private val failureClassifier: StorageFailureClassifier,
  private val documentRepository: DocumentRepository,
  private val indexStore: LibraryIndexStore,
  private val applicationScope: CoroutineScope,
@@ -208,6 +215,8 @@ class LocalLibraryRepository(
  private val recoverySnapshotStore: RecoverySnapshotStore,
  private val viewportAnchorStore: ViewportAnchorStore,
  private val pageFlowAxisStore: PageFlowAxisStore,
+ private val formatDetector: FormatDetector,
+ private val importInspector: TypenImportInspector,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
  private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,
  private val logger: Logger = NoOpLogger,
@@ -260,6 +269,7 @@ class LocalLibraryRepository(
  cacheDir = cacheDir,
  dispatcher = thumbnailDispatcher,
  documentRepository = documentRepository,
+ fileManager = fileManager,
  sourcePathOf = { itemId -> _items.value.firstOrNull { it.id == itemId }?.sourceUri },
  commitGenerated = ::commitThumbnail,
  logger = logger,
@@ -304,8 +314,8 @@ class LocalLibraryRepository(
  ensureLoadedInternal()
 
  val id = UUID.randomUUID().toString()
- val fileName = fileManager.generateLibraryFileName(id) // "{uuid}.typen"
- val sourceUri = fileManager.getAbsolutePath(fileName)
+ val fileName = libraryFiles.generateLibraryFileName(id) // "{uuid}.typen"
+ val sourceUri = libraryFiles.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
  // 기본 표시명은 DefaultFileNameGenerator 에 위임
  val name = displayName
@@ -476,7 +486,7 @@ class LocalLibraryRepository(
  * # 동작 — 조회 · 본문 쓰기 · 항목 반영을 저장소 잠금 한 구간에서
  *
  * 1. [ensureLoaded] 로 init 완료 보장 (잠금 밖 진입). 이어서 잠금 밖에서 끌어올림
- *    ([com.starpiece.typen.core.document.body.BodyOrigins.pinRetainedOutside]) — 문서가 더는 참조하지 않지만 아직
+ *    ([com.starpiece.typen.document.BodyOrigins.pinRetainedOutside]) — 문서가 더는 참조하지 않지만 아직
  *    누가 쥔 컨테이너 원본을 메모리에 고정한다(교체되면 다시 읽을 곳이 없다). 본문 항목을 읽을 수 있어 잠금 밖이다
  * 2. 저장소 잠금([withRepositoryLock]) 안에서 [_items] 의 [itemId] 를 찾는다. 없으면(저장 도중
  *    [delete] 됨) 본문 write 를 생략하고 [SaveDocumentOutcome.TARGET_ABSENT] 를 반환한다.
@@ -486,7 +496,7 @@ class LocalLibraryRepository(
  * 4. `documentRepository.saveDocument(…, bodies, item.sourceUri)` 로 본문 .typen write (suspend, 동기 await).
  *    atomic write + SHA-256 + 검증은 `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로
  *    재구현 없이 위임 (SSoT). 예외 · 취소는 그대로 전파한다. 쓰기가 끝나면 [bodies] 를 방금 쓴 파일로 재결선한다
- *    ([com.starpiece.typen.core.document.body.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
+ *    ([com.starpiece.typen.document.BodyOrigins.rebindTo] — 실패는 경고만, 세션은 옛 핸들로 같은 내용을 읽는다).
  * 5. 항목 수정 시각 `max(지금, createdAt)` 과 본문 크기를 담은 목록 스냅샷으로 인덱스를 저장하고(실패는
  *    흡수, 취소는 전파), 그 뒤에 목록을 공개한다.
  * 6. 썸네일 생성을 시작하고([LibraryThumbnailLifecycle.launch] — 기다리지 않음, [bodies] 의 보유를 하나 더 넘겨 생성이
@@ -814,16 +824,16 @@ class LocalLibraryRepository(
  * - **Orphan**: 디스크에 .typen 이 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */
  private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
- val baseDir = File(fileManager.getDefaultDirectory())
+ val baseDir = File(libraryFiles.getDefaultDirectory())
  val diskFiles: List<File> = baseDir.takeIf { it.exists() && it.isDirectory }
  ?.listFiles()
- ?.filter { it.isFile && it.name.endsWith(TypenFormat.EXTENSION_WITH_DOT) }
+ ?.filter { it.isFile && it.name.endsWith(TypenFileType.EXTENSION_WITH_DOT) }
  ?: emptyList()
  val diskFileNames: Set<String> = diskFiles.map { it.name }.toSet()
 
  // (1) Missing 제거 — 파일 이름은 항목 id 에서 파생한다.
  val survivedAsStored: List<LibraryItem> = loaded.items.filter { item ->
- val exists = fileManager.generateLibraryFileName(item.id) in diskFileNames
+ val exists = libraryFiles.generateLibraryFileName(item.id) in diskFileNames
  if (!exists) {
  logger.warning(TAG, "Missing file removed from index: ${item.sourceUri}")
  }
@@ -831,7 +841,7 @@ class LocalLibraryRepository(
  }
  // 생존 항목의 경로를 파생 경로로 맞춘다 — 같으면 원 항목 그대로(변경 판정에 걸리지 않게).
  val survived: List<LibraryItem> = survivedAsStored.map { item ->
- val derived = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(item.id))
+ val derived = libraryFiles.getAbsolutePath(libraryFiles.generateLibraryFileName(item.id))
  if (item.sourceUri == derived) {
  item
  } else {
@@ -846,7 +856,7 @@ class LocalLibraryRepository(
  .forEach { clearItemSidecars(it) }
 
  // (2) Orphan 흡수
- val indexedFileNames: Set<String> = survived.map { fileManager.generateLibraryFileName(it.id) }.toSet()
+ val indexedFileNames: Set<String> = survived.map { libraryFiles.generateLibraryFileName(it.id) }.toSet()
  val orphans: List<LibraryItem> = diskFiles
  .filter { it.name !in indexedFileNames }
  .mapNotNull { file ->
@@ -986,14 +996,14 @@ class LocalLibraryRepository(
  *
  * # 예외 정책
  *
- * - .typen 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.core.document.exception.InvalidTypenFormatException]
+ * - .typen 형식이 아님 (앞부분 · magic 판정) → [com.starpiece.typen.document.InvalidTypenFormatException]
  * - ZIP 손상 · 두 ZIP 해석의 불일치 · 같은 이름 항목 · 본문 항목 손상 → [CorruptedContainerException]
- * - 기술 상한 초과 → [com.starpiece.typen.core.document.exception.InputTooLargeException]
+ * - 기술 상한 초과 → [com.starpiece.typen.document.InputTooLargeException]
  * - 열기 실패(manifest 누락 · 역직렬화 · 검증 · 버전 비호환) → 문서 저장소의 로드 예외 그대로(대개
- * [com.starpiece.typen.core.document.exception.DeserializationException] — 원인 사슬에 상세)
- * - 공간 부족 → [com.starpiece.typen.core.document.exception.InsufficientStorageException] (스테이징 복사 · 본문 선검증 · 다시 쓰기)
+ * [com.starpiece.typen.document.DeserializationException] — 원인 사슬에 상세)
+ * - 공간 부족 → [com.starpiece.typen.document.InsufficientStorageException] (스테이징 복사 · 본문 선검증 · 다시 쓰기)
  * - I/O 실패 → 입력 읽기는 `java.io.IOException`, 스테이징 쓰기 · 본문 읽기 · 다시 쓰기는 도메인
- * [com.starpiece.typen.core.document.exception.IOException]
+ * [com.starpiece.typen.document.IOException]
  */
  override suspend fun importFromStream(
  input: InputStream,
@@ -1009,10 +1019,10 @@ class LocalLibraryRepository(
 
  try {
  // 2. 스테이징 복사 — 호출자가 연 InputStream 을 받는다(본 Repository 는 ContentResolver 를 쓰지 않는다)
- FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path) }
+ FileOutputStream(tmpFile).use { out -> copyToStaging(input, out, tmpFile.path, failureClassifier, formatDetector) }
 
  // 3. ZIP 검사 게이트
- withContext(Dispatchers.IO) { TypenImportInspector.inspect(tmpFile) }
+ withContext(Dispatchers.IO) { importInspector.inspect(tmpFile) }
 
  // 4. 열기 — 단발 연산. 연 쪽의 보유는 9 까지 끝나거나 그 사이 실패하면 닫는다 — 썸네일 생성이 쥔 보유가 세션을
  // 연 채 두고, 스테이징 파일을 지운 뒤에도 열린 핸들로 읽는다.
@@ -1034,7 +1044,7 @@ class LocalLibraryRepository(
  ?: opened.document.metadata?.displayName?.takeIf { it.isNotBlank() }
  ?: nextDefaultDisplayName()
  val newId = UUID.randomUUID().toString()
- val sourceUri = fileManager.getAbsolutePath(fileManager.generateLibraryFileName(newId))
+ val sourceUri = libraryFiles.getAbsolutePath(libraryFiles.generateLibraryFileName(newId))
  // 판과 무관하게 열린 문서를 현행 형식으로 다시 써서 등재한다 — manifest 표시명 = 항목 표시명
  documentRepository.saveDocument(opened.document.withDisplayName(name), opened.bodies, sourceUri)
 
@@ -1074,7 +1084,7 @@ class LocalLibraryRepository(
  try {
  opened.bodies.verify(opened.document.bodyKeys())
  } catch (e: BodyUnavailableException) {
- throw importBodyFailure(e)
+ throw importBodyFailure(e, failureClassifier)
  }
  }
 
@@ -1158,7 +1168,7 @@ class LocalLibraryRepository(
  /**
  * Import tmp 파일 디렉토리. `cacheDir/typen-import/`.
  *
- * typen-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
+ * typen-tmp ([com.starpiece.typen.files.FileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
  */
  private fun importTmpDir(): File {
  val dir = File(cacheDir, "typen-import")

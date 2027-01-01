@@ -1,36 +1,33 @@
 package com.starpiece.typen.integration
 
-import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.testing.createPermanentPage
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokePoints
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.core.rendering.renderPagesScoped
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.strokesEntryName
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.strokesEntryName
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -49,6 +46,9 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 페이지 단위 원본 조회 — 원본으로 그리는 매체의 페이지 루프는 페이지마다 그 페이지의 원본만 쥔 조회를 넘긴다. 단발 연산
@@ -128,7 +128,7 @@ class PageScopedBodiesTest {
         val opened = serializer.open(writeThreePageDocument(), OpenMode.EDIT)
         opened.bodies.load(strokesOf(opened.document).map { it.body } + imageOf(opened.document).body)
         val viewModel = EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine()),
+            editorEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()),
             initialDocument = opened.document,
             initialBodies = opened.bodies,
         )
@@ -160,7 +160,7 @@ class PageScopedBodiesTest {
 
     /** 페이지 A(획 a), 페이지 B(획 b · 사진), 페이지 C(획 c). */
     private fun documentOf(): Document {
-        val photo = BodyKeys.newMedia(MediaFormat.JPEG).also { fixtureBodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
+        val photo = BodyKey.newMedia(MediaFormat.JPEG).also { fixtureBodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val pageA = page(createPermanentPage("a"), listOf(strokeOf(fixtureBodies, "a", points[0])))
         val pageB = page(
             createPermanentPage("b"),
@@ -182,9 +182,9 @@ class PageScopedBodiesTest {
     private fun strokeOf(bodies: BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
         val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         bodies.pin(key, body)
-        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, LodFactory.strokeLod(body))
+        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
     }
 
     private fun page(base: PermanentPage, overlays: List<PageElement>) =
@@ -195,7 +195,7 @@ class PageScopedBodiesTest {
     private fun imageOf(document: Document) = document.pages.flatMap { it.overlays }.filterIsInstance<ImageElement>().single()
 
     private fun absolute(body: StrokeBody, stroke: StrokeElement): List<StrokePoint> {
-        val source = StrokePoints.of(body, stroke.origin)
+        val source = body.pointSource(stroke.origin)
         return body.points.mapIndexed { i, p -> p.copy(x = source.xEmu(i), y = source.yEmu(i)) }
     }
 

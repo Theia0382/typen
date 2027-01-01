@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.library.thumbnail
 
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.Document
 import java.io.File
 
 /**

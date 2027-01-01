@@ -2,8 +2,8 @@ package com.starpiece.typen.core.rendering.shape.rendering
 
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.testing.CropPreviewInputs

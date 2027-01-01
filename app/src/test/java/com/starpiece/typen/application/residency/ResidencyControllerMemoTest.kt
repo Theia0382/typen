@@ -2,34 +2,32 @@ package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKey
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.BodyWeight
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.StrokeBodyKey
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.ReachabilityProbe
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.BodyWeight
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.StrokeBodyKey
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,6 +45,8 @@ import org.junit.Test
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
+import com.starpiece.typen.document.BodyKeyInterner
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 원본 상주 관리자의 페이지 기억 — 저장소 세대가 기대값과 같을 때만 앞 계획의 무게 · 다 올라 있음을 다시 쓰고(바뀐 페이지만
@@ -60,7 +60,7 @@ import kotlin.random.Random
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResidencyControllerMemoTest {
 
-    private val keys = BodyKeys.interner()
+    private val keys = BodyKeyInterner.create()
     private val pageKeys = (0 until 8).map { p -> listOf(keys.stroke("q$p-a"), keys.stroke("q$p-b")) }
     private val pages = pageKeys.mapIndexed { p, ks -> page("q$p", ks) }
     private val ids = pages.map { it.id }
@@ -504,7 +504,7 @@ class ResidencyControllerMemoTest {
         color = 0,
         baseWidth = 2f,
         body = key,
-        lod = LodFactory.strokeLod(BODY),
+        lod = ArrayStrokeLod.of(BODY),
     )
 
     /** 이미지 원본 키를 쥔 element. */

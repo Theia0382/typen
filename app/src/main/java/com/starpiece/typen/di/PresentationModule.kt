@@ -1,11 +1,11 @@
 package com.starpiece.typen.di
 
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.formula.FormulaFontAssets
-import com.starpiece.typen.core.formula.FormulaFontSource
-import com.starpiece.typen.core.formula.TypstFormulaTypesetter
-import com.starpiece.typen.core.formula.rendering.FormulaGlyphFonts
-import com.starpiece.typen.core.formula.rendering.FormulaRendererImpl
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.formula.adapter.typst.FormulaFontAssets
+import com.starpiece.typen.formula.adapter.typst.FormulaFontSource
+import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter
+import com.starpiece.typen.formula.adapter.canvas.FormulaGlyphFonts
+import com.starpiece.typen.formula.adapter.canvas.FormulaRendererImpl
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.image.ImageIntake
@@ -14,8 +14,8 @@ import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.core.ui.notice.ToastUserNotifier
 import com.starpiece.typen.core.ui.notice.UserNotifier
 import com.starpiece.typen.domain.export.PdfExporter
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.document.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.typen.presentation.compose.navigation.ExternalOpenRequests
 import com.starpiece.typen.presentation.compose.screens.library.ThumbnailBitmapCache
@@ -27,6 +27,14 @@ import com.starpiece.typen.presentation.saf.SafDocumentTransfers
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.binds
 import org.koin.dsl.module
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.layout.ElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.ImageCropGeometry
+import com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding
+import com.starpiece.typen.formula.adapter.typst.engine.FormulaRecordDecoder
 
 /**
  * Presentation Layer 의존성 모듈
@@ -81,6 +89,7 @@ val presentationModule = module {
  * - Logger: 레이아웃 엔진 진단 로그 (DomainModule single)
  * - FormulaFontIdentity: 수식 저장 결과의 유효 판정 기준 폰트 digest (아래 수식 폰트 원천 single)
  * - FormulaRenderer: 텍스트 렌더러가 수식 결과를 그리는 sub-renderer (아래 single)
+ * - ImageCropGeometry: 이미지 렌더러의 자르기 산식 (아래 single)
  */
  single {
  RenderStackAssembler(
@@ -88,8 +97,24 @@ val presentationModule = module {
  logger = get(),
  formulaFonts = get(),
  formulaRenderer = get(),
+ cropGeometry = get(),
  )
  }
+
+ // ============================================================
+ // Element Geometry
+ // ============================================================
+
+ /**
+ * 도형 · 이미지 산식 (Singleton) — 상태가 없어 앱 수명 인스턴스 하나를 모두가 쓴다.
+ *
+ * - ElementPagePlacement: 페이지 안 배치 · 벽 규칙 · 끌기 한도 (요소 변형 제어 · 올가미 · 클립보드 · 이미지 배치)
+ * - ImageCropGeometry: 이미지 자르기 (요소 변형 제어 · 렌더 조립의 이미지 렌더러)
+ * - ElementPageTranslation: element 를 페이지 안으로 들이기 (편집 엔진의 용지 변경 · 도형 그리기 확정)
+ */
+ single<ElementPagePlacement> { DefaultElementPagePlacement() }
+ single<ImageCropGeometry> { DefaultImageCropGeometry() }
+ single<ElementPageTranslation> { DefaultElementPageTranslation() }
 
  // ============================================================
  // Formula
@@ -114,7 +139,15 @@ val presentationModule = module {
  * 소비자: 편집 엔진(글자 크기 서식의 명령 안 재조판) · 편집 화면 열기의 결과 채움 · 수식 편집 패널(미리보기 단계 조판) ·
  * 붙여넣기 준비의 조각 결과 채움.
  */
- single<FormulaTypesetter> { TypstFormulaTypesetter(fonts = get(), logger = get()) }
+ single<FormulaTypesetter> {
+ TypstFormulaTypesetter(
+ fonts = get(),
+ logger = get(),
+ timeoutMillis = TypstFormulaTypesetter.DEFAULT_TIMEOUT_MILLIS,
+ engine = TypstNativeBinding(),
+ decoder = FormulaRecordDecoder(),
+ )
+ }
 
  // ============================================================
  // PDF Export

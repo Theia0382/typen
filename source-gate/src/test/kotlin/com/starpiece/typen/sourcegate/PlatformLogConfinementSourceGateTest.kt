@@ -83,8 +83,8 @@ class PlatformLogConfinementSourceGateTest {
             .containsExactly("com.starpiece.typen.presentation.input.InputMode")
         assertThat(upperReferences("import com.starpiece.typen.platform.logging.android.AndroidLogger\n")).hasSize(1)
         assertThat(upperReferences("val x = com.starpiece.typen.core.rendering.PageGap.EMU\n")).hasSize(1)
-        assertThat(upperReferences("import com.starpiece.typen.core.typography.PaintPool\n")).hasSize(1)
-        assertThat(upperReferences("import com.starpiece.typen.core.formula.TypstFormulaTypesetter\n")).hasSize(1)
+        assertThat(upperReferences("import com.starpiece.typen.typography.adapter.android.PaintPool\n")).hasSize(1)
+        assertThat(upperReferences("import com.starpiece.typen.formula.adapter.typst.TypstFormulaTypesetter\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.core.ui.theme.TypenTheme\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.core.rendering.*\n")).containsExactly("com.starpiece.typen.core.rendering.*")
         assertThat(upperReferences("import com.starpiece.typen.presentation.*\n")).hasSize(1)
@@ -93,7 +93,7 @@ class PlatformLogConfinementSourceGateTest {
         assertThat(upperReferences("import com.starpiece.typen.core.ui.notice.UserNotice.ImportFailed\n")).isEmpty()
         assertThat(upperReferences("import com.starpiece.typen.core.ui.notice.ToastUserNotifier\n")).hasSize(1)
         assertThat(upperReferences("import com.starpiece.typen.platform.logging.api.Logger\n")).isEmpty()
-        assertThat(upperReferences("import com.starpiece.typen.core.document.model.Document\n")).isEmpty()
+        assertThat(upperReferences("import com.starpiece.typen.document.model.Document\n")).isEmpty()
     }
 
     private companion object {
@@ -114,7 +114,7 @@ class PlatformLogConfinementSourceGateTest {
 
         /** presentation 과 거기서 나뉜 모듈의 패키지 — 하위 계층이 알면 안 되는 것. */
         val UPPER_PACKAGES = listOf(
-            "presentation", "platform.logging.android", "core.rendering", "core.typography", "core.formula", "core.ui",
+            "presentation", "platform.logging.android", "core.rendering", "typography", "formula", "core.ui",
         )
 
         /** [UPPER_PACKAGES] 안에 있지만 하위 계층이 써도 되는 타입의 전체 이름 — 포트와 순수 산식. */

@@ -47,12 +47,12 @@ writer 이고, 앱이 실제로 읽는지는 실기기에서 확인한다. §3.2
 이름에서 끄므로 싣지 않는다 — 항목 이름이 모두 ASCII 라 reader 가 읽는 이름은 같다. 아래 리터럴은 앱 기본값의 사본이며
 시험 데이터의 값이다(앱 쪽 값이 바뀌어도 생성 문서는 여전히 유효하고, 측정 비교성을 위해 따라 바꾸지 않는다 — 마지막 줄의
 획 LOD 두 값만 예외로 앱을 따른다):
-  A4 · 여백 40 mm      — app/src/main/java/com/starpiece/typen/core/document/model/PageSettings.kt
+  A4 · 여백 40 mm      — app/src/main/java/com/starpiece/typen/document/PageSettings.kt
   빈 문단 · run 서식   — Document.createEmpty (Document.kt) · TextFormat.DOCUMENT_DEFAULT (TextFormat.kt, fontSize 24)
   획 bounds 의 +1      — StrokeElement.create · RectEMU.EPSILON (RectEMU.kt)
   획 최소 점 수 2      — HandwritingViewModel MIN_VALID_POINT_COUNT
-  획 LOD 허용 오차 1,440 EMU · 필압 255 단계 — LodFactory.STROKE_TOLERANCE_EMU · PRESSURE_STEPS
-                       (app/src/main/java/com/starpiece/typen/core/document/body/LodFactory.kt — 3.0 의 LOD 레코드는
+  획 LOD 허용 오차 1,440 EMU · 필압 255 단계 — ArrayStrokeLod.STROKE_TOLERANCE_EMU · PRESSURE_STEPS
+                       (app/src/main/java/com/starpiece/typen/document/model/domain/body/ArrayStrokeLod.kt — 3.0 의 LOD 레코드는
                        앱이 만드는 LOD 와 같아야 하므로 이 둘과 솎기 산술을 그대로 옮겼다. 앱이 바꾸면 따라 바꾼다)
 
 요구: Python 3.10+, Pillow 10.1+(FreeType — 크기를 받는 기본 글꼴), NumPy(사용자 site-packages 에 있으면 `python3 -I` 로
@@ -147,7 +147,7 @@ SCALE_STROKES_PER_PAGE = STROKES_PER_PAGE  # 1,000 쪽 × 100 = 획 100,000
 SCALE_MIXED_PAGES = 100
 SCALE_MIXED_IMAGE_EVERY = 10  # 10 · 20 · … 쪽에 사진
 
-# 3.0 레코드 · LOD (형식 Spec §16 · §17, LodFactory 의 사본 — 머리 주석)
+# 3.0 레코드 · LOD (형식 Spec §16 · §17, ArrayStrokeLod 의 사본 — 머리 주석)
 STROKE_BODY_MAGIC = b"DNSB"
 STROKE_LOD_MAGIC = b"DNSL"
 RECORD_CODEC_VERSION = 1
@@ -436,7 +436,7 @@ def synthetic_photo(width: int, height: int, seed: int, noise_sigma: float, labe
 
 
 # ---------------------------------------------------------------------------
-# 3.0 레코드 부호 (형식 Spec §17) · 획 LOD (LodFactory.strokeLod 이식)
+# 3.0 레코드 부호 (형식 Spec §17) · 획 LOD (ArrayStrokeLod.of 이식)
 # ---------------------------------------------------------------------------
 
 
@@ -482,13 +482,13 @@ def stroke_body_payload(rel_points: list[tuple[int, int, float, int]]) -> bytes:
 
 
 def quantize_pressure(pressure: float) -> int:
-    """LodFactory.quantizePressure — f32 필압을 [0, 1] 로 자르고 f32 로 255 를 곱해 0.5 올림(Kotlin roundToInt)."""
+    """ArrayStrokeLod.quantizePressure — f32 필압을 [0, 1] 로 자르고 f32 로 255 를 곱해 0.5 올림(Kotlin roundToInt)."""
     p = min(max(np.float32(pressure), np.float32(0.0)), np.float32(1.0))
     return math.floor(float(np.float32(p) * np.float32(PRESSURE_STEPS)) + 0.5)
 
 
 def stroke_lod(rel_points: list[tuple[int, int, float, int]]) -> list[tuple[int, int, int]]:
-    """LodFactory.strokeLod — 양 끝을 남기고 Douglas–Peucker(허용 오차 STROKE_TOLERANCE_EMU)로 솎는다.
+    """ArrayStrokeLod.of — 양 끝을 남기고 Douglas–Peucker(허용 오차 STROKE_TOLERANCE_EMU)로 솎는다.
 
     산술은 앱과 같은 순서의 Double(float) 이다 — cross² ≤ tol² × len² 비교, 가장 먼 점은 엄격한 > 로 갱신(같으면 앞 점).
     """

@@ -1,6 +1,6 @@
 package com.starpiece.typen.core.rendering.testing
 
-import com.starpiece.typen.core.layout.model.RectPx
+import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.rendering.CropDim
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 

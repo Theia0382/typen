@@ -10,22 +10,20 @@ import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementTransformController
 import com.starpiece.typen.application.viewmodel.element.ElementTransformMode
 import com.starpiece.typen.application.viewmodel.element.ImageElementRebuilder
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.ImageLodEncoder
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.layout.PageTextLayout
-import com.starpiece.typen.core.layout.crop.CropRotationDrag
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.ImageLodEncoder
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageTextLayout
+import com.starpiece.typen.document.CropRotationDrag
 import com.starpiece.typen.core.rendering.image.ImageDownscale
 import com.starpiece.typen.core.rendering.image.ImageIntake
 import com.starpiece.typen.domain.editor.EditorCommand
@@ -41,6 +39,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.ElementPagePlacement
+import com.starpiece.typen.document.ImageCropGeometry
 
 /**
  * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
@@ -91,7 +92,7 @@ enum class PlacementPrepareResult {
  * @property body 고른 이미지의 원본 키 — 새로 발급한 참조 키(`media/img-{uuid}.{ext}`).
  * @property lod 고른 순간 원본에서 만든 LOD.
  * @property mimeType MIME 타입 — 수용 포트가 받아들인 형식의 MIME
- *   ([com.starpiece.typen.core.document.format.MediaFormat.mimeType]).
+ *   ([com.starpiece.typen.document.MediaFormat.mimeType]).
  * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
  */
 data class PendingImagePlacement(
@@ -151,9 +152,9 @@ data class PlacementGhost(
  *
  * # 수용 · 원본 키 발급 · 고정
  *
- * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.typen.core.document.format.MediaFormat]
+ * 고른 바이트는 [imageIntake] 가 받아들인다 — 형식을 바이트로 판별해 [com.starpiece.typen.document.MediaFormat]
  * 셋 중 하나면 그대로, 그 밖은 셋 중 하나로 다시 부호화한다(문서 선택기가 알려 준 MIME 은 쓰지 않는다). 받아들인 형식으로
- * 원본 키([BodyKeys.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
+ * 원본 키([BodyKey.newMedia] — `media/img-{uuid}.{ext}` 명명 규칙)를 발급하고, 원본을 현재 문서의 본문 저장소에
  * 고정하며([EditorViewModel.bodyPinning]), 그 자리에서 LOD 를 만든다.
  *
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
@@ -161,6 +162,8 @@ data class PlacementGhost(
  * @property contentResolver Content URI 의 바이트를 읽는다 (SAF).
  * @property imageIntake 고른 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 (형식 판별 · 다시 부호화).
  * @property imageLodEncoder 고른 이미지의 LOD 를 만드는 인코더.
+ * @property placement 삽입 사각형을 페이지 안에 넣는 산식 — [ImagePlacement.place] 와 요소 변형 제어에 넘긴다.
+ * @param cropGeometry 이미지 자르기 산식 — 요소 변형 제어에 넘긴다.
  * @property logger 이미지 준비 · 배치 진행과 실패를 남기는 로깅 포트.
  *
  * @see ImageElement
@@ -174,6 +177,8 @@ class ImageViewModel(
     private val contentResolver: ContentResolver,
     private val imageIntake: ImageIntake,
     private val imageLodEncoder: ImageLodEncoder,
+    private val placement: ElementPagePlacement,
+    cropGeometry: ImageCropGeometry,
     private val logger: Logger = NoOpLogger,
 ) : ViewModel() {
 
@@ -187,6 +192,8 @@ class ImageViewModel(
         editorViewModel = editorViewModel,
         rebuilder = ImageElementRebuilder(),
         elementType = ImageElement::class,
+        placement = placement,
+        cropGeometry = cropGeometry,
         scope = viewModelScope
     )
 
@@ -293,7 +300,7 @@ class ImageViewModel(
      * 1. insertMode = INSERTING (고스트 해제).
      * 2. Content URI → 바이트 → [ImageIntake.accept](형식 판별 · 필요하면 다시 부호화) (IO thread).
      * 3. 원본 크기 [ImagePlacement.naturalSize](긴 변 상한 [ImageDownscale.targetSize] 적용 픽셀) · LOD 생성
-     *    ([imageLodEncoder] — IO thread, 디코드 불가면 여기서 끝) · 원본 키 발급([BodyKeys.newMedia] — 받아들인 형식) ·
+     *    ([imageLodEncoder] — IO thread, 디코드 불가면 여기서 끝) · 원본 키 발급([BodyKey.newMedia] — 받아들인 형식) ·
      *    원본 고정.
      * 4. [pendingPlacement] 교체.
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
@@ -332,7 +339,7 @@ class ImageViewModel(
                         logger.error(TAG, "Picked image is undecodable (LOD): $contentUri")
                         return@launch
                     }
-                    val key = BodyKeys.newMedia(accepted.format)
+                    val key = BodyKey.newMedia(accepted.format)
                     editorViewModel.bodyPinning.pin(key, body)
 
                     val previous = _pendingPlacement.value
@@ -472,7 +479,8 @@ class ImageViewModel(
             natural = pending.natural,
             center = center,
             page = page.pageSettings.pageSize.toRectEMU(),
-            contentArea = layoutEngine.computeContentArea(page.pageSettings)
+            contentArea = layoutEngine.computeContentArea(page.pageSettings),
+            placement = placement
         )
     }
 

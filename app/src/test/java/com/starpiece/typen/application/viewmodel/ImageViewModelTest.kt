@@ -1,23 +1,23 @@
 package com.starpiece.typen.application.viewmodel
 
 import android.content.ContentResolver
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.model.HandlePosition
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.image.ImageEngine
-import com.starpiece.typen.core.document.image.ImageStyle
-import com.starpiece.typen.core.document.geometry.ElementTransform
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.shape.LineStyle
+import com.starpiece.typen.document.ImageStyle
+import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.LineStyle
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -35,12 +35,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testMedia
-import com.starpiece.typen.core.document.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.FakeImageIntake
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.model.domain.testing.TestImageLodEncoder
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * [ImageViewModel] dispatch 정합 단위 테스트 — delete + style path.
@@ -125,7 +127,9 @@ class ImageViewModelTest : BaseTest() {
  editorViewModel = editorViewModel,
  contentResolver = contentResolver,
  imageIntake = FakeImageIntake(),
- imageLodEncoder = TestImageLodEncoder
+ imageLodEncoder = TestImageLodEncoder,
+ placement = DefaultElementPagePlacement(),
+ cropGeometry = DefaultImageCropGeometry()
  )
  }
 
@@ -490,7 +494,7 @@ class ImageViewModelTest : BaseTest() {
  private fun assertImageElementEquals(
  expectedSource: ImageElement,
  expectedTransform: ElementTransform,
- actual: com.starpiece.typen.core.document.model.PageElement,
+ actual: com.starpiece.typen.document.model.PageElement,
  expectedStyle: ImageStyle = expectedSource.style
  ) {
  check(actual is ImageElement) { "expected ImageElement but got ${actual::class.simpleName}" }
@@ -599,7 +603,7 @@ class ImageViewModelTest : BaseTest() {
  /**
  * 2 개의 [PermanentPage] 를 보유하는 Document fixture — multi-page traversal 검증용.
  *
- * 두 번째 page 는 자체 [com.starpiece.typen.core.document.model.TextFlow] owner 로
+ * 두 번째 page 는 자체 [com.starpiece.typen.document.model.TextFlow] owner 로
  * 독립 — I-D2 (pages[0] = PermanentPage) + I-D6 (PageId 유일) + I-TF1 (TextFlow owner 단일)
  * 자연 만족.
  */

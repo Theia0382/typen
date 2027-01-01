@@ -1,12 +1,10 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.findParagraph
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.textLength
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.model.CursorAffinity
-import com.starpiece.typen.core.layout.model.PromotionResult
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.CursorAffinity
+import com.starpiece.typen.document.layout.PromotionResult
 import com.starpiece.typen.domain.editor.Cursor
 
 // 격상 뒤 커서 재사상 — overlay 추가의 격상과 페이지 삭제의 자식 승계가 함께 쓴다.

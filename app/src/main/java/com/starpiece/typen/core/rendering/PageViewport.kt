@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering
 
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.layout.model.PointPx
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.viewport.PointPx
 
 /**
  * 가시 영역 안 한 [Page] 의 렌더 명세 — [Page] 와 cumulative content space 의 page 원점.

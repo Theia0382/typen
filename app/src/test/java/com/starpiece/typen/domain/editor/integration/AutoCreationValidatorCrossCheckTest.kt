@@ -1,16 +1,16 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorCommand
 import com.starpiece.typen.domain.editor.EditorEngineImpl
@@ -18,6 +18,9 @@ import com.starpiece.typen.domain.editor.ExecutionOutcome
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * Auto-Creation (실 [LayoutEngineImpl] 구동) 산출물 × [DocumentValidator] 교차 검증.
@@ -57,7 +60,9 @@ class AutoCreationValidatorCrossCheckTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        cacheConfig = cacheConfig
+        cacheConfig = cacheConfig,
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /** [LayoutEngineV2Fixtures.overflowDocument] 위임. */
@@ -78,7 +83,7 @@ class AutoCreationValidatorCrossCheckTest {
         val parent = result.pages.first { it.id == pageId } as PermanentPage
         assertThat(parent.ephemeralPageIds).isNotEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -95,7 +100,7 @@ class AutoCreationValidatorCrossCheckTest {
         val parent = result.pages.first { it.id == pageId } as PermanentPage
         assertThat(parent.ephemeralPageIds).isNotEmpty()
 
-        DocumentValidator.validate(result)
+        DocumentValidator.create().validate(result)
     }
 
     // ============================================================
@@ -107,7 +112,7 @@ class AutoCreationValidatorCrossCheckTest {
         val engine = newEngine()
         val (doc, pageId) = overflowDocument()
         val overflowed = engine.layoutDocument(doc)
-        val editorEngine = EditorEngineImpl(layoutEngine = engine)
+        val editorEngine = EditorEngineImpl(layoutEngine = engine, pageTranslation = DefaultElementPageTranslation())
         val parent = overflowed.pages.first { it.id == pageId } as PermanentPage
         // 비공허 사전 단언 — 픽스처의 fit 산식이 바뀌어 자식 chain 이 형성되지 않으면 이 가드는
         // "자식 0개 문서에 overlay 추가"를 검증하는 공허 가드로 조용히 전락한다. 경로 (a)/(b) 와
@@ -132,7 +137,7 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(strokeResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = strokeResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
 
         val shapeResult = editorEngine.execute(
             document = current,
@@ -145,7 +150,7 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(shapeResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = shapeResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
 
         val imageResult = editorEngine.execute(
             document = current,
@@ -158,6 +163,6 @@ class AutoCreationValidatorCrossCheckTest {
         )
         assertThat(imageResult.outcome).isInstanceOf(ExecutionOutcome.OverlayAdded::class.java)
         current = imageResult.document
-        DocumentValidator.validate(current)
+        DocumentValidator.create().validate(current)
     }
 }

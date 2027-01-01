@@ -1,25 +1,25 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.canDeletePage
-import com.starpiece.typen.core.document.exception.invariantIdOrNull
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.layout.exception.PromotionFailureException
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PromotionFailureException
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 단위 테스트 — `EditorEngineImpl.execute(DeletePage)` 의 §8.7 본문 (StubLayoutEngine 경유).
@@ -54,7 +54,7 @@ class EditorEngineImplDeletePageTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+        engine = EditorEngineImpl(layoutEngine = stubLayoutEngine, pageTranslation = DefaultElementPageTranslation())
     }
 
     // =================================================================================
@@ -262,7 +262,7 @@ class EditorEngineImplDeletePageTest {
         val selection = Selection.collapsed(cursor)
         stubLayoutEngine.shouldFailPromotion = true
         val undoStack = DefaultUndoStack()
-        val engineWithUndo = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val engineWithUndo = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack, pageTranslation = DefaultElementPageTranslation())
 
         val result = engineWithUndo.execute(
             document = scenario.document,
@@ -279,7 +279,7 @@ class EditorEngineImplDeletePageTest {
         assertThat(failed.cause).isInstanceOf(DeletePageFailureException::class.java)
         assertThat(failed.cause.cause).isInstanceOf(PromotionFailureException::class.java)
         // StubLayoutEngine 의 주입 실패는 cause 를 남기지 않는 non-invariant 실패 — fallback.
-        assertThat(failed.cause.invariantIdOrNull).isNull()
+        assertThat(DomainInvariantViolation.invariantIdOrNull(failed.cause)).isNull()
         // atomic 보수적 보장 — 입력 인스턴스 그대로.
         assertThat(result.document).isSameInstanceAs(scenario.document)
         assertThat(result.cursor).isSameInstanceAs(cursor)
@@ -342,7 +342,7 @@ class EditorEngineImplDeletePageTest {
             result.outcome is ExecutionOutcome.DeletePageFailed
         )
         val failed = result.outcome as ExecutionOutcome.DeletePageFailed
-        assertThat(failed.cause.invariantIdOrNull).isEqualTo("I-D7")
+        assertThat(DomainInvariantViolation.invariantIdOrNull(failed.cause)).isEqualTo("I-D7")
         // atomic 보수적 보장 — 입력 인스턴스 그대로.
         assertThat(result.document).isSameInstanceAs(document)
         assertThat(result.cursor).isSameInstanceAs(cursor)

@@ -8,20 +8,19 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.TestMedia
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.TestMedia
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -31,6 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.document.BodyKeyInterner
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 
 /**
  * 화면 매체의 원본 이미지는 그리기 자리에서 디코드하지 않는다 — [ImageRendererImpl] 은 원본 비트맵이 준비되기 전이면 LOD 를
@@ -48,7 +49,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     private val dpi = 160f
     private val dispatcher = StandardTestDispatcher()
     private val cache = ImageBitmapCache(dispatcher)
-    private val renderer = ImageRendererImpl(imageBitmapCache = cache)
+    private val renderer = ImageRendererImpl(imageBitmapCache = cache, cropGeometry = DefaultImageCropGeometry())
 
     /**
      * 앞 세션 해제 테스트의 다음 세션 표지 — 캐시는 지금 세션 표지를 약한 참조로 쥐어 수거된 표지를 "지금 세션 없음"(해제가
@@ -88,7 +89,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
 
     @Test
     fun `대조 - 원본이 메모리에 없으면 화면은 LOD 를 그리고 디코드를 요청하지 않는다`() {
-        val media = TestMedia(BodyKeys.interner().media("media/img-absent.png"), ORIGINAL)
+        val media = TestMedia(BodyKeyInterner.create().media("media/img-absent.png"), ORIGINAL)
         val element = image(media)
 
         val widths = drawnWidths(RenderTarget.Screen, element, MemoryBodyStore())
@@ -155,7 +156,7 @@ class ImageRendererImplScreenOriginalTest : BaseTest() {
     }
 
     private fun imageWithOriginal(name: String, original: MediaBody): Pair<ImageElement, MemoryBodyStore> {
-        val media = TestMedia(BodyKeys.interner().media("media/img-screen-$name.png"), original)
+        val media = TestMedia(BodyKeyInterner.create().media("media/img-screen-$name.png"), original)
         val bodies = MemoryBodyStore().apply { pin(media.key, media.body) }
         return image(media) to bodies
     }

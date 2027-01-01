@@ -1,23 +1,23 @@
 package com.starpiece.typen.application.autosave
 
-import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.repository.LocalDocumentRepository
-import com.starpiece.typen.core.storage.serializer.DocumentSerializer
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.deserializeDocument
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.repository.LocalDocumentRepository
+import com.starpiece.typen.document.storage.adapter.typen.serializer.DocumentSerializer
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.deserializeDocument
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.document.BodyOrigins
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.data.library.LocalLibraryRepository
 import com.starpiece.typen.data.library.MarkerFileSaveFailureStore
 import com.starpiece.typen.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentMetadata
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentMetadata
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.fixtures.InMemoryViewportAnchorStore
@@ -48,11 +48,17 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.generate
 import com.starpiece.typen.platform.logging.api.NoOpLogger
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * 실 저장 스택에서 자동 저장 루프의 취소가 "저장 실패" 로 기록되지 않는지 — AC1 의 Editor 축 가드.
@@ -105,8 +111,8 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             // Koin 이 시작되지 않은 경우 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         val json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
@@ -128,13 +134,15 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             serializer = typenSerializer,
             json = json,
             baseDirProvider = { baseDir },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
         plainDocumentRepository = LocalDocumentRepository(fileManager, typenSerializer)
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         libraryRepository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = LocalDocumentRepository(fileManager, hookedSerializer),
             indexStore = indexStore,
             applicationScope = applicationScope,
@@ -152,6 +160,8 @@ class AutoSaveRealRepositoryCancellationTest : BaseTest() {
             recoverySnapshotStore = recoverySnapshotStore,
             viewportAnchorStore = InMemoryViewportAnchorStore(),
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 

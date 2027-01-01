@@ -1,16 +1,19 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.validation.DocumentValidator
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.DocumentValidator
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * `EphemeralPage` 에 [EditorCommand.AddOverlay] 를 dispatch 했을 때 [EditorEngineImpl] 의
@@ -26,7 +29,7 @@ import org.junit.Test
  * # 검증 대상
  *
  * `[LayoutEngineV2Fixtures.overflowDocument]` 를 [LayoutEngineImpl.layoutDocument] 로
- * 분산시킨 뒤 첫 자식 [com.starpiece.typen.core.document.model.EphemeralPage] 를 대상으로
+ * 분산시킨 뒤 첫 자식 [com.starpiece.typen.document.model.EphemeralPage] 를 대상으로
  * [EditorCommand.AddOverlay] 를 dispatch 한다. 격상은 격상 대상 이후 형제(둘째 자식)를 promoted
  * 로 동반 이관한다 — 둘째 자식이 id 안정으로 promoted 의 자식이 됨을 명시 단언해, "2 페이지
  * 시나리오로의 무음 퇴화"(격상 성공처럼 보이지만 실은 자식이 1 개뿐인 fixture 로 우연히 통과하는
@@ -37,7 +40,9 @@ class EditorEngineAddOverlayPromotionChainTest {
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     @Test
@@ -45,7 +50,7 @@ class EditorEngineAddOverlayPromotionChainTest {
         val layoutEngine = newLayoutEngine()
         val (doc, pageId) = LayoutEngineV2Fixtures.overflowDocument()
         val overflowed = layoutEngine.layoutDocument(doc)
-        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val editorEngine = EditorEngineImpl(layoutEngine = layoutEngine, pageTranslation = DefaultElementPageTranslation())
 
         val parentBefore = overflowed.pages.first { it.id == pageId } as PermanentPage
         // 단언 1 — 사전: 2 자식 chain 형성 (isNotEmpty() 약점 대체 — 기존 가드는 fixture
@@ -104,6 +109,6 @@ class EditorEngineAddOverlayPromotionChainTest {
             .isEqualTo(overflowed.pages.indexOfFirst { it.id == firstChildId })
 
         // 단언 5 — 결과 Document 는 DocumentValidator 를 통과한다.
-        DocumentValidator.validate(result.document)
+        DocumentValidator.create().validate(result.document)
     }
 }

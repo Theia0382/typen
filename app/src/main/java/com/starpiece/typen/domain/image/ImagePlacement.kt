@@ -1,9 +1,9 @@
 package com.starpiece.typen.domain.image
 
-import com.starpiece.typen.core.document.geometry.CoordinateSystem
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.layout.ElementPagePlacement
+import com.starpiece.typen.document.model.domain.geometry.CoordinateSystem
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.ElementPagePlacement
 
 /**
  * 이미지 삽입 배치 산식 — 원본 크기 환산과 "누른 점 + 대상 페이지 → 삽입 사각형" 산출의 단일 권위.
@@ -84,10 +84,17 @@ object ImagePlacement {
      * @param page 대상 페이지 사각형 (page-local EMU).
      * @param contentArea 대상 페이지 본문 영역 (page-local EMU, 폭·높이 1 이상). [page] 밖으로 나간
      *   부분은 맞춤 기준에서 뺀다(클래스 KDoc 1단계).
+     * @param placement 페이지 안으로 옮기는 이동량 산식 (3단계).
      * @return 페이지 안에 온전히 들어간 삽입 사각형 (page-local EMU).
      * @throws IllegalArgumentException 입력이 위 계약을 어긴 경우.
      */
-    fun place(natural: RectEMU, center: PointEMU, page: RectEMU, contentArea: RectEMU): RectEMU {
+    fun place(
+        natural: RectEMU,
+        center: PointEMU,
+        page: RectEMU,
+        contentArea: RectEMU,
+        placement: ElementPagePlacement,
+    ): RectEMU {
         require(natural.left == 0L && natural.top == 0L) { "natural must be an origin rect (got $natural)" }
         require(natural.width >= 1L && natural.height >= 1L) { "natural must be at least 1 EMU per axis (got $natural)" }
         require(contentArea.width >= 1L && contentArea.height >= 1L) { "contentArea must be at least 1 EMU per axis (got $contentArea)" }
@@ -99,7 +106,7 @@ object ImagePlacement {
         val top = center.y - height / 2
         val centered = RectEMU(left = left, top = top, right = left + width, bottom = top + height)
 
-        val shift = ElementPagePlacement.translationInto(centered, page)
+        val shift = placement.translationInto(centered, page)
         return centered.offset(shift.x, shift.y)
     }
 

@@ -1,9 +1,9 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.layout.model.ParagraphLineLayout
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphLineLayout
 
 /**
  * 텍스트 sub-renderer interface.

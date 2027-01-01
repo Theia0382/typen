@@ -1,21 +1,21 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.domain.image.ImageEngineImpl
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import org.junit.Test
-import com.starpiece.typen.core.document.testing.testCreateStroke
+import com.starpiece.typen.document.model.domain.testing.testCreateStroke
 import com.starpiece.typen.buildImage
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.StrokeElement
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.StrokeElement
 
 /**
  * [StackingTier] 단위 테스트 — type → 겹침 층 분류(`of`)와 겹침 층 값(`zOrder`) 리터럴,

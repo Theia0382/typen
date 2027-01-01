@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.PageFlowAxis
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.RenderingPipeline
@@ -12,6 +12,7 @@ import com.starpiece.typen.core.rendering.ViewportCalculator
 import com.starpiece.typen.core.rendering.image.cache.ScreenOriginalBitmaps
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
+import com.starpiece.typen.document.ElementPagePlacement
 
 /**
  * Editor 모듈의 공유 의존성
@@ -53,6 +54,7 @@ import org.koin.core.qualifier.named
  * @property inputCoordinateResolvers 페이지 배열 축별 screen-pixel -> page-local EMU 변환 책임
  * ([InputCoordinateResolver] ISP interface) — 축마다 하나. 입력 계층이 [inputCoordinateResolverFor]
  * 로 현재 축의 것을 받는다.
+ * @property elementPagePlacement 도형 · 이미지의 페이지 안 배치 · 벽 규칙 산식 — 올가미 묶음 이동 · element 붙여넣기에 쓴다
  */
 data class EditorDependencies(
  val document: Document,
@@ -63,7 +65,8 @@ data class EditorDependencies(
  val screenOriginalBitmaps: ScreenOriginalBitmaps,
  val renderingPipeline: RenderingPipeline,
  val viewportCalculators: Map<PageFlowAxis, ViewportCalculator>,
- val inputCoordinateResolvers: Map<PageFlowAxis, InputCoordinateResolver>
+ val inputCoordinateResolvers: Map<PageFlowAxis, InputCoordinateResolver>,
+ val elementPagePlacement: ElementPagePlacement
 ) {
  /** [axis] 의 [ViewportCalculator] — 모든 축이 등록되어 있다(없으면 결선 오류로 즉시 실패). */
  fun viewportCalculatorFor(axis: PageFlowAxis): ViewportCalculator = viewportCalculators.getValue(axis)

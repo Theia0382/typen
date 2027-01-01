@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.testing
 
 import android.os.Looper
-import com.starpiece.typen.core.document.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.TestBodies
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
@@ -160,6 +160,6 @@ abstract class BaseTest {
             }
         }
 
-        private const val FORMULA_ENGINE_CLASS = "com.starpiece.typen.core.formula.engine.TypstNative"
+        private const val FORMULA_ENGINE_CLASS = "com.starpiece.typen.formula.adapter.typst.engine.TypstNativeBinding"
     }
 }

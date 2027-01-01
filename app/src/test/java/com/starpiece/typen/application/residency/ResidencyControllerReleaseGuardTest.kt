@@ -1,21 +1,19 @@
 package com.starpiece.typen.application.residency
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.ReachabilityProbe
-import com.starpiece.typen.core.document.testing.createPermanentPage
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.ReachabilityProbe
+import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.platform.logging.api.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +26,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.lang.ref.WeakReference
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 편집 세션 해제 뒤 상주 관리자가 남아도(해제된 편집 ViewModel 을 화면 쪽 내부 상태가 붙든 경우) 놓은 저장소 · 그 원본을
@@ -42,7 +42,7 @@ import java.lang.ref.WeakReference
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResidencyControllerReleaseGuardTest {
 
-    private val key = BodyKeys.newStroke()
+    private val key = BodyKey.newStroke()
     private val page = page("p0")
     private val document = MutableStateFlow(Document(id = DocumentId.generate(), pages = listOf(page)))
 
@@ -97,7 +97,7 @@ class ResidencyControllerReleaseGuardTest {
             color = 0,
             baseWidth = 2f,
             body = key,
-            lod = LodFactory.strokeLod(StrokeBody.fromAbsolute(POINTS, StrokeElement.originOf(BOUNDS))),
+            lod = ArrayStrokeLod.of(StrokeBody.fromAbsolute(POINTS, StrokeElement.originOf(BOUNDS))),
         )
         return PermanentPage(id = base.id, pageSettings = base.pageSettings, overlays = listOf(stroke), flow = base.flow)
     }

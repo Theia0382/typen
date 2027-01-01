@@ -1,10 +1,8 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.isBlockFormula
-import com.starpiece.typen.core.document.model.textLength
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.TextAlignment
 
 /**
  * 두 문단을 앞 문단(head) + 뒤 문단(tail) 으로 이을 때의 처분 — [BlockFormulaParagraphs.joinOf] 의 결과.
@@ -28,7 +26,7 @@ internal enum class BlockJoin {
 /**
  * 블록 수식 문단 규칙의 판정 — 블록 수식 문단의 서식 · 거기서 갈라져 나온 문단의 서식 · 두 문단 잇기의 처분(ADR-0288).
  *
- * 블록 수식 문단은 표시 형식이 블록인 수식 Run 하나만 담은 문단이다(I-PA4 — [isBlockFormula]). 문단을 만들거나 잇는 편집
+ * 블록 수식 문단은 표시 형식이 블록인 수식 Run 하나만 담은 문단이다(I-PA4 — [Paragraph.isBlockFormula]). 문단을 만들거나 잇는 편집
  * 경로(넣기 · 입력 · 문단 나누기 · 한 글자 삭제 · 문단 병합 · 범위 접합)가 이 판정을 쓰고, 처분을 따로 적지 않는다. 상태가
  * 없다.
  */

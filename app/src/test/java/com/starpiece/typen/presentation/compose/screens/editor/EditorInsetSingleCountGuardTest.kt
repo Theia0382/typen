@@ -1,14 +1,14 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
-import com.starpiece.typen.core.document.formula.UnavailableFormulaTypesetter
-import com.starpiece.typen.core.storage.file.FileManager
-import com.starpiece.typen.core.storage.serializer.DocumentSerializer
-import com.starpiece.typen.core.storage.serializer.OpenMode
-import com.starpiece.typen.core.storage.testing.serialize
+import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
+import com.starpiece.typen.files.FileManager
+import com.starpiece.typen.document.storage.adapter.typen.serializer.DocumentSerializer
+import com.starpiece.typen.document.OpenMode
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
 import com.starpiece.typen.core.testing.BaseTest
-import com.starpiece.typen.core.document.body.BodyOrigins
+import com.starpiece.typen.document.BodyOrigins
 import java.io.File
-import com.starpiece.typen.core.document.body.BodyStore
+import com.starpiece.typen.document.BodyStore
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
@@ -26,8 +26,8 @@ import com.starpiece.typen.di.dataModule
 import com.starpiece.typen.di.domainModule
 import com.starpiece.typen.di.presentationModule
 import com.starpiece.typen.di.viewModelModule
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.domain.library.model.LibraryItem
 import com.starpiece.typen.domain.library.repository.LibraryRepository
 import com.starpiece.typen.domain.library.repository.RecoverySnapshotStore
@@ -56,9 +56,9 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 
 /**
  * systemBars 인셋 이중 계상 회귀 가드 — 실 `EditorScreenHost` 조립 위에서 콘텐츠 원점 4변을
@@ -170,6 +170,8 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override suspend fun <T> readFile(path: String, reader: (File) -> T): T = reader(File(path))
         override suspend fun deleteFile(path: String) = Unit
         override suspend fun fileExists(path: String): Boolean = true
+
+        override suspend fun moveReplacing(src: File, dst: File) = Unit
     }
 
     /** JSON decode 0회 — 클래스 KDoc "조립 경계" 참조. 최소 유효 Document 를 도메인 팩토리로 공급한다. */
@@ -192,7 +194,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
         val edgeModule = module {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
-            single<FormulaTypesetter> { UnavailableFormulaTypesetter }
+            single<FormulaTypesetter> { UnavailableFormulaTypesetter() }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
             single<CoroutineScope>(named("applicationScope")) {

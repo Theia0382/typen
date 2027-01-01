@@ -2,8 +2,8 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.storage.file.LocalFileManager
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.files.adapter.local.LocalFileManager
 import com.starpiece.typen.core.testing.BaseTest
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -15,6 +15,8 @@ import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [SidecarPageFlowAxisStore] — 사이드카 왕복 · 부재 · 손상 · 모르는 값 · 지움 · orphan sweep.
@@ -37,8 +39,8 @@ class SidecarPageFlowAxisStoreTest : BaseTest() {
             // Koin 미시작 시 무시
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val fileManager = LocalFileManager(context)
-        baseDir = File(fileManager.getDefaultDirectory()).apply { mkdirs() }
+        val fileManager = testFileManager(context)
+        baseDir = File(testLibraryFiles().getDefaultDirectory()).apply { mkdirs() }
         store = SidecarPageFlowAxisStore(
             fileManager = fileManager,
             json = Json { prettyPrint = false; ignoreUnknownKeys = true; encodeDefaults = true },

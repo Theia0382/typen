@@ -2,8 +2,8 @@ package com.starpiece.typen.presentation.saf
 
 import android.net.Uri
 import com.starpiece.typen.application.operation.CompletingOperations
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.model.Document
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.core.ui.notice.ExportKind
 import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.core.ui.notice.UserNotifier

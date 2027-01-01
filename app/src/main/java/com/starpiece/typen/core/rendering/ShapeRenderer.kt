@@ -1,11 +1,11 @@
 package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.shape.ShapeStyle
-import com.starpiece.typen.core.document.shape.ShapeType
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.ShapeStyle
+import com.starpiece.typen.document.ShapeType
 
 /**
  * 도형 sub-renderer interface.

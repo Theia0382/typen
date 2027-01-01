@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.starpiece.typen.FakeImageIntake
-import com.starpiece.typen.core.document.testing.TestImageLodEncoder
+import com.starpiece.typen.document.model.domain.testing.TestImageLodEncoder
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
@@ -17,22 +17,22 @@ import com.starpiece.typen.application.viewmodel.ViewportHoldRequest
 import com.starpiece.typen.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.typen.application.viewmodel.element.ElementControllerSet
 import com.starpiece.typen.application.viewmodel.text.TextContextMenuRequest
-import com.starpiece.typen.core.document.OverlayReorder
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.layout.LayoutEngine
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.ViewportAnchor
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.MockSingleLineBreaker
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
+import com.starpiece.typen.document.OverlayReorder
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.LayoutEngine
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.viewport.ViewportHoldAnchor
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.MockSingleLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
 import com.starpiece.typen.core.rendering.ImageRenderer
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.RenderingPipeline
@@ -43,7 +43,7 @@ import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorEngineImpl
 import com.starpiece.typen.domain.editor.Selection
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.core.document.stroke.PenType
+import com.starpiece.typen.document.PenType
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.preferences.DefaultPageFlowAxisPolicy
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
@@ -56,10 +56,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind
-import com.starpiece.typen.core.document.body.strokePointsOf
-import com.starpiece.typen.core.document.findPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 편집 캔버스([EditorCanvas]) 호스팅 테스트의 인자 생성기 — 프로덕션 시그니처는 묶음 인자 15개에 기본값이 `modifier` 하나뿐이라,
@@ -75,7 +78,9 @@ internal object EditorCanvasTestFixtures {
     fun layoutEngine(): LayoutEngine = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     /**
@@ -100,17 +105,19 @@ internal object EditorCanvasTestFixtures {
     ): EditorCanvasSession {
         val engine = layoutEngine ?: layoutEngine()
         val editor = editorViewModel ?: EditorViewModel(
-            editorEngine = EditorEngineImpl(layoutEngine = engine),
+            editorEngine = EditorEngineImpl(layoutEngine = engine, pageTranslation = DefaultElementPageTranslation()),
             // 편집 ViewModel 의 첫 문서는 첫 페이지가 PermanentPage 여야 한다 — 페이지가 아직 없는 문서(비동기 로드 전)는 빈 문서로
             initialDocument = document.takeIf { firstParagraphCursor(it) != null } ?: Document.createEmpty()
         )
-        val shapes = shapeViewModel ?: ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editor)
+        val shapes = shapeViewModel ?: ShapeViewModel(shapeEngine = ShapeEngineImpl(), editorViewModel = editor, placement = DefaultElementPagePlacement(), cropGeometry = DefaultImageCropGeometry(), pageTranslation = DefaultElementPageTranslation())
         val images = imageViewModel ?: ImageViewModel(
             imageEngine = ImageEngineImpl(),
             editorViewModel = editor,
             contentResolver = mockk<ContentResolver>(relaxed = true),
             imageIntake = FakeImageIntake(),
-            imageLodEncoder = TestImageLodEncoder
+            imageLodEncoder = TestImageLodEncoder,
+            placement = DefaultElementPagePlacement(),
+            cropGeometry = DefaultImageCropGeometry()
         )
         val controllers = elementControllers ?: ElementControllerSet(
             shapeController = shapes.transformController,
@@ -133,10 +140,11 @@ internal object EditorCanvasTestFixtures {
                 editorViewModel = editor,
                 elementControllers = controllers,
                 hitTestLasso = { pageId, lasso, isCandidate ->
-                    engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, editor.bodies::strokePointsOf)
+                    engine.hitTestLasso(editor.document.value, pageId, lasso, isCandidate, { stroke -> stroke.pointSource(editor.bodies) })
                 },
                 pageRect = { pageId -> editor.document.value.findPage(pageId)?.pageSettings?.pageSize?.toRectEMU() },
-                scope = CoroutineScope(Dispatchers.Unconfined)
+                scope = CoroutineScope(Dispatchers.Unconfined),
+                placement = DefaultElementPagePlacement()
             ),
             collaborators = EditorCanvasCollaborators(
                 renderingPipeline = renderingPipeline,

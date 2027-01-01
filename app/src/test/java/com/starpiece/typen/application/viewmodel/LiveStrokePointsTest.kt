@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.document.stroke.StrokePoint
+import com.starpiece.typen.document.StrokePoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test

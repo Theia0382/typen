@@ -42,13 +42,12 @@ import com.starpiece.typen.application.preferences.RecentColorController
 import com.starpiece.typen.application.preferences.RotationSnapController
 import com.starpiece.typen.application.residency.EditorBodyVerification
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.exception.failureDiagnosticCode
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.repository.DocumentRepository
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.layout.PageFlowAxis
-import com.starpiece.typen.core.layout.ViewportAnchor
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.DocumentRepository
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.core.ui.util.sanitizeForFileName
 import com.starpiece.typen.core.ui.util.withMainResume
 import com.starpiece.typen.domain.editor.Cursor
@@ -85,6 +84,7 @@ import java.util.Collections
 import java.util.Date
 import java.util.IdentityHashMap
 import java.util.Locale
+import com.starpiece.typen.document.DocumentException
 
 private const val TAG = "EditorScreenHost"
 
@@ -804,7 +804,7 @@ internal suspend fun resolveEntryPageFlowAxis(
  * 줄이 쓴다. 두 표면 모두 상세 표면이라 분류 문면 + 진단 코드다(ADR-0189):
  * `문서 열기 실패: {사유} (진단: {코드})`.
  *
- * 사유는 [loadFailureReasonText] 가 원인 사슬에서 고르고, 진단 코드는 [failureDiagnosticCode] 가 원인 사슬의
+ * 사유는 [loadFailureReasonText] 가 원인 사슬에서 고르고, 진단 코드는 [DocumentException.failureDiagnosticCode] 가 원인 사슬의
  * 클래스 이름 · 불변식 ID 로 만든다 — 예외 메시지(절대 경로 · 문서 ID 가 섞일 수 있다)는 화면에 싣지 않는다.
  * 문서 저장소는 불변식 위반을 `DeserializationException` 으로 감싸 내보내지만, 그 `invariantId` 는 진단
  * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `AndroidLogger.error` 가 stack 과 함께 보존한다.
@@ -813,7 +813,7 @@ internal suspend fun resolveEntryPageFlowAxis(
  * @return 사용자 표시용 실패 사유 문구
  */
 internal fun formatLoadFailureReason(cause: Throwable): String =
-    "문서 열기 실패: ${withDiagnostic(loadFailureReasonText(cause), failureDiagnosticCode(cause))}"
+    "문서 열기 실패: ${withDiagnostic(loadFailureReasonText(cause), DocumentException.failureDiagnosticCode(cause))}"
 
 /** 세션 밖 저장 실패 표출 Snackbar 문구용 시각 포맷 — 상대 시간 등 부가 기능은 미도입(KISS). */
 private fun formatFailureTimestamp(epochMillis: Long): String {

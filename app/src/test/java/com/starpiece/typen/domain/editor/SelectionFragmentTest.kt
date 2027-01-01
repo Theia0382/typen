@@ -1,27 +1,28 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.formula.FormulaDisplay
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FragmentParagraph
-import com.starpiece.typen.core.document.fragment.FragmentPiece
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.FormulaPiece
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextAlignment
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.FormulaDisplay
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.FragmentParagraph
+import com.starpiece.typen.document.FragmentPiece
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.FormulaPiece
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * 선택 조각 추출(editor Spec §24.2)과 흐름 조각의 평문 · 불변식.
@@ -59,7 +60,7 @@ class SelectionFragmentTest {
     )
 
     private fun extract(document: Document, anchor: Cursor, focus: Cursor): FlowFragment? =
-        EditorEngineImpl(layoutEngine = StubLayoutEngine()).extractSelectedFragment(document, Selection(anchor, focus))
+        EditorEngineImpl(layoutEngine = StubLayoutEngine(), pageTranslation = DefaultElementPageTranslation()).extractSelectedFragment(document, Selection(anchor, focus))
 
     // ── 추출 ────────────────────────────────────────────────────────────────────────────────────
 

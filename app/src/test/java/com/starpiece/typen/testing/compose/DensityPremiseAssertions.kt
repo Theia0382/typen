@@ -14,7 +14,7 @@ private const val DENSITY_PREMISE_TOLERANCE = 0.0001
  * 첫 항에서 이 단언을 호출한다(`ViewportClipFitFloorVerticalGuardTest.assertPremises` (a)항과 동형).
  *
  * 하네스 전용 `PageNavigationGuardHarness.assertDensityIsOne` 은 density 가 아니라 그 dpi 사상
- * (`DpiConstants.densityToDpi`)이 하네스 상수와 같은지를 재는 별개 오라클이라 이 헬퍼로 대체하지 않는다.
+ * (`ScreenDensity.dpi`)이 하네스 상수와 같은지를 재는 별개 오라클이라 이 헬퍼로 대체하지 않는다.
  */
 fun ComposeContentTestRule.assertDensityIs(expected: Float) {
     val actual = this.density.density

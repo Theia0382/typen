@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor.fixtures
 
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
 
 /**
  * 여백 없는 큰 페이지 fixture — 문단이 모두 한 PermanentPage 의 fit 영역에 들어가 cascading

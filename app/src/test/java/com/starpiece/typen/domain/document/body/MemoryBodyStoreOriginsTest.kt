@@ -1,33 +1,32 @@
 package com.starpiece.typen.domain.document.body
 
-import com.starpiece.typen.core.document.format.MediaFormat
+import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.ShapeElement
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.ShapeElement
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.domain.shape.ShapeEngineImpl
-import com.starpiece.typen.core.document.shape.ShapeType
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyOrigin
-import com.starpiece.typen.core.document.body.BodyUnavailableException
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.LodFactory
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.body.StrokeBody
-import com.starpiece.typen.core.document.body.bodyKeys
+import com.starpiece.typen.document.ShapeType
+import com.starpiece.typen.document.BodyOrigin
+import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.StrokeBody
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 
 /**
  * 메모리 저장소의 쓰는 쪽 · 상주 포트 계약과 문서 값의 원본 키 집합.
@@ -43,8 +42,8 @@ class MemoryBodyStoreOriginsTest {
     @Test
     fun originOf_isInMemoryWithThePinnedBody() {
         val store = MemoryBodyStore()
-        val strokeKey = BodyKeys.newStroke()
-        val mediaKey = BodyKeys.newMedia(MediaFormat.PNG)
+        val strokeKey = BodyKey.newStroke()
+        val mediaKey = BodyKey.newMedia(MediaFormat.PNG)
         store.pin(strokeKey, strokeBody)
         store.pin(mediaKey, mediaBody)
 
@@ -60,16 +59,16 @@ class MemoryBodyStoreOriginsTest {
     fun originOf_unknownKey_throwsBodyUnavailable() {
         val store = MemoryBodyStore()
 
-        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newStroke()) }
-        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKeys.newMedia(MediaFormat.PNG)) }
+        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKey.newStroke()) }
+        assertThrows(BodyUnavailableException::class.java) { store.originOf(BodyKey.newMedia(MediaFormat.PNG)) }
     }
 
     @Test
     fun load_passesForPinnedKeys_andThrowsForAMissingOne() {
         val store = MemoryBodyStore()
-        val pinned = BodyKeys.newStroke()
+        val pinned = BodyKey.newStroke()
         store.pin(pinned, strokeBody)
-        val missing = BodyKeys.newMedia(MediaFormat.JPEG)
+        val missing = BodyKey.newMedia(MediaFormat.JPEG)
 
         runBlocking { store.load(listOf(pinned)) }
         val thrown = assertThrows(BodyUnavailableException::class.java) {
@@ -81,7 +80,7 @@ class MemoryBodyStoreOriginsTest {
     @Test
     fun share_isTheSameStore_andCloseKeepsBodies() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         store.pin(key, strokeBody)
 
         val shared = store.share()
@@ -96,7 +95,7 @@ class MemoryBodyStoreOriginsTest {
     @Test
     fun pinRetainedOutside_andRebindTo_leaveBodiesAsTheyAre() {
         val store = MemoryBodyStore()
-        val key = BodyKeys.newStroke()
+        val key = BodyKey.newStroke()
         store.pin(key, strokeBody)
 
         runBlocking { store.pinRetainedOutside(emptySet()) }
@@ -107,8 +106,8 @@ class MemoryBodyStoreOriginsTest {
 
     @Test
     fun bodyKeys_collectsStrokeAndImageKeysOncePerInstance_andSkipsShapes() {
-        val strokeKey = BodyKeys.newStroke()
-        val sharedMedia = BodyKeys.newMedia(MediaFormat.PNG)
+        val strokeKey = BodyKey.newStroke()
+        val sharedMedia = BodyKey.newMedia(MediaFormat.PNG)
         val stroke = StrokeElement(
             id = ElementId("s1"),
             bounds = RectEMU(0, 0, 11, 11),
@@ -117,7 +116,7 @@ class MemoryBodyStoreOriginsTest {
             color = 0,
             baseWidth = 2f,
             body = strokeKey,
-            lod = LodFactory.strokeLod(strokeBody),
+            lod = ArrayStrokeLod.of(strokeBody),
         )
         val imageA = image("i1", sharedMedia)
         val imageB = image("i2", sharedMedia)

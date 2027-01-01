@@ -4,10 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.ImageLod
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.ImageLod
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBytes
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import com.starpiece.typen.document.BodyKeyInterner
 
 /**
  * [ImageBitmapCache] 의 hit 는 항목 이름(`raw`)만이 아니라 원본 키 인스턴스의 정체성으로 판정한다.
@@ -44,8 +44,8 @@ class ImageBitmapCacheIdentityTest : BaseTest() {
     @Test
     fun `같은 항목 이름이라도 원본 키 인스턴스가 다르면 그 원본을 새로 디코딩한다`() {
         val cache = ImageBitmapCache()
-        val redKey = BodyKeys.interner().media(raw)
-        val blueKey = BodyKeys.interner().media(raw)
+        val redKey = BodyKeyInterner.create().media(raw)
+        val blueKey = BodyKeyInterner.create().media(raw)
 
         val first = cache.get(redKey, MediaBody(MediaBytes(solidPng(Color.RED))))!!
         assertThat(first.getPixel(1, 1)).isEqualTo(Color.RED)
@@ -60,7 +60,7 @@ class ImageBitmapCacheIdentityTest : BaseTest() {
     @Test
     fun `대조 - 같은 원본 키의 재조회는 캐시된 비트맵을 그대로 돌려준다`() {
         val cache = ImageBitmapCache()
-        val key = BodyKeys.interner().media(raw)
+        val key = BodyKeyInterner.create().media(raw)
         val body = MediaBody(MediaBytes(solidPng(Color.RED)))
 
         val first = cache.get(key, body)!!
@@ -75,7 +75,7 @@ class ImageBitmapCacheIdentityTest : BaseTest() {
     fun `대조 - 같은 원본 키면 원본 바이트 인스턴스가 바뀌어도 hit 한다`() {
         // 원본이 내려갔다 다시 올라오면 바이트 인스턴스가 새로 생긴다 — 같은 키는 같은 원본이라 다시 디코딩하지 않는다.
         val cache = ImageBitmapCache()
-        val key = BodyKeys.interner().media(raw)
+        val key = BodyKeyInterner.create().media(raw)
         val png = solidPng(Color.RED)
 
         val first = cache.get(key, MediaBody(MediaBytes(png.copyOf())))!!
@@ -87,7 +87,7 @@ class ImageBitmapCacheIdentityTest : BaseTest() {
     @Test
     fun `원본 비트맵과 LOD 비트맵은 같은 키여도 서로 다른 항목이다`() {
         val cache = ImageBitmapCache()
-        val key = BodyKeys.interner().media(raw)
+        val key = BodyKeyInterner.create().media(raw)
 
         val original = cache.get(key, MediaBody(MediaBytes(solidPng(Color.RED))))!!
         val lod = cache.getLod(key, ImageLod.Encoded(MediaBytes(solidPng(Color.BLUE)), 4, 4))!!

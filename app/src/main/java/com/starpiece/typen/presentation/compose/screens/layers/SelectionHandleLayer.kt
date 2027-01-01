@@ -10,9 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.starpiece.typen.core.layout.model.SelectionFragment
-import com.starpiece.typen.core.layout.pageLocalToContentPx
-import com.starpiece.typen.core.layout.screenLengthToContentPx
+import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.domain.editor.SelectionEdge
 import com.starpiece.typen.presentation.compose.screens.model.HandleDrawSpec
@@ -23,6 +21,8 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleAnc
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleCircleCenter
 import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDrawSpec
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
+import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.viewport.PointPx
 
 /**
  * 텍스트 선택 핸들 Layer Composable.
@@ -102,7 +102,7 @@ internal fun computeSelectionHandleCenters(
 
     fun centerFor(anchor: PageAnchoredPoint, edge: SelectionEdge): Offset? {
         val pageViewport = pageViewports.firstOrNull { it.page.id == anchor.pageId } ?: return null
-        val anchorPx = pageLocalToContentPx(anchor.point, pageViewport.pageOriginContentPx, dpi)
+        val anchorPx = PointPx.fromPageLocal(anchor.point, pageViewport.pageOriginContentPx, dpi)
         return selectionHandleCircleCenter(Offset(anchorPx.x, anchorPx.y), edge, sizePx)
     }
 
@@ -124,7 +124,7 @@ internal data class SelectionHandleDrawSpecs(val start: HandleDrawSpec?, val end
  *
  * [handleSizePx] 는 화면 배율(zoom)과 무관한 시각 크기(dp→pixel 환산값)이고, 핸들이 놓이는
  * content space 는 화면 배율만큼 확대돼 있으므로 실제로 그릴 크기는 [handleSizePx] 를
- * [scale] 로 역보정한 값이다([screenLengthToContentPx]) — 이 역보정이 빠지면 화면 배율에 따라 핸들이 커지거나 작아진다.
+ * [scale] 로 역보정한 값이다([TransformState.screenLengthToContentPx]) — 이 역보정이 빠지면 화면 배율에 따라 핸들이 커지거나 작아진다.
  *
  * @param handleSizePx 핸들 원의 시각 지름 — 배율 보정 전(pixel, dp→px 환산값).
  * @param scale 현재 화면 배율(zoom).
@@ -140,7 +140,7 @@ internal fun selectionHandleDrawSpecs(
     handleSizePx: Float,
     scale: Float
 ): SelectionHandleDrawSpecs {
-    val sizePx = screenLengthToContentPx(handleSizePx, scale)
+    val sizePx = TransformState.screenLengthToContentPx(handleSizePx, scale)
     val centers = computeSelectionHandleCenters(fragments, pageViewports, dpi, sizePx)
     return SelectionHandleDrawSpecs(
         start = centers?.start?.let { selectionHandleDrawSpec(it, SelectionEdge.Start, sizePx) },

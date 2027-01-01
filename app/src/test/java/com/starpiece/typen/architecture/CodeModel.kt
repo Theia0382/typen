@@ -3,8 +3,8 @@ package com.starpiece.typen.architecture
 /**
  * 구조 검사가 보는 앱 코드 — 소스 파일마다 무엇을 선언하고 무엇을 쓰는지.
  *
- * 파일은 앱 패키지 아래의 경로(`core/document/model/Document.kt`)로, 선언은 앱 패키지 아래의 이름
- * (`core.document.model.Document`)으로 가리킨다. Gradle 모듈의 자리가 들어가지 않으므로 모듈을 합치거나 옮겨도 이름이 그대로다.
+ * 파일은 앱 패키지 아래의 경로(`document/model/Document.kt`)로, 선언은 앱 패키지 아래의 이름
+ * (`document.model.Document`)으로 가리킨다. Gradle 모듈의 자리가 들어가지 않으므로 모듈을 합치거나 옮겨도 이름이 그대로다.
  *
  * @property files 읽은 소스 파일 전부
  * @property unresolved 앱 패키지 안을 가리키지만 선언으로 풀지 못한 참조(`쓰는 파일 -> 대상`). 읽기가 온전하면 비어 있다

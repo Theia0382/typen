@@ -2,8 +2,8 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Path
 import android.graphics.PointF
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.testing.pointSourceForTest
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.domain.testing.pointSourceForTest
 
 /*
  * 획 path 생성기의 테스트 어댑터 — 점 열을 받는 생산 API 를 획 element 로 부르는 확장. 점 열은 테스트 공용 저장소에서 찾는다

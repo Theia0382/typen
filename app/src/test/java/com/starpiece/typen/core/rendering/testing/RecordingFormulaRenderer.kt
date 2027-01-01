@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering.testing
 
 import android.graphics.Canvas
-import com.starpiece.typen.core.document.formula.FormulaLayout
+import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 

@@ -1,7 +1,7 @@
 package com.starpiece.typen.core.rendering.image
 
-import com.starpiece.typen.core.document.format.MediaFormat
-import com.starpiece.typen.core.document.image.MediaBytes
+import com.starpiece.typen.document.MediaFormat
+import com.starpiece.typen.document.MediaBytes
 
 /**
  * 고른 이미지 바이트를 `.typen` 이 담는 원본으로 받아들이는 포트 — 판별 · 디코드 · 부호화에 플랫폼 코덱이 필요해 구현은

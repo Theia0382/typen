@@ -1,12 +1,14 @@
 package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import kotlinx.serialization.json.Json
 import org.koin.core.context.stopKoin
 import java.io.File
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
 
 /**
  * [SidecarRecoverySnapshotStore] 단위 테스트([SidecarRecoverySnapshotStoreTest])와 격리
@@ -42,7 +44,7 @@ internal class RecoverySidecarTestFixture {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         serializer = testTypenSerializer()
         json = Json {
             prettyPrint = false
@@ -53,8 +55,8 @@ internal class RecoverySidecarTestFixture {
             fileManager = fileManager,
             serializer = serializer,
             json = json,
-            baseDirProvider = { File(fileManager.getDefaultDirectory()) },
-            mainFileNameProvider = fileManager::generateLibraryFileName,
+            baseDirProvider = { File(testLibraryFiles().getDefaultDirectory()) },
+            mainFileNameProvider = testLibraryFiles()::generateLibraryFileName,
         )
     }
 
@@ -73,7 +75,7 @@ internal class RecoverySidecarTestFixture {
         return File(context.filesDir, "library")
     }
 
-    fun mainFile(itemId: String): File = File(libraryDir(), fileManager.generateLibraryFileName(itemId))
+    fun mainFile(itemId: String): File = File(libraryDir(), testLibraryFiles().generateLibraryFileName(itemId))
 
     fun payloadFile(itemId: String): File = File(File(libraryDir(), "recovery"), "$itemId.typen.recovery")
 

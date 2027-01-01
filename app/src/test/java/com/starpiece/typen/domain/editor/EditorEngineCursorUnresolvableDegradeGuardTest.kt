@@ -1,8 +1,8 @@
 package com.starpiece.typen.domain.editor
 
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.TextAlignment
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.domain.editor.engine.TextEditing
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.typen.domain.editor.fixtures.StubLayoutEngine
@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * paragraph 식별자(cursor / backspace impact / selection 끝점)가 어느 PermanentPage 에도
@@ -58,7 +59,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -88,7 +89,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -167,7 +168,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -195,7 +196,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -226,7 +227,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = Cursor(paragraphId = danglingId, charOffset = 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -253,7 +254,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -287,7 +288,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -316,7 +317,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val danglingId = ParagraphId.generate()
         val cursor = Cursor(paragraphId = danglingId, charOffset = 0)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,
@@ -343,7 +344,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
         val selection = Selection.collapsed(anchor)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         val result = engine.execute(
             document = builder.document,

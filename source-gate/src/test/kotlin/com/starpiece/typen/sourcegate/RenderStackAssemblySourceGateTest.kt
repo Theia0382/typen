@@ -20,7 +20,7 @@ import java.io.File
  *   참조 `::X`, 선언 `class X(` · import 줄 제외)이나 렌더 인터페이스를 즉석 구현하는 익명 객체(`object : I`)를 가진 파일
  *   집합이 조립 함수 파일 하나와 같다. 조립 토큰 = 렌더 인터페이스 구현 클래스(main 선언에서 뽑는다 — 상위 타입 목록의 어느
  *   자리에 렌더 인터페이스가 있든 새 렌더러 구현이 생기면 자동으로 들어온다) + 측정 사슬(`LayoutEngineImpl` ·
- *   `AndroidTextMeasurement` · `AndroidLineBreaker` · `PaintPool.measurement(`) + 렌더 스택(`RenderStack` — 생성자가 `internal` 이어도 같은
+ *   `AndroidTextMeasurement` · `LineBreaker` · `PaintPool.measurement(`) + 렌더 스택(`RenderStack` — 생성자가 `internal` 이어도 같은
  *   Gradle 모듈 안에서는 막히지 않으므로 여기서 본다)
  * - **소비 결선**: PDF 내보내기 · 썸네일 생성이 `assembleIsolated(` 를, 편집 스코프가 앱 수명 비트맵 캐시를 넘기는
  *   `assemble(document, imageBitmapCache)` 를 부른다
@@ -75,10 +75,12 @@ class RenderStackAssemblySourceGateTest {
     }
 
     @Test
-    fun `조립 함수는 수식의 폰트 정체를 측정에 · 수식 렌더러를 텍스트 렌더러에 넘기고 DI 가 둘을 준다`() {
+    fun `조립 함수는 수식의 폰트 정체를 줄바꿈기와 레이아웃 엔진에 · 수식 렌더러를 텍스트 렌더러에 넘기고 DI 가 둘을 준다`() {
         val assemblerCode = mainSources.getValue(ASSEMBLER_FILE)
-        assertWithMessage("$ASSEMBLER_FILE 의 측정 생성 — 수식 저장 결과의 유효 판정 폰트")
-            .that(assemblerCode).containsMatch(MEASUREMENT_WITH_FORMULA_FONTS.pattern)
+        assertWithMessage("$ASSEMBLER_FILE 의 줄바꿈기 생성 — 수식 저장 결과의 유효 판정 폰트")
+            .that(assemblerCode).containsMatch(LINE_BREAKER_WITH_FORMULA_FONTS.pattern)
+        assertWithMessage("$ASSEMBLER_FILE 의 레이아웃 엔진 생성 — 줄 안 X 기하의 수식 폭에 쓰는 폰트")
+            .that(assemblerCode).containsMatch(LAYOUT_ENGINE_WITH_FORMULA_FONTS.pattern)
         assertWithMessage("$ASSEMBLER_FILE 의 텍스트 렌더러 생성 — 수식 segment 를 그리는 렌더러")
             .that(assemblerCode).containsMatch(TEXT_RENDERER_WITH_FORMULA_RENDERER.pattern)
         val diCode = mainSources.getValue(PRESENTATION_MODULE_FILE)
@@ -203,7 +205,7 @@ class RenderStackAssemblySourceGateTest {
             "BackgroundRendererImpl", "DefaultPageRenderer", "RenderingPipelineImpl",
         )
 
-        val MEASUREMENT_CHAIN_CLASSES = listOf("LayoutEngineImpl", "AndroidTextMeasurement", "AndroidLineBreaker")
+        val MEASUREMENT_CHAIN_CLASSES = listOf("LayoutEngineImpl", "AndroidTextMeasurement", "LineBreaker")
 
         /** 조립 산출 — 렌더 대상 문서와 렌더 부품 묶음. 조립 함수 밖에서 만들면 조립을 우회한다. */
         const val RENDER_STACK_CLASS = "RenderStack"
@@ -212,7 +214,8 @@ class RenderStackAssemblySourceGateTest {
 
         const val PRESENTATION_MODULE_FILE = "di/PresentationModule.kt"
 
-        val MEASUREMENT_WITH_FORMULA_FONTS = Regex("""AndroidTextMeasurement\(\s*measurementPaintPool\s*,\s*formulaFonts\s*\)""")
+        val LINE_BREAKER_WITH_FORMULA_FONTS = Regex("""LineBreaker\(\s*textMeasurement\s*,\s*formulaFonts\s*\)""")
+        val LAYOUT_ENGINE_WITH_FORMULA_FONTS = Regex("""(?s)LayoutEngineImpl\(.*?\bformulaFonts\s*=\s*formulaFonts\b""")
         val TEXT_RENDERER_WITH_FORMULA_RENDERER = Regex("""TextRendererImpl\(.*\bformulaRenderer\s*=\s*formulaRenderer\s*\)""")
         val DI_ASSEMBLER_FORMULA_ARGS = Regex("""(?s)RenderStackAssembler\(.*?formulaFonts\s*=\s*get\(\)\s*,\s*formulaRenderer\s*=\s*get\(\)""")
 

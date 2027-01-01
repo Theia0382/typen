@@ -2,38 +2,36 @@ package com.starpiece.typen.application.viewmodel.element
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
-import com.starpiece.typen.core.document.body.BodyKeys
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.body.MediaBody
-import com.starpiece.typen.core.document.body.MediaBodyKey
-import com.starpiece.typen.core.document.body.MemoryBodyStore
-import com.starpiece.typen.core.document.findPage
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.geometry.RectEMU
-import com.starpiece.typen.core.document.image.MediaBytes
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.DocumentId
-import com.starpiece.typen.core.document.model.ElementId
-import com.starpiece.typen.core.document.model.ImageElement
-import com.starpiece.typen.core.document.model.Page
-import com.starpiece.typen.core.document.model.PageElement
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.StackingTier
-import com.starpiece.typen.core.document.model.StrokeElement
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
-import com.starpiece.typen.core.document.stroke.PenType
-import com.starpiece.typen.core.document.stroke.StrokePoint
-import com.starpiece.typen.core.document.testing.TestBodies
-import com.starpiece.typen.core.document.testing.testCreateStroke
-import com.starpiece.typen.core.document.testing.testImage
-import com.starpiece.typen.core.document.testing.testMedia
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.MediaBody
+import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.MediaBytes
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.model.ImageElement
+import com.starpiece.typen.document.model.Page
+import com.starpiece.typen.document.model.PageElement
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.StackingTier
+import com.starpiece.typen.document.model.StrokeElement
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
+import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.StrokePoint
+import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.model.domain.testing.testCreateStroke
+import com.starpiece.typen.document.model.domain.testing.testImage
+import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.core.ui.notice.UserNotice
 import com.starpiece.typen.domain.editor.DefaultUndoStack
@@ -50,6 +48,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.BodyKey
+import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 
 /**
  * [ElementClipboardController] — 복사(원본을 쥠 · 표지) · 붙여넣기(새 id · 원본 키 규칙 · 누른 점 · 페이지 안 최소 이동 · Undo 한
@@ -117,7 +118,7 @@ class ElementClipboardControllerTest : BaseTest() {
             ephemeralPageIds = emptyList()
         )
         val document = Document(id = documentId, pages = listOf<Page>(page), metadata = null)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L), pageTranslation = DefaultElementPageTranslation())
         return EditorViewModel(editorEngine = engine, initialDocument = document, initialBodies = bodies)
     }
 
@@ -128,7 +129,8 @@ class ElementClipboardControllerTest : BaseTest() {
         notifier = { notices += it },
         pageRect = { pageRect },
         scope = CoroutineScope(Dispatchers.Unconfined),
-        workDispatcher = Dispatchers.Unconfined
+        workDispatcher = Dispatchers.Unconfined,
+        placement = DefaultElementPagePlacement()
     )
 
     private fun overlaysOf(editorViewModel: EditorViewModel): List<PageElement> =
@@ -297,7 +299,7 @@ class ElementClipboardControllerTest : BaseTest() {
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 2f,
-            body = BodyKeys.newStroke(), // 저장소에 없는 원본
+            body = BodyKey.newStroke(), // 저장소에 없는 원본
             lod = stroke("lod-source", 10_000L to 10_000L, 20_000L to 20_000L).lod
         )
         val s1 = stroke("s1", 40_000L to 40_000L, 50_000L to 50_000L)

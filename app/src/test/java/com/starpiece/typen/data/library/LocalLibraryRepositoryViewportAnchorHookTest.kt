@@ -2,15 +2,15 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.testing.openDocumentForTest
-import com.starpiece.typen.core.storage.file.LocalFileManager
-import com.starpiece.typen.core.storage.serializer.typen.TypenDocumentSerializer
-import com.starpiece.typen.core.storage.testing.serialize
-import com.starpiece.typen.core.storage.testing.testTypenSerializer
+import com.starpiece.typen.document.model.domain.testing.openDocumentForTest
+import com.starpiece.typen.files.adapter.local.LocalFileManager
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.TypenDocumentSerializer
+import com.starpiece.typen.document.storage.adapter.typen.testing.serialize
+import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.data.library.index.LibraryIndexStore
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.repository.DocumentRepository
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.DocumentRepository
 import com.starpiece.typen.domain.export.PdfExporter
 import com.starpiece.typen.domain.library.fixtures.InMemoryPageFlowAxisStore
 import com.starpiece.typen.domain.library.naming.DefaultFileNameGenerator
@@ -37,9 +37,15 @@ import org.robolectric.annotation.Config
 import java.io.File
 import com.starpiece.typen.generate
 import com.starpiece.typen.saveDocument
-import com.starpiece.typen.core.document.body.BodyLookup
-import com.starpiece.typen.core.document.repository.OpenedDocument
-import com.starpiece.typen.core.document.body.MemoryBodyStore
+import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.model.OpenedDocument
+import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.files.adapter.local.AndroidStorageFailureClassifier
+import com.starpiece.typen.testing.testFileManager
+import com.starpiece.typen.testing.testLibraryFiles
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.ContainerCodecs
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultFormatDetector
+import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.DefaultTypenImportInspector
 
 /**
  * [LocalLibraryRepository] 의 뷰포트 앵커 사이드카 정리 훅 단위 테스트 — 항목별 삭제·
@@ -79,7 +85,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         }
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        fileManager = LocalFileManager(context)
+        fileManager = testFileManager(context)
         typenSerializer = testTypenSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -112,7 +118,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             encodeDefaults = true
         }
 
-        baseDir = File(fileManager.getDefaultDirectory())
+        baseDir = File(testLibraryFiles().getDefaultDirectory())
         baseDir.mkdirs()
 
         indexStore = LibraryIndexStore(
@@ -140,6 +146,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
 
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = applicationScope,
@@ -151,6 +159,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
     }
 
@@ -208,6 +218,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -219,6 +231,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
         assertThat(newRepo.get(item.id)).isNull()
@@ -241,6 +255,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -252,6 +268,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         newRepo.get(liveItem.id)
 
@@ -270,6 +288,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -281,6 +301,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
         // 인덱스에 항목이 하나도 없는 라이브러리 — reconciled.items 가 구조적으로 0개다.
         newRepo.get("아무-id")
@@ -303,6 +325,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            libraryFiles = testLibraryFiles(),
+            failureClassifier = AndroidStorageFailureClassifier(),
             documentRepository = documentRepository,
             indexStore = indexStore,
             applicationScope = newScope,
@@ -314,6 +338,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             viewportAnchorStore = viewportAnchorStore,
             pageFlowAxisStore = InMemoryPageFlowAxisStore(),
+            formatDetector = DefaultFormatDetector(),
+            importInspector = DefaultTypenImportInspector(DefaultFormatDetector(), ContainerCodecs())
         )
 
         val restored = newRepo.get(item.id)

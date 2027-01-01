@@ -1,23 +1,26 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.geometry.PointEMU
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.PageMargins
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.layout.ILineBreaker
-import com.starpiece.typen.core.layout.LayoutEngineImpl
-import com.starpiece.typen.core.layout.cache.LayoutCacheConfig
-import com.starpiece.typen.core.layout.testing.LayoutEngineV2Fixtures
-import com.starpiece.typen.core.layout.testing.MockTextMeasurement
-import com.starpiece.typen.core.layout.testing.RegistryLineBreaker
-import com.starpiece.typen.core.layout.testing.segmentedLineLayout
+import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.PageMargins
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.ILineBreaker
+import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
+import com.starpiece.typen.document.LayoutCacheConfig
+import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
+import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
+import com.starpiece.typen.document.layout.domain.testing.RegistryLineBreaker
+import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.platform.logging.api.identityHex
 import com.starpiece.typen.platform.logging.api.testing.RecordingLogger
 import org.junit.Test
+import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
+import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.platform.logging.api.NoOpLogger
 
 /**
  * 편집 엔진 커서 이동의 관측 로그 — 커서 이동 협력 객체(`CursorNavigation`)의 상하 이동
@@ -55,7 +58,9 @@ class EditorEngineImplKeyMoveObservabilityTest {
     private fun newLayoutEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = breaker,
-        cacheConfig = LayoutCacheConfig.default()
+        cacheConfig = LayoutCacheConfig.default(),
+        formulaFonts = TestFormulaFonts,
+        logger = NoOpLogger
     )
 
     private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =
@@ -71,7 +76,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 5)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
@@ -98,7 +103,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 9)
 
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
@@ -124,7 +129,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val (document, _) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
         val unknownId = ParagraphId.generate()
         val cursor = Cursor(unknownId, 0)
 
@@ -150,7 +155,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val layoutEngine = newLayoutEngine(breaker)
 
         val startLogger = RecordingLogger()
-        val startEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = startLogger)
+        val startEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = startLogger, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 5)
         val lineStart = startEngine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.LineStart))
         assertThat(lineStart.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -162,7 +167,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         )
 
         val endLogger = RecordingLogger()
-        val endEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = endLogger)
+        val endEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = endLogger, pageTranslation = DefaultElementPageTranslation())
         val lineEnd = endEngine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.LineEnd))
         assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
         // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
@@ -184,7 +189,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val (document, _) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
         val unknownId = ParagraphId.generate()
         val cursor = Cursor(unknownId, 0)
 
@@ -211,7 +216,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val pageId = document.pages.first().id
 
         val hitLogger = RecordingLogger()
-        val hitEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = hitLogger)
+        val hitEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = hitLogger, pageTranslation = DefaultElementPageTranslation())
         val hitPoint = PointEMU(x = 1_000L, y = 10_000L)
         val startCursor = Cursor(para.id, 0)
         val hitCursor = hitEngine.execute(
@@ -228,7 +233,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         )
 
         val missLogger = RecordingLogger()
-        val missEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = missLogger)
+        val missEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = missLogger, pageTranslation = DefaultElementPageTranslation())
         val missPoint = PointEMU(x = 500_000L, y = 10_000L)
         val miss = missEngine.execute(
             document,
@@ -254,7 +259,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val previousEngine = newLayoutEngine(RegistryLineBreaker())
         val nextEngine = newLayoutEngine(RegistryLineBreaker())
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = previousEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = previousEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
 
         engine.rebindLayoutEngine(nextEngine)
 
@@ -283,7 +288,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val (document, para) = elevenCharThreeLineDocument(breaker)
         val layoutEngine = newLayoutEngine(breaker)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(para.id, 5)
 
         val result = engine.execute(

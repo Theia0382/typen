@@ -1,26 +1,26 @@
 package com.starpiece.typen.presentation.export
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.typen.core.document.model.EphemeralPage
-import com.starpiece.typen.core.document.model.FlowRange
-import com.starpiece.typen.core.document.model.PageId
-import com.starpiece.typen.core.document.model.PageSettings
-import com.starpiece.typen.core.document.model.PageSize
-import com.starpiece.typen.core.document.model.Paragraph
-import com.starpiece.typen.core.document.model.ParagraphFormat
-import com.starpiece.typen.core.document.model.ParagraphId
-import com.starpiece.typen.core.document.model.PermanentPage
-import com.starpiece.typen.core.document.model.Run
-import com.starpiece.typen.core.document.model.RunId
-import com.starpiece.typen.core.document.model.TextFlow
-import com.starpiece.typen.core.document.model.TextFormat
+import com.starpiece.typen.document.model.EphemeralPage
+import com.starpiece.typen.document.model.FlowRange
+import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.PageSize
+import com.starpiece.typen.document.model.Paragraph
+import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.ParagraphId
+import com.starpiece.typen.document.model.PermanentPage
+import com.starpiece.typen.document.model.Run
+import com.starpiece.typen.document.RunId
+import com.starpiece.typen.document.model.TextFlow
+import com.starpiece.typen.document.TextFormat
 import org.junit.Test
 
 /**
  * [pdfPageSizePt] 순수 함수 단위 가드 — PDF 페이지 박스는 페이지 실효 치수를 정수 point 로 **반올림**(가장 가까운 정수,
  * 정확히 .5 는 올림)한 값이다.
  *
- * 기대값은 [PageSizePreset][com.starpiece.typen.core.layout.model.PageSizePreset] 의 실측 EMU 와 가로 · 정사각
+ * 기대값은 [PageSizePreset][com.starpiece.typen.document.PageSizePreset] 의 실측 EMU 와 가로 · 정사각
  * 표본을 12,700(`EMU_PER_PT`)으로 **손으로 나눠 반올림한 독립 리터럴**이다 — 구현의 환산 함수를 다시 불러 기대값을
  * 유도하지 않는다(재유도는 구현이 잘못돼도 항상 통과하는 복제 오라클이다).
  *
@@ -124,7 +124,7 @@ class PdfExporterPageSizeTest {
 
     /**
      * [EphemeralPage] 는 [PermanentPage] 와 마찬가지로 [pdfPageSizePt] 가 `page.pageSettings` 만 읽는 sealed
-     * [com.starpiece.typen.core.document.model.Page] 다형 경로를 탄다 — 부모가 A5 인 EphemeralPage(부모 페이지 설정의
+     * [com.starpiece.typen.document.model.Page] 다형 경로를 탄다 — 부모가 A5 인 EphemeralPage(부모 페이지 설정의
      * 사본)도 A5 와 같은 (420, 595) 를 산출해야 한다.
      */
     @Test

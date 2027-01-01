@@ -20,10 +20,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
-import com.starpiece.typen.core.layout.screenLengthToContentPx
 import com.starpiece.typen.core.rendering.PageViewport
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import kotlinx.coroutines.flow.collectLatest
+import com.starpiece.typen.viewport.TransformState
 
 /**
  * [BoundaryHighlightLayer] 의 테스트 가시성 태그 — 프로덕션 동작 · 레이아웃에 영향이 없다.
@@ -112,7 +112,7 @@ internal fun BoundaryHighlightLayer(
     ) {
         val drawn = edges
         if (drawn.isEmpty()) return@Canvas
-        val radiusPx = screenLengthToContentPx(BoundaryHighlightStyle.GLOW_RADIUS_DP.dp.toPx(), scaleProvider())
+        val radiusPx = TransformState.screenLengthToContentPx(BoundaryHighlightStyle.GLOW_RADIUS_DP.dp.toPx(), scaleProvider())
         segments.clear()
         for (edge in drawn) {
             val viewport = pageViewports.firstOrNull { it.page.id == edge.pageId } ?: continue

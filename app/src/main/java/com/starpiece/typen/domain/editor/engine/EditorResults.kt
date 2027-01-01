@@ -1,7 +1,7 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.document.model.ParagraphId
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.EditorResult
 import com.starpiece.typen.domain.editor.ExecutionOutcome

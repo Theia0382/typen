@@ -1,6 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
-import com.starpiece.typen.core.layout.ViewportHoldAnchor
+import com.starpiece.typen.viewport.ViewportHoldAnchor
 
 /**
  * 페이지 명령(삭제 · LAYOUT 적용)이 성공한 직후, 화면이 [anchor] 자리를 다시 화면 중앙에 두도록

@@ -1,8 +1,8 @@
 package com.starpiece.typen.di
 
 import com.starpiece.typen.application.formula.FormulaOpenFill
-import com.starpiece.typen.core.document.formula.FormulaFontIdentity
-import com.starpiece.typen.core.document.formula.FormulaTypesetter
+import com.starpiece.typen.document.FormulaFontIdentity
+import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.application.library.LibraryViewModel
 import com.starpiece.typen.application.library.PageFlowAxisController
 import com.starpiece.typen.application.library.ViewportAnchorController
@@ -10,14 +10,14 @@ import com.starpiece.typen.application.operation.CompletingOperations
 import com.starpiece.typen.application.preferences.DefaultPageFlowAxisController
 import com.starpiece.typen.application.preferences.RecentColorController
 import com.starpiece.typen.application.preferences.RotationSnapController
-import com.starpiece.typen.core.document.body.BodyStore
-import com.starpiece.typen.core.document.fragment.FlowFragment
-import com.starpiece.typen.core.document.fragment.FlowFragmentLayoutFill
-import com.starpiece.typen.core.document.model.Document
-import com.starpiece.typen.core.layout.LayoutEngine
+import com.starpiece.typen.document.BodyStore
+import com.starpiece.typen.document.FlowFragment
+import com.starpiece.typen.document.model.domain.fragment.FlowFragmentLayoutFill
+import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
-import com.starpiece.typen.core.typography.FontResolver
+import com.starpiece.typen.typography.adapter.android.FontResolver
 import com.starpiece.typen.domain.image.ImageEngine
 import com.starpiece.typen.domain.image.ImageEngineImpl
 import com.starpiece.typen.domain.shape.ShapeEngine
@@ -42,6 +42,7 @@ import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import com.starpiece.typen.document.model.FormulaLayoutFill
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -174,7 +175,7 @@ val viewModelModule = module {
  * - 내부 `AndroidFontFamily` 인스턴스는 lazy 1회 빌드 (mmap 영역 공유)
  * - 모든 PaintPool 가 동일 FontResolver 를 공유하면 Typeface fallback chain 일관성 보장
  *
- * @see com.starpiece.typen.core.typography.FontResolver
+ * @see com.starpiece.typen.typography.adapter.android.FontResolver
  */
  single<FontResolver> {
  FontResolver(androidContext().assets)
@@ -259,7 +260,9 @@ val viewModelModule = module {
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
  logger = get(),
- formulaTypesetter = get()
+ formulaTypesetter = get(),
+ validator = get(),
+ pageTranslation = get(),
  )
  }
 
@@ -314,7 +317,7 @@ val viewModelModule = module {
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
  // 페이지 배열 축마다 불변 인스턴스 하나가 두 interface 를 함께 구현. EditorCanvas 는
  // ViewportCalculator 에만, 입력 계층은 InputCoordinateResolver 에만 의존 (ISP).
- val viewportManagers = com.starpiece.typen.core.layout.PageFlowAxis.entries.associateWith { axis ->
+ val viewportManagers = com.starpiece.typen.viewport.PageFlowAxis.entries.associateWith { axis ->
  com.starpiece.typen.core.rendering.ViewportManagerImpl(axis)
  }
 
@@ -327,7 +330,8 @@ val viewModelModule = module {
  screenOriginalBitmaps = imageBitmapCache,
  renderingPipeline = stack.pipeline,
  viewportCalculators = viewportManagers,
- inputCoordinateResolvers = viewportManagers
+ inputCoordinateResolvers = viewportManagers,
+ elementPagePlacement = get()
  )
  }
 
@@ -386,9 +390,9 @@ val viewModelModule = module {
  logger = get<Logger>(),
  residencyBudgetBytes = ResidencyBudget.bytesFor(Runtime.getRuntime().maxMemory()),
  fragmentLayoutFill = run {
- val typesetter = get<FormulaTypesetter>()
+ val fragmentFill = FlowFragmentLayoutFill(FormulaLayoutFill.create(get<FormulaTypesetter>()))
  val fonts = get<FormulaFontIdentity>()
- val fill: (FlowFragment) -> FlowFragment = { fragment -> FlowFragmentLayoutFill.fillInvalid(fragment, typesetter, fonts) }
+ val fill: (FlowFragment) -> FlowFragment = { fragment -> fragmentFill.fillInvalid(fragment, fonts) }
  fill
  },
  ).also { editorViewModel ->
@@ -413,11 +417,14 @@ val viewModelModule = module {
  }
 
  //
- // ShapeViewModel — (ShapeEngine, EditorViewModel, Logger) 의존.
+ // ShapeViewModel — (ShapeEngine, EditorViewModel, ElementPagePlacement, ImageCropGeometry, ElementPageTranslation, Logger) 의존.
  viewModel { (editorViewModel: EditorViewModel) ->
  com.starpiece.typen.application.viewmodel.ShapeViewModel(
  shapeEngine = get(),
  editorViewModel = editorViewModel,
+ placement = get(),
+ cropGeometry = get(),
+ pageTranslation = get(),
  logger = get(),
  )
  }
@@ -451,7 +458,7 @@ val viewModelModule = module {
  )
  }
 
- // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder, Logger) 의존.
+ // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, ImageIntake, ImageLodEncoder, ElementPagePlacement, ImageCropGeometry, Logger) 의존.
  // SAF Content URI 에서 읽은 원본 바이트는 현재 문서의 본문 저장소에 고정되고, 문서에는 원본 키와 LOD 가 실린다.
  viewModel { (editorViewModel: EditorViewModel) ->
  val context = androidContext()
@@ -461,6 +468,8 @@ val viewModelModule = module {
  contentResolver = context.contentResolver,
  imageIntake = get(),
  imageLodEncoder = get(),
+ placement = get(),
+ cropGeometry = get(),
  logger = get(),
  )
  }
