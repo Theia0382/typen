@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Path
 import android.util.LruCache
@@ -148,7 +149,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         val base = rectShape(id, 0, 0, 914_400, 914_400, transform = ElementTransform.IDENTITY)
         val moved = rectShape(
             id, 0, 0, 914_400, 914_400,
-            transform = ElementTransform(offsetX = 500_000L, offsetY = 300_000L)
+            transform = ElementTransform(offsetX = Emu(500_000L), offsetY = Emu(300_000L))
         )
 
         // geometry 가 동일하므로 transform 이 달라도 합성 key 는 같다(transform 은 key 에 포함되지 않음).

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -342,10 +343,10 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
                 id = PageId.generate(),
                 pageSettings = PageSettings(
                     pageSize = PageSize(
-                        widthEmu = PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
-                        heightEmu = pageHeightPx.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+                        widthEmu = Emu(PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX),
+                        heightEmu = Emu(pageHeightPx.toLong() * PageNavigationGuardHarness.EMU_PER_PX)
                     ),
-                    margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                    margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
                 ),
                 overlays = emptyList(),
                 flow = TextFlow(listOf(paragraph)),

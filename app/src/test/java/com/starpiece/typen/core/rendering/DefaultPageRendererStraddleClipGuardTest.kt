@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -163,7 +164,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         stubSlice(
             page,
             page,
-            listOf(ParagraphSliceEntry(0, fitParaId, 0..0, topYInContent = 0L, partialHeight = contentArea.height))
+            listOf(ParagraphSliceEntry(0, fitParaId, 0..0, topYInContent = Emu(0L), partialHeight = Emu(contentArea.height)))
         )
         val mediaContext = makeMediaContext()
 
@@ -232,8 +233,8 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
             ephemeralPage,
             parentPage,
             listOf(
-                ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = 0L, partialHeight = 360_000L),
-                ParagraphSliceEntry(1, nextParaId, 0..0, topYInContent = 360_000L, partialHeight = 200_000L)
+                ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = Emu(0L), partialHeight = Emu(360_000L)),
+                ParagraphSliceEntry(1, nextParaId, 0..0, topYInContent = Emu(360_000L), partialHeight = Emu(200_000L))
             )
         )
         val mediaContext = makeMediaContext()
@@ -285,12 +286,12 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         stubSlice(
             parentPage,
             parentPage,
-            listOf(ParagraphSliceEntry(0, straddleParaId, 0..0, topYInContent = 0L, partialHeight = 360_000L))
+            listOf(ParagraphSliceEntry(0, straddleParaId, 0..0, topYInContent = Emu(0L), partialHeight = Emu(360_000L)))
         )
         stubSlice(
             ephemeralPage,
             parentPage,
-            listOf(ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = 0L, partialHeight = 360_000L))
+            listOf(ParagraphSliceEntry(0, straddleParaId, 1..1, topYInContent = Emu(0L), partialHeight = Emu(360_000L)))
         )
         val mediaContext = makeMediaContext()
 
@@ -349,15 +350,15 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         lineLayoutRegistry[paragraphId.raw] = ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
     }
 
@@ -380,9 +381,9 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
             segments = listOf(
                 lineSegment(run = run, startOffset = 0, endOffset = half, widthEMU = half * 1_000L)
             ),
-            lineHeight = lineHeight,
-            baselineOffset = (lineHeight * 0.8).toLong(),
-            width = half * 1_000L,
+            lineHeight = Emu(lineHeight),
+            baselineOffset = Emu((lineHeight * 0.8).toLong()),
+            width = Emu(half * 1_000L),
             endCharOffset = half
         )
         val line1 = LineInfo(
@@ -395,15 +396,15 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
                     widthEMU = (text.length - half) * 1_000L
                 )
             ),
-            lineHeight = lineHeight,
-            baselineOffset = (lineHeight * 0.8).toLong(),
-            width = (text.length - half) * 1_000L,
+            lineHeight = Emu(lineHeight),
+            baselineOffset = Emu((lineHeight * 0.8).toLong()),
+            width = Emu((text.length - half) * 1_000L),
             endCharOffset = text.length
         )
         lineLayoutRegistry[paragraph.id.raw] = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = listOf(line0, line1),
-            totalHeight = lineHeight * 2
+            totalHeight = Emu(lineHeight * 2)
         )
     }
 }

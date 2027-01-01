@@ -96,7 +96,7 @@ class EditorFocusEntryGuardTest : BaseTest() {
 
     private fun leftMarginEmu(): Long =
         (PageNavigationGuardHarness.resolveEditorViewModel(store).document.value.pages.first() as PermanentPage)
-            .pageSettings.margins.left
+            .pageSettings.margins.left.value
 
     private fun focusedNodes(): List<SemanticsNode> =
         composeTestRule.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes()

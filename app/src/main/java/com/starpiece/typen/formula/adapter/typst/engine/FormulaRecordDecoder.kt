@@ -72,7 +72,7 @@ internal class FormulaRecordDecoder {
         fun u16(): Int = buffer.short.toInt() and 0xFFFF
         fun u32(): Long = buffer.int.toLong() and 0xFFFF_FFFFL
         fun f64(): Double = buffer.double
-        fun emu(): Long = Emu.fromRoundedPoints(f64()).value
+        fun emu(): Emu = Emu.fromRoundedPoints(f64())
 
         /** 개수 u32 — 남은 바이트보다 많으면 잘린 레코드다(거대한 목록 할당을 막는다). */
         fun u32Count(): Int {
@@ -98,7 +98,7 @@ internal class FormulaRecordDecoder {
         }
 
         fun geometry(): FormulaGeometry = when (val tag = u8()) {
-            1 -> FormulaGeometry.Line(dx = emu(), dy = emu())
+            1 -> FormulaGeometry.Line(dx = emu().value, dy = emu().value)
             2 -> FormulaGeometry.Rect(width = emu(), height = emu())
             3 -> curve()
             else -> error("unknown geometry $tag")
@@ -107,9 +107,11 @@ internal class FormulaRecordDecoder {
         fun curve(): FormulaGeometry.Curve = FormulaGeometry.Curve(
             List(u32Count()) {
                 when (val op = u8()) {
-                    1 -> FormulaCurveCommand.MoveTo(emu(), emu())
-                    2 -> FormulaCurveCommand.LineTo(emu(), emu())
-                    3 -> FormulaCurveCommand.CubicTo(emu(), emu(), emu(), emu(), emu(), emu())
+                    1 -> FormulaCurveCommand.MoveTo(emu().value, emu().value)
+                    2 -> FormulaCurveCommand.LineTo(emu().value, emu().value)
+                    3 -> FormulaCurveCommand.CubicTo(
+                        emu().value, emu().value, emu().value, emu().value, emu().value, emu().value
+                    )
                     4 -> FormulaCurveCommand.Close
                     else -> error("unknown curve op $op")
                 }
@@ -139,15 +141,15 @@ internal class FormulaRecordDecoder {
             val ys = ArrayList<Long>(count)
             repeat(count) {
                 ids += u16()
-                xs += emu()
-                ys += emu()
+                xs += emu().value
+                ys += emu().value
             }
             return FormulaItem.Glyphs(font, size, ids, xs, ys, paint)
         }
 
         fun shape(): FormulaItem.Shape {
-            val x = emu()
-            val y = emu()
+            val x = emu().value
+            val y = emu().value
             val geometry = geometry()
             val fill = if (flag()) paint() else null
             val fillRule = when (val r = u8()) {
@@ -185,8 +187,8 @@ internal class FormulaRecordDecoder {
             val ky = f64()
             val kx = f64()
             val sy = f64()
-            val tx = emu()
-            val ty = emu()
+            val tx = emu().value
+            val ty = emu().value
             val clip = if (flag()) {
                 geometry() as? FormulaGeometry.Curve ?: error("clip is not a curve")
             } else {

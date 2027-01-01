@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.body
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.StrokePoint
@@ -44,7 +45,7 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
          * 실측 기기 화면 280 dpi — 0.5 px = [com.starpiece.typen.document.Emu.PER_INCH] / 280 / 2
          * ≈ 1,633 EMU → 360 단위로 내림 = 1,440. 값은 고정 상수다 — 실행 중 기기 dpi 를 읽지 않는다.
          */
-        const val STROKE_TOLERANCE_EMU: Long = 1_440
+        val STROKE_TOLERANCE_EMU: Emu = Emu(1_440)
 
         /**
          * [body] 의 LOD — 같은 원본 → 같은 LOD 다(결정론). 입력은 점뿐이고 기기 · dpi · 배율 · 펜 속성을 쓰지 않는다. 산술은
@@ -95,7 +96,7 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
 
         /** 구간 스택으로 RDP 를 돌려 남길 점을 [keep] 에 표시한다. */
         private fun markKept(xs: IntArray, ys: IntArray, keep: BooleanArray) {
-            val tolerance = STROKE_TOLERANCE_EMU.toDouble()
+            val tolerance = STROKE_TOLERANCE_EMU.value.toDouble()
             val toleranceSquared = tolerance * tolerance
             val stack = ArrayDeque<Long>()
             stack.addLast(packRange(0, xs.size - 1))

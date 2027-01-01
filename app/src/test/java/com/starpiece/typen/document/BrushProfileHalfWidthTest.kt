@@ -22,28 +22,28 @@ class BrushProfileHalfWidthTest {
 
     @Test
     fun `G1-2a highlighter half width includes its width multiplier`() {
-        assertThat(PenType.HIGHLIGHTER.profile.halfWidthEmu(10f, 0.5f)).isEqualTo(190_500L)
+        assertThat(PenType.HIGHLIGHTER.profile.halfWidthEmu(Pt(10f), 0.5f).value).isEqualTo(190_500L)
     }
 
     @Test
     fun `G1-2b pen half width is half the base width`() {
-        assertThat(PenType.PEN.profile.halfWidthEmu(2f, 0.5f)).isEqualTo(12_700L)
+        assertThat(PenType.PEN.profile.halfWidthEmu(Pt(2f), 0.5f).value).isEqualTo(12_700L)
     }
 
     @Test
     fun `G1-2c pressure pen half width follows the point pressure`() {
-        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, 0.5f)).isEqualTo(38_100L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(Pt(10f), 0.5f).value).isEqualTo(38_100L)
     }
 
     @Test
     fun `G1-2d max half width is the full pressure width`() {
-        assertThat(PenType.PRESSURE_PEN.profile.maxHalfWidthEmu(10f)).isEqualTo(63_500L)
-        assertThat(PenType.HIGHLIGHTER.profile.maxHalfWidthEmu(10f)).isEqualTo(190_500L)
+        assertThat(PenType.PRESSURE_PEN.profile.maxHalfWidthEmu(Pt(10f)).value).isEqualTo(63_500L)
+        assertThat(PenType.HIGHLIGHTER.profile.maxHalfWidthEmu(Pt(10f)).value).isEqualTo(190_500L)
     }
 
     @Test
     fun `G1-2e out of range stored pressure is clamped instead of throwing`() {
-        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, 1.5f)).isEqualTo(63_500L)
-        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(10f, -0.2f)).isEqualTo(12_700L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(Pt(10f), 1.5f).value).isEqualTo(63_500L)
+        assertThat(PenType.PRESSURE_PEN.profile.halfWidthEmu(Pt(10f), -0.2f).value).isEqualTo(12_700L)
     }
 }

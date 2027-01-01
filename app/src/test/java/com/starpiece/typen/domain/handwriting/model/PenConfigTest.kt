@@ -115,7 +115,7 @@ class PenConfigTest : BaseTest() {
         assertEquals("Original config should not change", PenType.PEN, original.penType)
         assertEquals("Modified config should have new pen type", PenType.HIGHLIGHTER, modified.penType)
         assertEquals("Modified config should use pen type default width",
-            PenType.HIGHLIGHTER.getDefaultWidth(), modified.baseWidth, 0.001f)
+            PenType.HIGHLIGHTER.getDefaultWidth().value, modified.baseWidth, 0.001f)
     }
 
     // ========================================

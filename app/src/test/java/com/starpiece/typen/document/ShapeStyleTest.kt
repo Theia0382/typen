@@ -24,7 +24,7 @@ class ShapeStyleTest {
         val style = ShapeStyle.DEFAULT
 
         assertThat(style.lineStyle.color).isEqualTo(LineStyle.DEFAULT_BLACK)
-        assertThat(style.lineStyle.width).isEqualTo(2.0f)
+        assertThat(style.lineStyle.width.value).isEqualTo(2.0f)
         assertThat(style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(style.lineStyle.capStyle).isEqualTo(LineCap.ROUND)
         assertThat(style.lineStyle.joinStyle).isEqualTo(LineJoin.ROUND)
@@ -60,9 +60,9 @@ class ShapeStyleTest {
     fun `withLineWidth changes line width only`() {
         val original = ShapeStyle.DEFAULT
 
-        val updated = original.withLineWidth(5.0f)
+        val updated = original.withLineWidth(Pt(5.0f))
 
-        assertThat(updated.lineStyle.width).isEqualTo(5.0f)
+        assertThat(updated.lineStyle.width.value).isEqualTo(5.0f)
         assertThat(updated.lineStyle.color).isEqualTo(original.lineStyle.color)
         assertThat(updated.fillStyle).isEqualTo(original.fillStyle)
     }
@@ -109,12 +109,12 @@ class ShapeStyleTest {
 
         val style = ShapeStyle.DEFAULT
             .withLineColor(red)
-            .withLineWidth(4.0f)
+            .withLineWidth(Pt(4.0f))
             .withFillColor(blue)
             .withDashPattern(LineDash.DASH_DOT)
 
         assertThat(style.lineStyle.color).isEqualTo(red)
-        assertThat(style.lineStyle.width).isEqualTo(4.0f)
+        assertThat(style.lineStyle.width.value).isEqualTo(4.0f)
         assertThat(style.lineStyle.dashPattern).isEqualTo(LineDash.DASH_DOT)
         assertThat(style.fillStyle.type).isEqualTo(FillType.SOLID)
         assertThat(style.fillStyle.color).isEqualTo(blue)
@@ -125,7 +125,7 @@ class ShapeStyleTest {
         val original = ShapeStyle.DEFAULT
 
         original.withLineColor(0xFFFF0000.toInt())
-        original.withLineWidth(10f)
+        original.withLineWidth(Pt(10f))
         original.withFillColor(0xFF00FF00.toInt())
 
         assertThat(original).isEqualTo(ShapeStyle.DEFAULT)
@@ -140,7 +140,7 @@ class ShapeStyleTest {
         val line = LineStyle()
 
         assertThat(line.color).isEqualTo(0xFF000000.toInt())
-        assertThat(line.width).isEqualTo(2.0f)
+        assertThat(line.width.value).isEqualTo(2.0f)
         assertThat(line.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(line.capStyle).isEqualTo(LineCap.ROUND)
         assertThat(line.joinStyle).isEqualTo(LineJoin.ROUND)
@@ -150,14 +150,14 @@ class ShapeStyleTest {
     fun `LineStyle custom values`() {
         val line = LineStyle(
             color = 0xFFFF0000.toInt(),
-            width = 5.0f,
+            width = Pt(5.0f),
             dashPattern = LineDash.DASH,
             capStyle = LineCap.BUTT,
             joinStyle = LineJoin.MITER
         )
 
         assertThat(line.color).isEqualTo(0xFFFF0000.toInt())
-        assertThat(line.width).isEqualTo(5.0f)
+        assertThat(line.width.value).isEqualTo(5.0f)
         assertThat(line.dashPattern).isEqualTo(LineDash.DASH)
         assertThat(line.capStyle).isEqualTo(LineCap.BUTT)
         assertThat(line.joinStyle).isEqualTo(LineJoin.MITER)
@@ -242,15 +242,15 @@ class ShapeStyleTest {
     @Test
     fun `ShapeStyle copy preserves unchanged fields`() {
         val original = ShapeStyle(
-            lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 3.0f),
+            lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(3.0f)),
             fillStyle = FillStyle(type = FillType.SOLID, color = 0xFF00FF00.toInt())
         )
         val copied = original.copy(
-            lineStyle = original.lineStyle.copy(width = 5.0f)
+            lineStyle = original.lineStyle.copy(width = Pt(5.0f))
         )
 
         assertThat(copied.lineStyle.color).isEqualTo(0xFFFF0000.toInt())
-        assertThat(copied.lineStyle.width).isEqualTo(5.0f)
+        assertThat(copied.lineStyle.width.value).isEqualTo(5.0f)
         assertThat(copied.fillStyle).isEqualTo(original.fillStyle)
     }
 }

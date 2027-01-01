@@ -150,30 +150,30 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
 
         val cached = CachedFontMetrics.from(original)
 
-        assertEquals(original.top, cached.top, 0.001f)
-        assertEquals(original.ascent, cached.ascent, 0.001f)
-        assertEquals(original.descent, cached.descent, 0.001f)
-        assertEquals(original.bottom, cached.bottom, 0.001f)
-        assertEquals(original.leading, cached.leading, 0.001f)
+        assertEquals(original.top, cached.top.value, 0.001f)
+        assertEquals(original.ascent, cached.ascent.value, 0.001f)
+        assertEquals(original.descent, cached.descent.value, 0.001f)
+        assertEquals(original.bottom, cached.bottom.value, 0.001f)
+        assertEquals(original.leading, cached.leading.value, 0.001f)
     }
 
     @Test
     fun `CachedFontMetrics toPaintFontMetrics() creates accurate copy`() {
         val cached = CachedFontMetrics(
-            top = -10.0f,
-            ascent = -8.0f,
-            descent = 2.0f,
-            bottom = 3.0f,
-            leading = 0.5f
+            top = Px(-10.0f),
+            ascent = Px(-8.0f),
+            descent = Px(2.0f),
+            bottom = Px(3.0f),
+            leading = Px(0.5f)
         )
 
         val paintMetrics = cached.toPaintFontMetrics()
 
-        assertEquals(cached.top, paintMetrics.top, 0.001f)
-        assertEquals(cached.ascent, paintMetrics.ascent, 0.001f)
-        assertEquals(cached.descent, paintMetrics.descent, 0.001f)
-        assertEquals(cached.bottom, paintMetrics.bottom, 0.001f)
-        assertEquals(cached.leading, paintMetrics.leading, 0.001f)
+        assertEquals(cached.top.value, paintMetrics.top, 0.001f)
+        assertEquals(cached.ascent.value, paintMetrics.ascent, 0.001f)
+        assertEquals(cached.descent.value, paintMetrics.descent, 0.001f)
+        assertEquals(cached.bottom.value, paintMetrics.bottom, 0.001f)
+        assertEquals(cached.leading.value, paintMetrics.leading, 0.001f)
     }
 
     @Test
@@ -199,18 +199,18 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
     @Test
     fun `CachedFontMetrics data class equality`() {
         val cached1 = CachedFontMetrics(
-            top = -10.0f,
-            ascent = -8.0f,
-            descent = 2.0f,
-            bottom = 3.0f,
-            leading = 0.5f
+            top = Px(-10.0f),
+            ascent = Px(-8.0f),
+            descent = Px(2.0f),
+            bottom = Px(3.0f),
+            leading = Px(0.5f)
         )
         val cached2 = CachedFontMetrics(
-            top = -10.0f,
-            ascent = -8.0f,
-            descent = 2.0f,
-            bottom = 3.0f,
-            leading = 0.5f
+            top = Px(-10.0f),
+            ascent = Px(-8.0f),
+            descent = Px(2.0f),
+            bottom = Px(3.0f),
+            leading = Px(0.5f)
         )
 
         assertEquals(cached1, cached2)

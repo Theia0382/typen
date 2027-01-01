@@ -339,9 +339,9 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         // page 내부 strict-interior 전제 봉인 (inverse clamp 정의역 외 배제).
         val pageSize = document.pages.first().pageSettings.pageSize
         assertThat(anchor.x).isGreaterThan(0L)
-        assertThat(anchor.x).isLessThan(pageSize.widthEmu)
+        assertThat(anchor.x).isLessThan(pageSize.widthEmu.value)
         assertThat(anchor.y).isGreaterThan(0L)
-        assertThat(anchor.y).isLessThan(pageSize.heightEmu)
+        assertThat(anchor.y).isLessThan(pageSize.heightEmu.value)
 
         val viewportSize = IntSize(width = 2330, height = 1494)
         val pivot = ViewportPivot.center(viewportSize)

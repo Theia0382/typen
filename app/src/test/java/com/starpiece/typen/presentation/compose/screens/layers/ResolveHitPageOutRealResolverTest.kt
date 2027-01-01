@@ -489,8 +489,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private fun bigPage(overlays: List<PageElement>): PermanentPage = PermanentPage(
         id = PageId.generate(),
         pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = pageWidthEmu, heightEmu = pageHeightEmu),
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            pageSize = PageSize(widthEmu = Emu(pageWidthEmu), heightEmu = Emu(pageHeightEmu)),
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         ),
         overlays = overlays,
         flow = TextFlow(
@@ -515,7 +515,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
         style = ShapeStyle.DEFAULT,
-        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY)
+        transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY))
     )
 
     private fun imageAt(
@@ -527,6 +527,6 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         zOrder = 0,
         media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
-        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY)
+        transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY))
     )
 }

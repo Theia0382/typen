@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -67,7 +68,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 1_270_000L, y = 0L))
         ),
         style = ShapeStyle(
-            lineStyle = LineStyle(width = width),
+            lineStyle = LineStyle(width = Pt(width)),
             fillStyle = FillStyle(type = FillType.NONE)
         )
     )
@@ -81,7 +82,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 914_400L, y = 914_400L))
         ),
         style = ShapeStyle(
-            lineStyle = LineStyle(width = width, dashPattern = dashPattern),
+            lineStyle = LineStyle(width = Pt(width), dashPattern = dashPattern),
             fillStyle = FillStyle(type = FillType.NONE)
         )
     )

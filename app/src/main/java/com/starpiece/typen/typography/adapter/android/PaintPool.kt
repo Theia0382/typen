@@ -3,7 +3,7 @@ import android.graphics.Paint
 
 import android.graphics.Typeface
 import android.util.LruCache
-import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.FontFamily
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.typography.PaintPoolRole
@@ -292,10 +292,10 @@ class PaintPool(
         val paint = acquirePaint(format)
         val lines = ArrayList<TextDecorationLine>(2)
         if (format.underline) {
-            lines += TextDecorationLine(paint.underlinePosition, paint.underlineThickness, format.color)
+            lines += TextDecorationLine(Px(paint.underlinePosition), Px(paint.underlineThickness), format.color)
         }
         if (format.strikethrough) {
-            lines += TextDecorationLine(paint.strikeThruPosition, paint.strikeThruThickness, format.color)
+            lines += TextDecorationLine(Px(paint.strikeThruPosition), Px(paint.strikeThruThickness), format.color)
         }
         return lines
     }
@@ -379,7 +379,7 @@ class PaintPool(
         // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
         val fontSizeInPoints = format.getFontSizeInPoints()
         // 글자 크기 전용 환산(Pt.toTextSizePx) — Pt.toPx 와 Float 연산 순서가 달라 래스터 풀에서 1 ulp 다를 수 있다
-        paint.textSize = Pt(fontSizeInPoints).toTextSizePx(dpi).value
+        paint.textSize = fontSizeInPoints.toTextSizePx(dpi).value
 
         // 색상 설정
         paint.color = format.color
@@ -548,11 +548,11 @@ data class FontMetricKey(
  * @property leading FontMetrics.leading (줄 간격)
  */
 data class CachedFontMetrics(
-    val top: Float,
-    val ascent: Float,
-    val descent: Float,
-    val bottom: Float,
-    val leading: Float
+    val top: Px,
+    val ascent: Px,
+    val descent: Px,
+    val bottom: Px,
+    val leading: Px
 ) {
     companion object {
         /**
@@ -563,11 +563,11 @@ data class CachedFontMetrics(
          */
         fun from(metrics: Paint.FontMetrics): CachedFontMetrics {
             return CachedFontMetrics(
-                top = metrics.top,
-                ascent = metrics.ascent,
-                descent = metrics.descent,
-                bottom = metrics.bottom,
-                leading = metrics.leading
+                top = Px(metrics.top),
+                ascent = Px(metrics.ascent),
+                descent = Px(metrics.descent),
+                bottom = Px(metrics.bottom),
+                leading = Px(metrics.leading)
             )
         }
     }
@@ -581,11 +581,11 @@ data class CachedFontMetrics(
      */
     fun toPaintFontMetrics(): Paint.FontMetrics {
         return Paint.FontMetrics().apply {
-            top = this@CachedFontMetrics.top
-            ascent = this@CachedFontMetrics.ascent
-            descent = this@CachedFontMetrics.descent
-            bottom = this@CachedFontMetrics.bottom
-            leading = this@CachedFontMetrics.leading
+            top = this@CachedFontMetrics.top.value
+            ascent = this@CachedFontMetrics.ascent.value
+            descent = this@CachedFontMetrics.descent.value
+            bottom = this@CachedFontMetrics.bottom.value
+            leading = this@CachedFontMetrics.leading.value
         }
     }
 }

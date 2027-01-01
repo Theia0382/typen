@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -53,7 +54,7 @@ class TextRendererFormulaTest : BaseTest() {
 
     private val color = 0xFF112233.toInt()
     private val formulaFormat = TextFormat(fontSize = 22, color = color, underline = true, strikethrough = true)
-    private val layout = FormulaLayout(76_200, 50_800, 12_700, emptyList(), FormulaLayoutKey("d", FormulaDisplay.INLINE, 22, "f", "typst 0.15.1"))
+    private val layout = FormulaLayout(Emu(76_200), Emu(50_800), Emu(12_700), emptyList(), FormulaLayoutKey("d", FormulaDisplay.INLINE, 22, "f", "typst 0.15.1"))
 
     @Before
     fun setUp() {
@@ -99,10 +100,10 @@ class TextRendererFormulaTest : BaseTest() {
             0,
             listOf(
                 lineSegment(ab, 0, 2, 25_400),
-                lineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
+                lineSegment(f, 0, 1, 76_200, FormulaBox(Emu(76_200), Emu(50_800), Emu(12_700), layout)),
                 lineSegment(c, 0, 1, 12_700),
             ),
-            lineHeight = 254_000, baselineOffset = 127_000, width = 114_300, endCharOffset = 4
+            lineHeight = Emu(254_000), baselineOffset = Emu(127_000), width = Emu(114_300), endCharOffset = 4
         )
 
         render(Paragraph(ParagraphId.generate(), ParagraphFormat(), listOf(ab, f, c)), line)
@@ -117,8 +118,8 @@ class TextRendererFormulaTest : BaseTest() {
     fun `결과 없는 수식 segment 는 자리 표지를 글자 크기만 잇는 서식 · 오류 색 · 밑줄로 그린다`() {
         val f = formulaRun(FormulaPiece("x^2", FormulaDisplay.INLINE, null))
         val line = LineInfo(
-            0, listOf(lineSegment(f, 0, 1, 63_500, FormulaBox(63_500, 40_000, 10_000, null))),
-            lineHeight = 254_000, baselineOffset = 127_000, width = 63_500, endCharOffset = 1
+            0, listOf(lineSegment(f, 0, 1, 63_500, FormulaBox(Emu(63_500), Emu(40_000), Emu(10_000), null))),
+            lineHeight = Emu(254_000), baselineOffset = Emu(127_000), width = Emu(63_500), endCharOffset = 1
         )
 
         render(Paragraph(ParagraphId.generate(), ParagraphFormat(), listOf(f)), line)
@@ -138,11 +139,11 @@ class TextRendererFormulaTest : BaseTest() {
             0,
             listOf(
                 lineSegment(a, 0, 1, 12_700),
-                lineSegment(f, 0, 1, 76_200, FormulaBox(76_200, 50_800, 12_700, layout)),
+                lineSegment(f, 0, 1, 76_200, FormulaBox(Emu(76_200), Emu(50_800), Emu(12_700), layout)),
                 lineSegment(b, 0, 1, 12_700),
             ),
-            lineHeight = 254_000, baselineOffset = 127_000, width = 101_600, endCharOffset = 3,
-            justifyGap = 12_700, justifyUnitStarts = listOf(1, 2)
+            lineHeight = Emu(254_000), baselineOffset = Emu(127_000), width = Emu(101_600), endCharOffset = 3,
+            justifyGap = Emu(12_700), justifyUnitStarts = listOf(1, 2)
         )
 
         render(Paragraph(ParagraphId.generate(), ParagraphFormat(), listOf(a, f, b)), line)
@@ -159,7 +160,7 @@ class TextRendererFormulaTest : BaseTest() {
         val run = text("a" + Run.FORMULA_CHAR + "b")
         val line = LineInfo(
             0, listOf(lineSegment(run, 0, 3, 38_100)),
-            lineHeight = 254_000, baselineOffset = 127_000, width = 38_100, endCharOffset = 3
+            lineHeight = Emu(254_000), baselineOffset = Emu(127_000), width = Emu(38_100), endCharOffset = 3
         )
 
         render(Paragraph(ParagraphId.generate(), ParagraphFormat(), listOf(run)), line)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.TextAlignment
 import com.starpiece.typen.document.layout.domain.JustifyUnits
@@ -42,7 +43,7 @@ internal class LineHorizontalPlacement(private val justifyUnits: JustifyUnits) {
      * @param contentWidthEmu 줄바꿈에 쓴 본문 폭 (EMU) — 0 이하여도 slack 하한 0 이 줄 시작을 들여쓰기 위치로 접는다
      * @return 배치 필드를 채운 줄 레이아웃
      */
-    fun place(layout: ParagraphLineLayout, format: ParagraphFormat, contentWidthEmu: Long): ParagraphLineLayout {
+    fun place(layout: ParagraphLineLayout, format: ParagraphFormat, contentWidthEmu: Emu): ParagraphLineLayout {
         val lastIndex = layout.lines.lastIndex
         val placedLines = layout.lines.mapIndexed { index, line ->
             placeLine(line, format, contentWidthEmu, isFirst = index == 0, isLast = index == lastIndex)
@@ -53,23 +54,23 @@ internal class LineHorizontalPlacement(private val justifyUnits: JustifyUnits) {
     private fun placeLine(
         line: LineInfo,
         format: ParagraphFormat,
-        contentWidthEmu: Long,
+        contentWidthEmu: Emu,
         isFirst: Boolean,
         isLast: Boolean
     ): LineInfo {
-        val indent = if (isFirst) format.firstLineIndent else 0L
-        val slack = (contentWidthEmu - indent - line.width).coerceAtLeast(0L)
+        val indent = if (isFirst) format.firstLineIndent else Emu.ZERO
+        val slack = (contentWidthEmu - indent - line.width).coerceAtLeast(Emu.ZERO)
         return when (format.alignment) {
-            TextAlignment.LEFT -> line.copy(startX = indent, justifyGap = 0L, justifyUnitStarts = emptyList())
-            TextAlignment.CENTER -> line.copy(startX = indent + slack / 2, justifyGap = 0L, justifyUnitStarts = emptyList())
-            TextAlignment.RIGHT -> line.copy(startX = indent + slack, justifyGap = 0L, justifyUnitStarts = emptyList())
+            TextAlignment.LEFT -> line.copy(startX = indent, justifyGap = Emu.ZERO, justifyUnitStarts = emptyList())
+            TextAlignment.CENTER -> line.copy(startX = indent + slack / 2, justifyGap = Emu.ZERO, justifyUnitStarts = emptyList())
+            TextAlignment.RIGHT -> line.copy(startX = indent + slack, justifyGap = Emu.ZERO, justifyUnitStarts = emptyList())
             TextAlignment.JUSTIFY -> {
                 val starts = if (isLast) emptyList() else justifyUnits.unitStarts(lineText(line))
-                val gap = if (starts.isEmpty()) 0L else slack / starts.size
+                val gap = if (starts.isEmpty()) Emu.ZERO else slack / starts.size
                 line.copy(
                     startX = indent,
                     justifyGap = gap,
-                    justifyUnitStarts = if (gap == 0L) emptyList() else starts
+                    justifyUnitStarts = if (gap.value == 0L) emptyList() else starts
                 )
             }
         }

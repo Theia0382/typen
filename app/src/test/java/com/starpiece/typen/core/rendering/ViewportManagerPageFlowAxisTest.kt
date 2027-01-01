@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
@@ -58,10 +59,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     private val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-    private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
-    private val a4Landscape = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // 2970×2100 px
-    private val a5Portrait = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // 1480×2100 px
-    private val b5Portrait = PageSize(widthEmu = 6_336_000L, heightEmu = 9_000_000L) // 176×250 mm
+    private val a4Portrait = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)) // 2100×2970 px
+    private val a4Landscape = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // 2970×2100 px
+    private val a5Portrait = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // 1480×2100 px
+    private val b5Portrait = PageSize(widthEmu = Emu(6_336_000L), heightEmu = Emu(9_000_000L)) // 176×250 mm
 
     private val identity = { TransformState.IDENTITY }
     private val zeroPivot = { 0f }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.Px
@@ -309,10 +310,10 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize(
-                    widthEmu = widthPx.toLong() * emuPerPx,
-                    heightEmu = heightPx.toLong() * emuPerPx
+                    widthEmu = Emu(widthPx.toLong() * emuPerPx),
+                    heightEmu = Emu(heightPx.toLong() * emuPerPx)
                 ),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),

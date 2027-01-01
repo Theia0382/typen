@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.document.CursorAffinity
 import com.starpiece.typen.presentation.compose.screens.RevealResolution
@@ -255,7 +256,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         editorViewModel.dispatch(
             EditorCommand.AddOverlay(
                 target = EditorCommand.AddOverlay.Target.Page(page3.id),
-                element = rectangleShape(bounds, transform = ElementTransform(offsetY = deltaEmu))
+                element = rectangleShape(bounds, transform = ElementTransform(offsetY = Emu(deltaEmu)))
             )
         )
         composeTestRule.waitForIdle()
@@ -380,11 +381,11 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val marginTopPx = 300L
         val settings = PageSettings(
             pageSize = PageSize(
-                widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
-                heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+                widthEmu = Emu(PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX),
+                heightEmu = Emu(PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX)
             ),
             margins = PageMargins(
-                left = 0L, top = marginTopPx * PageNavigationGuardHarness.EMU_PER_PX, right = 0L, bottom = 0L
+                left = Emu(0L), top = Emu(marginTopPx * PageNavigationGuardHarness.EMU_PER_PX), right = Emu(0L), bottom = Emu(0L)
             )
         )
         val emptyParagraph = Paragraph(
@@ -567,7 +568,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
             EditorCommand.RelocateOverlay(
                 fromPageId = page1.id,
                 toPageId = page3.id,
-                element = rectangleShape(bounds, transform = ElementTransform(offsetY = deltaEmu), id = elementId)
+                element = rectangleShape(bounds, transform = ElementTransform(offsetY = Emu(deltaEmu)), id = elementId)
             )
         )
         composeTestRule.waitForIdle()
@@ -838,13 +839,13 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
     private fun buildMultiParagraphFixture(): MultiParagraphFixture {
         val fillerSettings = PageSettings(
             pageSize = PageSize(
-                widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
-                heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+                widthEmu = Emu(PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX),
+                heightEmu = Emu(PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX)
             ),
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
         val tallSettings = fillerSettings.copy(
-            pageSize = fillerSettings.pageSize.copy(heightEmu = 2_000L * PageNavigationGuardHarness.EMU_PER_PX)
+            pageSize = fillerSettings.pageSize.copy(heightEmu = Emu(2_000L * PageNavigationGuardHarness.EMU_PER_PX))
         )
         fun paragraph(text: String) = Paragraph(
             id = ParagraphId.generate(),

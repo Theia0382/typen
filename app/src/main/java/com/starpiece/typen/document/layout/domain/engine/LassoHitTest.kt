@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokePointSource
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -128,22 +129,22 @@ internal class LassoHitTest {
 
     private fun strokeTouches(stroke: StrokeElement, points: StrokePointSource, lasso: Polygon): Boolean {
         if (points.size == 0) return false
-        fun half(i: Int): Long = stroke.penType.profile.halfWidthEmu(stroke.baseWidth, points.pressure(i))
+        fun half(i: Int): Emu = stroke.penType.profile.halfWidthEmu(stroke.baseWidth, points.pressure(i))
         if (points.size == 1) {
             val p = PointEMU(points.xEmu(0), points.yEmu(0))
-            return lasso.contains(p) || lasso.distanceToBoundary(p, p) <= half(0)
+            return lasso.contains(p) || lasso.distanceToBoundary(p, p) <= half(0).value
         }
         for (i in 0 until points.size - 1) {
             val a = PointEMU(points.xEmu(i), points.yEmu(i))
             val b = PointEMU(points.xEmu(i + 1), points.yEmu(i + 1))
-            if (segmentTouches(a, b, maxOf(half(i), half(i + 1)), lasso)) return true
+            if (segmentTouches(a, b, Emu.max(half(i), half(i + 1)), lasso)) return true
         }
         return false
     }
 
     private fun shapeTouches(shape: ShapeElement, lasso: Polygon): Boolean {
-        val pivotX = shape.bounds.centerX
-        val pivotY = shape.bounds.centerY
+        val pivotX = Emu(shape.bounds.centerX)
+        val pivotY = Emu(shape.bounds.centerY)
         fun place(points: List<PointEMU>) = points.map { shape.transform.apply(it, pivotX, pivotY) }
         val halfWidth = shape.inkOutsetEmu()
         return when (shape.shapeType) {
@@ -180,7 +181,7 @@ internal class LassoHitTest {
     }
 
     /** 선(열린 · 닫힌 꼭짓점 열)의 어느 선분이라도 올가미에 걸치는가. */
-    private fun outlineTouches(points: List<PointEMU>, closed: Boolean, halfWidth: Long, lasso: Polygon): Boolean {
+    private fun outlineTouches(points: List<PointEMU>, closed: Boolean, halfWidth: Emu, lasso: Polygon): Boolean {
         if (points.isEmpty()) return false
         if (points.size == 1) return segmentTouches(points[0], points[0], halfWidth, lasso)
         val last = if (closed) points.size else points.size - 1
@@ -191,8 +192,8 @@ internal class LassoHitTest {
     }
 
     /** 선분 a–b 가 올가미 안 점을 가지거나, 올가미 변과 교차하거나, 변까지 [halfWidth] 이내인가. */
-    private fun segmentTouches(a: PointEMU, b: PointEMU, halfWidth: Long, lasso: Polygon): Boolean =
-        lasso.contains(a) || lasso.contains(b) || lasso.crosses(a, b) || lasso.distanceToBoundary(a, b) <= halfWidth
+    private fun segmentTouches(a: PointEMU, b: PointEMU, halfWidth: Emu, lasso: Polygon): Boolean =
+        lasso.contains(a) || lasso.contains(b) || lasso.crosses(a, b) || lasso.distanceToBoundary(a, b) <= halfWidth.value
 
     /** 닫힌 다각형 — 마지막 점과 첫 점을 잇는다. */
     private class Polygon(val points: List<PointEMU>) {

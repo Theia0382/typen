@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -81,7 +82,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
     @Test
     fun `H2 이동 — anchor 는 이동량만큼 함께 이동`() {
-        val transform = ElementTransform(offsetX = 700_000, offsetY = -300_000)
+        val transform = ElementTransform(offsetX = Emu(700_000), offsetY = Emu(-300_000))
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
 

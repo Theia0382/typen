@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -417,9 +418,9 @@ class FormulaEditingTest {
 
         /** 크기마다 다른 수기 결과 — 폭은 크기 × 1,000 EMU. */
         fun layoutFor(size: Int) = FormulaLayout(
-            advance = size * 1_000L,
-            ascent = 500,
-            descent = 100,
+            advance = Emu(size * 1_000L),
+            ascent = Emu(500),
+            descent = Emu(100),
             items = emptyList(),
             key = FormulaLayoutKey("d", FormulaDisplay.INLINE, size, "f", "typst 0.15.1"),
         )

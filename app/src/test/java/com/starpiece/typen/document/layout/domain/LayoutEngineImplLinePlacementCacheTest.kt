@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.TextAlignment
@@ -33,10 +34,10 @@ class LayoutEngineImplLinePlacementCacheTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        val first = engine.getLineLayout(doc, para.id, contentWidth)
-        val second = engine.getLineLayout(doc, para.id, contentWidth)
+        val first = engine.getLineLayout(doc, para.id, Emu(contentWidth))
+        val second = engine.getLineLayout(doc, para.id, Emu(contentWidth))
 
-        assertThat(first!!.lines[0].startX).isEqualTo(48_000L)
+        assertThat(first!!.lines[0].startX.value).isEqualTo(48_000L)
         assertThat(second).isSameInstanceAs(first)
         assertThat(counting.callCount).isEqualTo(1)
     }
@@ -61,10 +62,10 @@ class LayoutEngineImplLinePlacementCacheTest {
                 )
             )
 
-        engine.getLineLayout(docOf(centered), centered.id, contentWidth)
-        val afterChange = engine.getLineLayout(docOf(right), right.id, contentWidth)
+        engine.getLineLayout(docOf(centered), centered.id, Emu(contentWidth))
+        val afterChange = engine.getLineLayout(docOf(right), right.id, Emu(contentWidth))
 
-        assertThat(afterChange!!.lines[0].startX).isEqualTo(96_000L)
+        assertThat(afterChange!!.lines[0].startX.value).isEqualTo(96_000L)
         assertThat(counting.callCount).isEqualTo(2)
     }
 }

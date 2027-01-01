@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -143,8 +144,8 @@ class ViewportClipFitFloorHorizontalGuardTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = PAGE_WIDTH_EMU, heightEmu = PAGE_HEIGHT_EMU),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                pageSize = PageSize(widthEmu = Emu(PAGE_WIDTH_EMU), heightEmu = Emu(PAGE_HEIGHT_EMU)),
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(listOf(paragraph)),

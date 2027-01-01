@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.FormulaCurveCommand
@@ -53,12 +54,12 @@ class RunFormulaWireTest {
 
     /** 그리기 항목 갈래 · 칠 · 선 · 변환 · clip 을 모두 담은 작은 결과. */
     private fun layout(key: FormulaLayoutKey = key()) = FormulaLayout(
-        advance = 1000,
-        ascent = 800,
-        descent = 200,
+        advance = Emu(1000),
+        ascent = Emu(800),
+        descent = Emu(200),
         items = listOf(
-            FormulaItem.Glyphs(FormulaFont.MATH, 139700, listOf(12, 34), listOf(0, 500), listOf(0, -10), FormulaPaint.RunColor),
-            FormulaItem.Shape(10, -300, FormulaGeometry.Rect(980, 40), FormulaPaint.Solid(-16776961), FormulaFillRule.NON_ZERO, null),
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139700), listOf(12, 34), listOf(0, 500), listOf(0, -10), FormulaPaint.RunColor),
+            FormulaItem.Shape(10, -300, FormulaGeometry.Rect(Emu(980), Emu(40)), FormulaPaint.Solid(-16776961), FormulaFillRule.NON_ZERO, null),
             FormulaItem.Group(
                 transform = FormulaTransform(1.0, 0.0, 0.25, 1.0, 5, -5),
                 clip = FormulaGeometry.Curve(
@@ -72,7 +73,7 @@ class RunFormulaWireTest {
                 items = listOf(
                     FormulaItem.Shape(
                         0, 0, FormulaGeometry.Line(100, 0), null, FormulaFillRule.EVEN_ODD,
-                        FormulaStroke(FormulaPaint.RunColor, 30, LineCap.BUTT, LineJoin.MITER, 4.0, listOf(10, 20), 5),
+                        FormulaStroke(FormulaPaint.RunColor, Emu(30), LineCap.BUTT, LineJoin.MITER, 4.0, listOf(Emu(10), Emu(20)), Emu(5)),
                     )
                 ),
             ),

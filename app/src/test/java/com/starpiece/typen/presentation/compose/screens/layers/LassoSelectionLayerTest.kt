@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.RectF
 import androidx.compose.ui.unit.Density
@@ -55,7 +56,7 @@ class LassoSelectionLayerTest : BaseTest() {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = pageId,
-            pageSettings = PageSettings(PageSize.A5, PageMargins(0L, 0L, 0L, 0L)),
+            pageSettings = PageSettings(PageSize.A5, PageMargins(Emu(0L), Emu(0L), Emu(0L), Emu(0L))),
             overlays = overlays,
             flow = base.flow,
             ephemeralPageIds = emptyList()

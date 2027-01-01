@@ -1,5 +1,6 @@
 package com.starpiece.typen.formula.adapter.canvas
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.fonts.Font
@@ -44,8 +45,8 @@ class FormulaRendererGlyphFlagsTest : BaseTest() {
             }
         }
         val layout = FormulaLayout(
-            advance = 0, ascent = 0, descent = 0,
-            items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, 139_700, listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)),
+            advance = Emu(0), ascent = Emu(0), descent = Emu(0),
+            items = listOf(FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)),
             key = FormulaLayoutKey("s".repeat(64), FormulaDisplay.INLINE, 22, "f".repeat(64), "typst 0.15.1"),
         )
 

@@ -133,7 +133,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
      * 기본 density(1.0) → EditorCanvas 내부 dpi = 160 = [Px.DEFAULT_DPI] 이므로
      * production 이 산출하는 반환값과 동일 좌표계다.
      */
-    private val ownerP1TopPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value + 9.448819f
+    private val ownerP1TopPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value + 9.448819f
 
     /**
      * owner(두 번째 page, A5) 원점 X 독립 리터럴 — [A4, A5] fixture(둘 다 세로) 의 문서 최대 폭
@@ -484,7 +484,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

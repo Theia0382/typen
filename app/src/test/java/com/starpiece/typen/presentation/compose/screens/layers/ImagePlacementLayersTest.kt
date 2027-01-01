@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -124,8 +125,8 @@ class ImagePlacementLayersTest : BaseTest() {
         return PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = widthEmu, heightEmu = 9_144_000L),
-                margins = PageMargins(top = 914_400L, right = 914_400L, bottom = 914_400L, left = 914_400L)
+                pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(9_144_000L)),
+                margins = PageMargins(top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L), left = Emu(914_400L))
             ),
             overlays = emptyList(),
             flow = base.flow,

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.residency
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
@@ -98,7 +99,7 @@ class EditorBodyVerificationTest {
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
             val key = BodyKey.newStroke()
             bodies.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
+            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, Pt(3f), key, ArrayStrokeLod.of(body))
         }
         val pageA = page(
             createPermanentPage("a"),

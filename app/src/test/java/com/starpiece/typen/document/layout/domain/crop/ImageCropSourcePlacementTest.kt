@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.crop
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.Vec2
@@ -205,49 +206,49 @@ class ImageCropSourcePlacementTest {
     fun `adjustCropRect — 좌상단 핸들 source 안 이동`() {
         val source = DefaultImageCropGeometry().sourcePlacement(RectEMU(0, 0, 4000, 2000), null)
 
-        val result = DefaultImageCropGeometry().adjustCropRect(RectEMU(0, 0, 4000, 2000), HandlePosition.TOP_LEFT, 500, 300, source)
+        val result = DefaultImageCropGeometry().adjustCropRect(RectEMU(0, 0, 4000, 2000), HandlePosition.TOP_LEFT, Emu(500), Emu(300), source)
 
         assertEquals(RectEMU(500, 300, 4000, 2000), result)
     }
 
     @Test
     fun `adjustCropRect — 좌측 변 source 밖 drag 는 source 왼 끝에서 멈춤`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_LEFT, -5000, 0, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_LEFT, Emu(-5000), Emu(0), axisSource)
 
         assertEquals(RectEMU(0, 500, 3000, 1500), result)
     }
 
     @Test
     fun `adjustCropRect — 좌측 변 안쪽 과다 drag 는 최소 폭 200 에서 멈춤`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_LEFT, 5000, 0, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_LEFT, Emu(5000), Emu(0), axisSource)
 
         assertEquals(RectEMU(2800, 500, 3000, 1500), result)
     }
 
     @Test
     fun `adjustCropRect — 우측 변 source 밖 drag 는 source 오른 끝에서 멈춤`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_RIGHT, 5000, 0, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_RIGHT, Emu(5000), Emu(0), axisSource)
 
         assertEquals(RectEMU(1000, 500, 4000, 1500), result)
     }
 
     @Test
     fun `adjustCropRect — 우측 변 안쪽 과다 drag 는 최소 폭 200 에서 멈춤`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_RIGHT, -5000, 0, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.MIDDLE_RIGHT, Emu(-5000), Emu(0), axisSource)
 
         assertEquals(RectEMU(1000, 500, 1200, 1500), result)
     }
 
     @Test
     fun `adjustCropRect — 아래 변 안쪽 과다 drag 는 최소 높이 100 에서 멈춤`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.BOTTOM_CENTER, 0, -5000, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.BOTTOM_CENTER, Emu(0), Emu(-5000), axisSource)
 
         assertEquals(RectEMU(1000, 500, 3000, 600), result)
     }
 
     @Test
     fun `adjustCropRect — 아래 변 이동, X 부호 0 이면 X 불변`() {
-        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.BOTTOM_CENTER, 999, 200, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(axisCropRect, HandlePosition.BOTTOM_CENTER, Emu(999), Emu(200), axisSource)
 
         assertEquals(RectEMU(1000, 500, 3000, 1700), result)
     }
@@ -261,7 +262,7 @@ class ImageCropSourcePlacementTest {
         // crop rect (1500,1500)-(2500,2500). 오른 변 x = R 의 두 꼭짓점 (R, 1500) · (R, 2500): |R − 2000| + 500 ≤ 2828.427
         // → R ≤ 4328.427 → 변위 1828.427 → 반올림 1828 → R = 4328.
         val result = DefaultImageCropGeometry().adjustCropRect(
-            RectEMU(1500, 1500, 2500, 2500), HandlePosition.MIDDLE_RIGHT, 10_000, 0, diamondSource()
+            RectEMU(1500, 1500, 2500, 2500), HandlePosition.MIDDLE_RIGHT, Emu(10_000), Emu(0), diamondSource()
         )
 
         assertEquals(RectEMU(1500, 1500, 4328, 2500), result)
@@ -273,7 +274,7 @@ class ImageCropSourcePlacementTest {
         // R = B = 2000 + 1414.214 = 3414.214 → 변위 914.214 → 반올림 914 → 3414. 이웃 꼭짓점 (R,1500) · (1500,B) 의 한계
         // 4328.427 안이다.
         val result = DefaultImageCropGeometry().adjustCropRect(
-            RectEMU(1500, 1500, 2500, 2500), HandlePosition.BOTTOM_RIGHT, 10_000, 10_000, diamondSource()
+            RectEMU(1500, 1500, 2500, 2500), HandlePosition.BOTTOM_RIGHT, Emu(10_000), Emu(10_000), diamondSource()
         )
 
         assertEquals(RectEMU(1500, 1500, 3414, 3414), result)
@@ -285,7 +286,7 @@ class ImageCropSourcePlacementTest {
         // 움직이는 TL (y = −500) 은 x 변위로 source 안에 들 수 없다.
         val base = RectEMU(1000, -500, 3000, 1500)
 
-        val result = DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_LEFT, -200, 0, axisSource)
+        val result = DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_LEFT, Emu(-200), Emu(0), axisSource)
 
         assertEquals(base, result)
     }
@@ -296,7 +297,7 @@ class ImageCropSourcePlacementTest {
         // 무관한데, 그 잡음을 계약 밖으로 보아 영역을 비우면 끌기가 그 프레임만 멈춘다. 오른 변은 +500 그대로 움직여야 한다.
         val source = SourcePlacement(Vec2(0.0, 1e-9), Vec2(4000.0, 0.0), Vec2(0.0, 2000.0))
 
-        val result = DefaultImageCropGeometry().adjustCropRect(RectEMU(1000, 0, 3000, 1500), HandlePosition.MIDDLE_RIGHT, 500, 0, source)
+        val result = DefaultImageCropGeometry().adjustCropRect(RectEMU(1000, 0, 3000, 1500), HandlePosition.MIDDLE_RIGHT, Emu(500), Emu(0), source)
 
         assertEquals(RectEMU(1000, 0, 3500, 1500), result)
     }
@@ -309,10 +310,10 @@ class ImageCropSourcePlacementTest {
         val source = DefaultImageCropGeometry().sourcePlacement(RectEMU(0, 0, 5000, 1000), null)
         val base = RectEMU(0, 0, 100, 1000)
 
-        assertEquals(base, DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_LEFT, 5000, 0, source))
+        assertEquals(base, DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_LEFT, Emu(5000), Emu(0), source))
         assertEquals(
             RectEMU(0, 0, 250, 1000),
-            DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_RIGHT, -5000, 0, source)
+            DefaultImageCropGeometry().adjustCropRect(base, HandlePosition.MIDDLE_RIGHT, Emu(-5000), Emu(0), source)
         )
     }
 
@@ -323,7 +324,7 @@ class ImageCropSourcePlacementTest {
     @Test
     fun `translateCropRect — 축 정렬 source 에서 오른 끝에 닿으면 x 만 멈추고 y 는 따라간다`() {
         // crop rect (1000,500)-(3000,1500), 목표 (+5000, +200) → x 는 오른 끝 4000 까지(+1000), y 는 +200.
-        val result = DefaultImageCropGeometry().translateCropRect(axisCropRect, 5000, 200, axisSource, null)
+        val result = DefaultImageCropGeometry().translateCropRect(axisCropRect, Emu(5000), Emu(200), axisSource, null)
 
         assertEquals(RectEMU(2000, 700, 4000, 1700), result)
     }
@@ -332,7 +333,7 @@ class ImageCropSourcePlacementTest {
     fun `translateCropRect — 45도 source 에서는 마름모 안 가장 가까운 자리`() {
         // 반 변 500 정사각 crop rect 의 허용 변위는 |dx| + |dy| ≤ 2828.427 − 1000 = 1828.427. 목표 (10000, 0) → (1828.427, 0)
         // → 반올림 1828.
-        val result = DefaultImageCropGeometry().translateCropRect(RectEMU(1500, 1500, 2500, 2500), 10_000, 0, diamondSource(), null)
+        val result = DefaultImageCropGeometry().translateCropRect(RectEMU(1500, 1500, 2500, 2500), Emu(10_000), Emu(0), diamondSource(), null)
 
         assertEquals(RectEMU(3328, 1500, 4328, 2500), result)
     }
@@ -342,7 +343,7 @@ class ImageCropSourcePlacementTest {
         // 추가 제약 dx ≤ 1000 → (1000, 0).
         val page = ConvexRegion(listOf(HalfPlane(1.0, 0.0, 1000.0)))
 
-        val result = DefaultImageCropGeometry().translateCropRect(RectEMU(1500, 1500, 2500, 2500), 10_000, 0, diamondSource(), page)
+        val result = DefaultImageCropGeometry().translateCropRect(RectEMU(1500, 1500, 2500, 2500), Emu(10_000), Emu(0), diamondSource(), page)
 
         assertEquals(RectEMU(2500, 1500, 3500, 2500), result)
     }
@@ -353,7 +354,7 @@ class ImageCropSourcePlacementTest {
         val impossible = ConvexRegion(listOf(HalfPlane(-1.0, 0.0, -5000.0)))
 
         val result = DefaultImageCropGeometry().translateCropRect(
-            RectEMU(1500, 1500, 2500, 2500), 10_000, 0, diamondSource(), impossible
+            RectEMU(1500, 1500, 2500, 2500), Emu(10_000), Emu(0), diamondSource(), impossible
         )
 
         assertEquals(RectEMU(3328, 1500, 4328, 2500), result)

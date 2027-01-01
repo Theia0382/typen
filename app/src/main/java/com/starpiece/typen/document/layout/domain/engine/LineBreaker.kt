@@ -1,7 +1,7 @@
 package com.starpiece.typen.document.layout.domain.engine
 
 import com.starpiece.typen.document.FormulaFontIdentity
-import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.document.ILineBreaker
@@ -69,7 +69,7 @@ class LineBreaker(
          * 0 이하의 contentWidth는 레이아웃 계산이 불가능하므로
          * 최소 1 EMU를 보장한다.
          */
-        private const val MIN_CONTENT_WIDTH_EMU = 1L
+        private val MIN_CONTENT_WIDTH_EMU = Emu(1L)
     }
 
     /**
@@ -84,15 +84,15 @@ class LineBreaker(
      */
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         // 방어적 처리: contentWidthEmu 최소값 보장
-        val safeContentWidthEmu = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
+        val safeContentWidthEmu = Emu.max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
 
         // lineSpacing 보정: 하한(ParagraphFormat.MIN_LINE_SPACING) 미만이면 하한
         val lineSpacing = max(paragraph.format.lineSpacing, ParagraphFormat.MIN_LINE_SPACING)
 
-        // firstLineIndent (이미 EMU Long)
+        // firstLineIndent (EMU)
         val firstLineIndentEmu = paragraph.format.firstLineIndent
 
         val runs = paragraph.runs
@@ -105,9 +105,9 @@ class LineBreaker(
 
         val lines = mutableListOf<LineInfo>()
         val currentLineSegments = mutableListOf<LineSegment>()
-        var currentLineWidthEmu = 0L
-        var currentLineMaxHeight = 0L           // EMU — max(getTextHeight(format))
-        var currentLineMaxBaselineOffset = 0L   // EMU — max(getBaselineOffset(format))
+        var currentLineWidthEmu = Emu.ZERO
+        var currentLineMaxHeight = Emu.ZERO           // max(getTextHeight(format))
+        var currentLineMaxBaselineOffset = Emu.ZERO   // max(getBaselineOffset(format))
         var currentLineFormula: FormulaExtent? = null  // 수식이 든 줄의 수식 ascent · descent 최댓값 — 수식 없는 줄은 null
         var lineIndex = 0
 
@@ -127,9 +127,9 @@ class LineBreaker(
             )
             lineIndex++
             availableWidthEmu = safeContentWidthEmu
-            currentLineWidthEmu = 0L
-            currentLineMaxHeight = 0L
-            currentLineMaxBaselineOffset = 0L
+            currentLineWidthEmu = Emu.ZERO
+            currentLineMaxHeight = Emu.ZERO
+            currentLineMaxBaselineOffset = Emu.ZERO
             currentLineFormula = null
         }
 
@@ -147,11 +147,13 @@ class LineBreaker(
                 if (currentLineSegments.isNotEmpty() && box.advance > availableWidthEmu - currentLineWidthEmu) {
                     closeLine()
                 }
-                currentLineMaxHeight = max(currentLineMaxHeight, textMeasurement.getTextHeight(run.format))
-                currentLineMaxBaselineOffset = max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
+                currentLineMaxHeight = Emu.max(currentLineMaxHeight, textMeasurement.getTextHeight(run.format))
+                currentLineMaxBaselineOffset = Emu.max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
+                // 앞선 수식이 없으면 0 에서 시작한다 — `?.` 로 꺼내면 값 타입이 감싸지므로 분기로 쓴다
+                val previousFormula = currentLineFormula
                 currentLineFormula = FormulaExtent(
-                    ascent = max(currentLineFormula?.ascent ?: 0L, box.ascent),
-                    descent = max(currentLineFormula?.descent ?: 0L, box.descent)
+                    ascent = Emu.max(if (previousFormula == null) Emu.ZERO else previousFormula.ascent, box.ascent),
+                    descent = Emu.max(if (previousFormula == null) Emu.ZERO else previousFormula.descent, box.descent)
                 )
                 currentLineSegments.add(
                     LineSegment(
@@ -173,7 +175,7 @@ class LineBreaker(
 
             while (runOffset < run.text.length) {
                 // 현재 줄에 남은 공간이 없으면 줄 마무리
-                if (availableWidthEmu - currentLineWidthEmu <= 0L) {
+                if (availableWidthEmu - currentLineWidthEmu <= Emu.ZERO) {
                     closeLine()
                 }
                 val remainingWidthEmu = availableWidthEmu - currentLineWidthEmu
@@ -184,7 +186,7 @@ class LineBreaker(
                     text = run.text,
                     start = runOffset,
                     end = run.text.length,
-                    maxWidthEmu = remainingWidthEmu
+                    maxWidth = remainingWidthEmu
                 )
 
                 if (charCount == 0) {
@@ -208,8 +210,8 @@ class LineBreaker(
                 )
 
                 // 텍스트 높이/baseline 갱신 (EMU 직접 반환)
-                currentLineMaxHeight = max(currentLineMaxHeight, textMeasurement.getTextHeight(run.format))
-                currentLineMaxBaselineOffset = max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
+                currentLineMaxHeight = Emu.max(currentLineMaxHeight, textMeasurement.getTextHeight(run.format))
+                currentLineMaxBaselineOffset = Emu.max(currentLineMaxBaselineOffset, textMeasurement.getBaselineOffset(run.format))
 
                 val segment = LineSegment(
                     runId = run.id,
@@ -233,8 +235,9 @@ class LineBreaker(
             closeLine()
         }
 
-        // totalHeight 계산
-        val totalHeight = lines.sumOf { it.lineHeight }
+        // totalHeight 계산 — 줄 높이의 합 (`sumOf` 는 값 타입을 감싸므로 직접 더한다)
+        var totalHeight = Emu.ZERO
+        for (line in lines) totalHeight += line.lineHeight
 
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
@@ -269,38 +272,39 @@ class LineBreaker(
         lines: MutableList<LineInfo>,
         segments: MutableList<LineSegment>,
         lineIndex: Int,
-        maxHeight: Long,
-        maxBaselineOffset: Long,
+        maxHeight: Emu,
+        maxBaselineOffset: Emu,
         formula: FormulaExtent?,
         lineSpacing: Float
     ) {
         // raw 높이 · baseline 위 높이(top). 수식 없는 줄은 지금 산식 그대로다 — maxHeight 가 0 인 경우(세그먼트 없는 빈 줄 등)
         // 기본 높이, maxBaselineOffset 이 0 인 경우 높이 비율. 수식이 든 줄은 baseline 위 · 아래를 따로 모은다 — 텍스트 쪽
         // 위 · 아래는 지금 산식의 값(baseline 최댓값 · 높이 최댓값 − baseline 최댓값)이라 수식이 그 안에 들면 텍스트 줄과 같다.
-        val rawLineHeightEmu: Long
-        val topEmu: Long
+        val rawLineHeightEmu: Emu
+        val topEmu: Emu
         if (formula == null) {
-            rawLineHeightEmu = if (maxHeight > 0L) maxHeight else Pt(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).toEmu().value
-            topEmu = if (maxBaselineOffset > 0L) {
+            rawLineHeightEmu = if (maxHeight > Emu.ZERO) maxHeight else LayoutConstants.DEFAULT_LINE_HEIGHT_PT.toEmu()
+            topEmu = if (maxBaselineOffset > Emu.ZERO) {
                 maxBaselineOffset
             } else {
-                (rawLineHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
+                Emu((rawLineHeightEmu.value * LayoutConstants.BASELINE_OFFSET_RATIO).toLong())
             }
         } else {
-            topEmu = max(maxBaselineOffset, formula.ascent)
-            val bottomEmu = max((maxHeight - maxBaselineOffset).coerceAtLeast(0L), formula.descent)
+            topEmu = Emu.max(maxBaselineOffset, formula.ascent)
+            val bottomEmu = Emu.max((maxHeight - maxBaselineOffset).coerceAtLeast(Emu.ZERO), formula.descent)
             rawLineHeightEmu = topEmu + bottomEmu
         }
 
         // lineSpacing 적용 — 늘어난 공간은 줄 박스 위쪽(leading)
-        val lineHeightEmu = (rawLineHeightEmu * lineSpacing).toLong()
-        val leadingEmu = (lineHeightEmu - rawLineHeightEmu).coerceAtLeast(0L)
+        val lineHeightEmu = Emu((rawLineHeightEmu.value * lineSpacing).toLong())
+        val leadingEmu = (lineHeightEmu - rawLineHeightEmu).coerceAtLeast(Emu.ZERO)
 
         // baseline offset (EMU, 줄 top 기준 — leading 만큼 내려 글자를 줄 박스 아래쪽에 붙인다)
-        val baselineOffsetEmu: Long = leadingEmu + topEmu
+        val baselineOffsetEmu: Emu = leadingEmu + topEmu
 
-        // 줄 실제 너비 (EMU)
-        val lineWidthEmu: Long = segments.sumOf { it.widthEMU }
+        // 줄 실제 너비 (EMU) — segment 폭의 합 (`sumOf` 는 값 타입을 감싸므로 직접 더한다)
+        var lineWidthEmu = Emu.ZERO
+        for (segment in segments) lineWidthEmu += segment.widthEMU
 
         // paragraph 안 누적 char offset 산출
         val previousEndCharOffset = if (lines.isEmpty()) 0 else lines.last().endCharOffset
@@ -348,20 +352,20 @@ class LineBreaker(
         val baselineOffsetEmuMeasured = textMeasurement.getBaselineOffset(measureFormat)
 
         // rawHeight가 0인 경우 (Mock 등) fallback
-        val safeRawHeightEmu = if (rawHeightEmu > 0L) rawHeightEmu
-            else Pt(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).toEmu().value
-        val safeBaselineEmu = if (baselineOffsetEmuMeasured > 0L) baselineOffsetEmuMeasured
-            else (safeRawHeightEmu * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
+        val safeRawHeightEmu = if (rawHeightEmu > Emu.ZERO) rawHeightEmu
+            else LayoutConstants.DEFAULT_LINE_HEIGHT_PT.toEmu()
+        val safeBaselineEmu = if (baselineOffsetEmuMeasured > Emu.ZERO) baselineOffsetEmuMeasured
+            else Emu((safeRawHeightEmu.value * LayoutConstants.BASELINE_OFFSET_RATIO).toLong())
 
-        val lineHeightEmu = (safeRawHeightEmu * lineSpacing).toLong()
-        val leadingEmu = (lineHeightEmu - safeRawHeightEmu).coerceAtLeast(0L)
+        val lineHeightEmu = Emu((safeRawHeightEmu.value * lineSpacing).toLong())
+        val leadingEmu = (lineHeightEmu - safeRawHeightEmu).coerceAtLeast(Emu.ZERO)
 
         val emptyLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
             lineHeight = lineHeightEmu,
             baselineOffset = safeBaselineEmu + leadingEmu,
-            width = 0L,
+            width = Emu.ZERO,
             endCharOffset = 0,
             leading = leadingEmu
         )
@@ -374,5 +378,5 @@ class LineBreaker(
     }
 
     /** 수식이 든 줄의 수식 baseline 위 · 아래 최댓값 (EMU). */
-    private data class FormulaExtent(val ascent: Long, val descent: Long)
+    private data class FormulaExtent(val ascent: Emu, val descent: Emu)
 }

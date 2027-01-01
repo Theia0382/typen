@@ -69,8 +69,8 @@ class BackgroundRendererImpl : BackgroundRenderer {
 
         // pageSize 실효 치수를 그대로 extent 로 쓴다 — 방향 개념 없음.
         // EMU → pixel 변환.
-        val pageWidthPx = Emu(pageSettings.pageSize.widthEmu).toPx(dpi).value
-        val pageHeightPx = Emu(pageSettings.pageSize.heightEmu).toPx(dpi).value
+        val pageWidthPx = pageSettings.pageSize.widthEmu.toPx(dpi).value
+        val pageHeightPx = pageSettings.pageSize.heightEmu.toPx(dpi).value
 
         // 흰색 용지 — page-local origin (0, 0) 부터 페이지 영역 채우기.
         canvas.drawRect(

@@ -25,7 +25,7 @@ class StrokeLodFactoryTest {
 
     @Test
     fun toleranceLiteral() {
-        assertThat(ArrayStrokeLod.STROKE_TOLERANCE_EMU).isEqualTo(1_440L)
+        assertThat(ArrayStrokeLod.STROKE_TOLERANCE_EMU.value).isEqualTo(1_440L)
     }
 
     @Test

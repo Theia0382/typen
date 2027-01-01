@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.PointEMU
@@ -335,16 +336,16 @@ class ElementTransformController<E : PageElement>(
         // cropping 은 판정 대상 핸들 집합(crop 8방향+회전 vs bounds 꼭짓점 · 변 중점 · 회전)만 가른다.
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         val handles = if (cropping) {
-            HandlePosition.cropModeHandlePositions(element.bounds, rotationHandleOffsetEmu)
+            HandlePosition.cropModeHandlePositions(element.bounds, Emu(rotationHandleOffsetEmu))
         } else {
             // 기운 crop 의 이미지는 변 중점을 빼고 판정한다 — 그림(ImageRendererImpl.renderHandles)과 같은 술어 · 같은 집합.
             HandlePosition.boundsHandlePositions(
                 element.bounds,
-                rotationHandleOffsetEmu,
+                Emu(rotationHandleOffsetEmu),
                 includeEdgeMidpoints = ImageCrop.isAlignedToImageAxes(rebuilder.currentCrop(element))
             )
         }
-        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, hitRadiusEmu)
+        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, Emu(hitRadiusEmu.toLong()))
     }
 
     /**
@@ -553,7 +554,7 @@ class ElementTransformController<E : PageElement>(
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) imageAxis else null)
         val applied = rotation.toDouble() - baseRotation.toDouble()
         val wrapped = applied - 360.0 * kotlin.math.round(applied / 360.0)
-        _cropRotationDrag.value = CropRotationDrag(grabHalfHeightEmu = base.bounds.height / 2)
+        _cropRotationDrag.value = CropRotationDrag(grabHalfHeightEmu = Emu(base.bounds.height / 2))
         _selectedElement.value = if (kotlin.math.abs(wrapped) <= CROP_RECT_ROTATION_EPSILON_DEGREES) {
             base
         } else {
@@ -652,7 +653,7 @@ class ElementTransformController<E : PageElement>(
         // source 를 element 로컬에 둔 채 crop rect 의 변 · 꼭짓점만 옮긴다 — 기운 source 면 움직이는 꼭짓점이 source 변에
         // 닿는 자리에서 멈춘다(source rect 끝 포화).
         val source = cropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
-        val newRect = cropGeometry.adjustCropRect(base.bounds, handle, totalDx, totalDy, source)
+        val newRect = cropGeometry.adjustCropRect(base.bounds, handle, Emu(totalDx), Emu(totalDy), source)
         return rebuilder.rebuildCropped(base, newRect, cropGeometry.cropFor(newRect, source))
     }
 
@@ -692,7 +693,7 @@ class ElementTransformController<E : PageElement>(
         }
         val totalDx = localCur.x - localGrab.x
         val totalDy = localCur.y - localGrab.y
-        val newRect = cropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, pageRegion)
+        val newRect = cropGeometry.translateCropRect(base.bounds, Emu(totalDx), Emu(totalDy), source, pageRegion)
         val result = if (newRect == base.bounds) {
             base
         } else {
@@ -702,7 +703,7 @@ class ElementTransformController<E : PageElement>(
         // 페이지 영역이 결과를 바꿨을 때만 페이지 벽에 막힌 것이다 — source 안만 지킨 자리와 같으면(source 끝에만 막힘 · 두
         // 영역의 교집합이 비어 source 만 쓴 경우 포함) 막힘이 아니다. 막혔으면 source 안만 지킨 자리가 벽 적용 전 후보다.
         _boundaryBlock.value = page?.let {
-            val sourceOnly = cropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, null)
+            val sourceOnly = cropGeometry.translateCropRect(base.bounds, Emu(totalDx), Emu(totalDy), source, null)
             if (sourceOnly == newRect) {
                 null
             } else {
@@ -1094,7 +1095,7 @@ class ElementTransformController<E : PageElement>(
             return build(dx, dy)
         }
         val slide = placement.wallSlideDelta(
-            dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
+            Emu(dx), Emu(dy), reference.inkBoundsEmu(), ownerRect, { x, y -> build(x.value, y.value).inkBoundsEmu() }, lastWallSlide
         )
         lastWallSlide = slide
         val result = build(slide.delta.x, slide.delta.y)

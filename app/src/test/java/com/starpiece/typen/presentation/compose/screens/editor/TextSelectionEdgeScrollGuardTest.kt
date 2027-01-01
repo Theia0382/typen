@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -145,8 +146,8 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = pxToEmu(400f), heightEmu = pxToEmu(heightPx)),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(pxToEmu(400f)), heightEmu = Emu(pxToEmu(heightPx))),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = TextFlow(

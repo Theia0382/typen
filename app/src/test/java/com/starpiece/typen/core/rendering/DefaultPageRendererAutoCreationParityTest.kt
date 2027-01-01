@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -125,15 +126,15 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         lineLayoutRegistry[paragraph.id.raw] = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
     }
 
@@ -607,7 +608,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     fun `c-6 render and caret each independently include spaceBefore on the straddling child`() {
         val canvas = mockk<Canvas>(relaxed = true)
         val spaceBefore = 10_000L
-        val fixture = straddleTwoParagraphFixture(p1Format = ParagraphFormat(spaceBefore = spaceBefore))
+        val fixture = straddleTwoParagraphFixture(p1Format = ParagraphFormat(spaceBefore = Emu(spaceBefore)))
 
         val caret = fixture.engine.resolveCaretPosition(
             fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream

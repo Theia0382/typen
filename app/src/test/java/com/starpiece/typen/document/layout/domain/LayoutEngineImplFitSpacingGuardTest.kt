@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.model.FlowRange
@@ -59,7 +60,7 @@ class LayoutEngineImplFitSpacingGuardTest {
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
         val para = LayoutEngineV2Fixtures.paragraph(
             text = "0123456789".repeat(5), // 50 chars, 5 line × 10 char
-            format = ParagraphFormat(spaceBefore = 40_000L)
+            format = ParagraphFormat(spaceBefore = Emu(40_000L))
         )
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
@@ -88,7 +89,7 @@ class LayoutEngineImplFitSpacingGuardTest {
         val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
         val p0 = LayoutEngineV2Fixtures.paragraph(
             text = "0123456789", // 10 chars, 2 line × 5 char
-            format = ParagraphFormat(spaceAfter = 150_000L)
+            format = ParagraphFormat(spaceAfter = Emu(150_000L))
         )
         val p1 = LayoutEngineV2Fixtures.paragraph(text = "01234")
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p0, p1))
@@ -116,12 +117,12 @@ class LayoutEngineImplFitSpacingGuardTest {
     @Test
     fun `D-G4 an empty paragraph advances past budget overrun and the next paragraph starts the child`() {
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "0123456789")
-        val p1 = LayoutEngineV2Fixtures.paragraph(text = "", format = ParagraphFormat(spaceBefore = 500_000L))
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "", format = ParagraphFormat(spaceBefore = Emu(500_000L)))
         val p2 = LayoutEngineV2Fixtures.paragraph(text = "01234")
 
         val breaker = RegistryLineBreaker()
         breaker.register(p0, singleLine(p0, height = 200_000L))
-        breaker.register(p1, ParagraphLineLayout(paragraphId = p1.id.raw, lines = emptyList(), totalHeight = 0L))
+        breaker.register(p1, ParagraphLineLayout(paragraphId = p1.id.raw, lines = emptyList(), totalHeight = Emu(0L)))
         breaker.register(p2, singleLine(p2, height = 50_000L))
 
         val engine = newEngine(breaker)
@@ -146,13 +147,13 @@ class LayoutEngineImplFitSpacingGuardTest {
                 LineInfo(
                     lineIndex = 0,
                     segments = emptyList(),
-                    lineHeight = height,
-                    baselineOffset = (height * 0.8).toLong(),
-                    width = textLength * 1_000L,
+                    lineHeight = Emu(height),
+                    baselineOffset = Emu((height * 0.8).toLong()),
+                    width = Emu(textLength * 1_000L),
                     endCharOffset = textLength
                 )
             ),
-            totalHeight = height
+            totalHeight = Emu(height)
         )
     }
 }

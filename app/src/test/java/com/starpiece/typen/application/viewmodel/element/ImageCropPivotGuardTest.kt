@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
@@ -53,7 +54,7 @@ class ImageCropPivotGuardTest : BaseTest() {
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
-            transform = ElementTransform(offsetX = 30, offsetY = -40),
+            transform = ElementTransform(offsetX = Emu(30), offsetY = Emu(-40)),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
         )
         assertEquals(PointEMU(430, 360), imageRebuilder.rotationCenter(image))
@@ -86,6 +87,6 @@ class ImageCropPivotGuardTest : BaseTest() {
         assertEquals(PointEMU(550, 550), actual)
         assertEquals(transform.inverseApplyWithBounds(point, bounds), actual)
         // F 중심 pivot(500,500) 경로와 실제로 상이 — off-center fixture 판별력 확인(false-green 차단).
-        assertNotEquals(transform.inverseApply(point, 500, 500), actual)
+        assertNotEquals(transform.inverseApply(point, Emu(500), Emu(500)), actual)
     }
 }

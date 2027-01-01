@@ -179,8 +179,8 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset clamps margins that would violate the new A5 page size without throwing`() {
         val original = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
-            margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
+            margins = PageMargins(left = Emu(2_700_000L), top = Emu(2_700_000L), right = Emu(2_700_000L), bottom = Emu(2_700_000L))
         )
 
         val result = original.applyPagePreset(PageSizePreset.A5)
@@ -191,9 +191,9 @@ class LayoutTabMarginClampTest {
         )
             .that(result.margins)
             .isEqualTo(
-                PageMargins(left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L)
+                PageMargins(left = Emu(2_663_999L), top = Emu(2_700_000L), right = Emu(2_663_999L), bottom = Emu(2_700_000L))
             )
-        assertThat(result.pageSize).isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+        assertThat(result.pageSize).isEqualTo(PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)))
     }
 
     /**
@@ -206,7 +206,7 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset preserves wide orientation when applying A5 to a wide A4 host`() {
         val wideA4 = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -218,7 +218,7 @@ class LayoutTabMarginClampTest {
                 "— 실제=${result.pageSize}"
         )
             .that(result.pageSize)
-            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)))
     }
 
     /**
@@ -228,7 +228,7 @@ class LayoutTabMarginClampTest {
     @Test
     fun `applyPagePreset keeps tall orientation when applying A5 to a tall A4 host`() {
         val tallA4 = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -239,15 +239,15 @@ class LayoutTabMarginClampTest {
                 "한다 — 실제=${result.pageSize}"
         )
             .that(result.pageSize)
-            .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+            .isEqualTo(PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)))
     }
 
     @Test
     fun `applyMarginPreset caps NORMAL preset margins against a narrow 76mm non-preset page size without throwing`() {
-        val narrowPageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 7_200_000L) // 76mm x 200mm
+        val narrowPageSize = PageSize(widthEmu = Emu(2_736_000L), heightEmu = Emu(7_200_000L)) // 76mm x 200mm
         val original = PageSettings(
             pageSize = narrowPageSize,
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
 
         val result = original.applyMarginPreset(MarginPreset.NORMAL)
@@ -259,7 +259,7 @@ class LayoutTabMarginClampTest {
         )
             .that(result.margins)
             .isEqualTo(
-                PageMargins(left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L)
+                PageMargins(left = Emu(1_367_999L), top = Emu(1_440_000L), right = Emu(1_367_999L), bottom = Emu(1_440_000L))
             )
     }
 
@@ -343,8 +343,8 @@ class LayoutTabMarginClampTest {
     @Test
     fun `MIN_CONTENT_EXTENT_EMU plus the widest margin preset axis sum stays within MIN_PAGE_DIMENSION_EMU`() {
         val widestAxisSum = MarginPreset.entries.maxOf {
-            maxOf(it.leftEMU + it.rightEMU, it.topEMU + it.bottomEMU)
-        }.toLong()
+            maxOf((it.leftEMU + it.rightEMU).value, (it.topEMU + it.bottomEMU).value)
+        }
         val bound = MIN_CONTENT_EXTENT_EMU + widestAxisSum
 
         assertWithMessage(
@@ -369,13 +369,13 @@ class LayoutTabMarginClampTest {
             assertWithMessage(
                 "${preset.name} widthEMU(${preset.widthEMU}) 이 새 범위 clamp 로 왜곡됐다"
             )
-                .that(clampPageDimensionEmu(preset.widthEMU.toLong()))
-                .isEqualTo(preset.widthEMU.toLong())
+                .that(clampPageDimensionEmu(preset.widthEMU.value))
+                .isEqualTo(preset.widthEMU.value)
             assertWithMessage(
                 "${preset.name} heightEMU(${preset.heightEMU}) 이 새 범위 clamp 로 왜곡됐다"
             )
-                .that(clampPageDimensionEmu(preset.heightEMU.toLong()))
-                .isEqualTo(preset.heightEMU.toLong())
+                .that(clampPageDimensionEmu(preset.heightEMU.value))
+                .isEqualTo(preset.heightEMU.value)
         }
     }
 
@@ -388,14 +388,14 @@ class LayoutTabMarginClampTest {
      */
     @Test
     fun `NORMAL NARROW WIDE margin presets fit uncapped on a new-lower-bound square page`() {
-        val pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L)
+        val pageSize = PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(3_600_000L))
 
         listOf(MarginPreset.NORMAL, MarginPreset.NARROW, MarginPreset.WIDE).forEach { preset ->
             val margins = PageMargins(
-                left = preset.leftEMU.toLong(),
-                top = preset.topEMU.toLong(),
-                right = preset.rightEMU.toLong(),
-                bottom = preset.bottomEMU.toLong()
+                left = preset.leftEMU,
+                top = preset.topEMU,
+                right = preset.rightEMU,
+                bottom = preset.bottomEMU
             )
             val settings = PageSettings(pageSize = pageSize, margins = margins)
 

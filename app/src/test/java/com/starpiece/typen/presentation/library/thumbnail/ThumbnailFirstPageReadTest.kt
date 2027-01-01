@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
@@ -60,7 +61,7 @@ class ThumbnailFirstPageReadTest : BaseTest() {
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
             val key = BodyKey.newStroke()
             bodies.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
+            return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), Pt(3f), key, ArrayStrokeLod.of(body))
         }
         val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))) }
         val pageA = page(createPermanentPage("a"), listOf(strokeOf("a", listOf(StrokePoint(1_000, 2_000, 0.5f, 0), StrokePoint(90_000, 80_000, 0.5f, 8)))))

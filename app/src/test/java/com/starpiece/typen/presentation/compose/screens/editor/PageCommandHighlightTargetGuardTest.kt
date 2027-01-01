@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteDetail
 import com.starpiece.typen.presentation.compose.screens.ViewportWriteRecorder
@@ -116,8 +117,8 @@ class PageCommandHighlightTargetGuardTest : BaseTest() {
     fun `LAYOUT 용지 변경은 하이라이트 페이지에만 적용되고 화면 유지는 내용 앵커로 배치된다`() {
         val editorViewModel = hostAndHighlightThirdPage()
         val cursorBefore = editorViewModel.cursor.value
-        val portrait = PageSize(widthEmu = 400L * PageNavigationGuardHarness.EMU_PER_PX, heightEmu = 900L * PageNavigationGuardHarness.EMU_PER_PX)
-        val a5 = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+        val portrait = PageSize(widthEmu = Emu(400L * PageNavigationGuardHarness.EMU_PER_PX), heightEmu = Emu(900L * PageNavigationGuardHarness.EMU_PER_PX))
+        val a5 = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L))
 
         recorder.clear()
         composeTestRule.onNodeWithContentDescription("레이아웃").performClick()

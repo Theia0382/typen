@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
@@ -117,7 +118,7 @@ class BackgroundRendererImplTest : BaseTest() {
         val wideCanvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
         val wideSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 

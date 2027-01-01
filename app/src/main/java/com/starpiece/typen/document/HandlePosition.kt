@@ -176,7 +176,7 @@ enum class HandlePosition(
          */
         fun boundsHandlePositions(
             bounds: RectEMU,
-            rotationHandleOffsetEmu: Long,
+            rotationHandleOffsetEmu: Emu,
             includeEdgeMidpoints: Boolean
         ): Map<HandlePosition, PointEMU> {
             val positions = LinkedHashMap<HandlePosition, PointEMU>(9)
@@ -204,8 +204,8 @@ enum class HandlePosition(
          * @param rotationHandleOffsetEmu 상단에서 위로 띄우는 오프셋 (EMU) — 화면 상수(dp)를 표시 배율로 보정한 값.
          * @return 회전 핸들 중심 (EMU 좌표).
          */
-        fun rotationHandlePosition(bounds: RectEMU, rotationHandleOffsetEmu: Long): PointEMU =
-            PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
+        fun rotationHandlePosition(bounds: RectEMU, rotationHandleOffsetEmu: Emu): PointEMU =
+            PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu.value)
 
         /**
          * 자르기 모드에서 회전 핸들을 끄는 동안의 자리 — [center] 에서 위로 `grabHalfHeightEmu + rotationHandleOffsetEmu`
@@ -221,9 +221,9 @@ enum class HandlePosition(
          */
         fun rotationHandleWhileDragging(
             center: PointEMU,
-            grabHalfHeightEmu: Long,
-            rotationHandleOffsetEmu: Long
-        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu - rotationHandleOffsetEmu)
+            grabHalfHeightEmu: Emu,
+            rotationHandleOffsetEmu: Emu
+        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu.value - rotationHandleOffsetEmu.value)
 
         /**
          * 자르기 모드의 판정 핸들 집합 — crop rect 8방향 crop 핸들([cropHandlePositions]) + 회전 핸들 정지 자리
@@ -233,7 +233,7 @@ enum class HandlePosition(
          * @param rotationHandleOffsetEmu 회전 핸들 오프셋 (EMU).
          * @return HandlePosition -> PointEMU 매핑 (9개: crop 8방향 + ROTATION)
          */
-        fun cropModeHandlePositions(cropRect: RectEMU, rotationHandleOffsetEmu: Long): Map<HandlePosition, PointEMU> =
+        fun cropModeHandlePositions(cropRect: RectEMU, rotationHandleOffsetEmu: Emu): Map<HandlePosition, PointEMU> =
             cropHandlePositions(cropRect) + (ROTATION to rotationHandlePosition(cropRect, rotationHandleOffsetEmu))
 
         /**
@@ -277,7 +277,7 @@ enum class HandlePosition(
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropModeHandlePositions]
          *                crop 핸들 + 회전 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
-         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값을 두지 않는다 — 호출자가 화면
+         * @param radius 핸들 판정 반경 (EMU 길이). 기본값을 두지 않는다 — 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 명시 주입해야 한다.
          * @return 해당 위치의 HandlePosition, 없으면 null
          */
@@ -285,7 +285,7 @@ enum class HandlePosition(
             x: Long,
             y: Long,
             handles: Map<HandlePosition, PointEMU>,
-            radius: Int
+            radius: Emu
         ): HandlePosition? {
             // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
@@ -295,7 +295,7 @@ enum class HandlePosition(
                 val distance = point.distanceTo(testPoint)
                 // distance < bestDistance(등호 없음) — 동률이면 먼저 순회한 쪽을 유지해
                 // "동률 시 순회 순서 먼저" tie-break 를 보장한다.
-                if (distance <= radius && distance < bestDistance) {
+                if (distance <= radius.value && distance < bestDistance) {
                     best = handle
                     bestDistance = distance
                 }

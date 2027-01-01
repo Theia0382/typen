@@ -1,5 +1,6 @@
 package com.starpiece.typen.typography.adapter.android.testing
 
+import com.starpiece.typen.document.Emu
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.starpiece.typen.document.model.Document
@@ -258,20 +259,20 @@ data class LayoutChainDigest(
                     val lineLayout = layoutEngine.getLineLayout(
                         document = document,
                         paragraphId = paragraph.id,
-                        contentWidthEmu = contentWidthEmu
+                        contentWidthEmu = Emu(contentWidthEmu)
                     ) ?: error("line layout null for paragraph=${paragraph.id}")
                     ParagraphDigest(
                         lines = lineLayout.lines.map { line ->
                             LineDigest(
                                 endCharOffset = line.endCharOffset,
-                                width = line.width,
-                                lineHeight = line.lineHeight,
-                                baselineOffset = line.baselineOffset,
+                                width = line.width.value,
+                                lineHeight = line.lineHeight.value,
+                                baselineOffset = line.baselineOffset.value,
                                 segments = line.segments.map { segment ->
                                     SegmentDigest(
                                         startOffset = segment.startOffset,
                                         endOffset = segment.endOffset,
-                                        widthEMU = segment.widthEMU
+                                        widthEMU = segment.widthEMU.value
                                     )
                                 }
                             )

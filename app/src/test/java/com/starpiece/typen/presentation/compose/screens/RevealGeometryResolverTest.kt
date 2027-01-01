@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -80,11 +81,11 @@ class RevealGeometryResolverTest {
     )
 
     private fun pageSettings(marginsZero: Boolean = true): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
         margins = if (marginsZero) {
-            PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         } else {
-            PageMargins(top = 100_000L, right = 50_000L, bottom = 100_000L, left = 50_000L)
+            PageMargins(top = Emu(100_000L), right = Emu(50_000L), bottom = Emu(100_000L), left = Emu(50_000L))
         }
     )
 
@@ -156,7 +157,7 @@ class RevealGeometryResolverTest {
         val delta = 500_000L
         assertThat(delta).isNotEqualTo(0L) // vacuous 금지 — Δ != 0
 
-        val movedElement = shapeAt(bounds, transform = ElementTransform(offsetY = delta))
+        val movedElement = shapeAt(bounds, transform = ElementTransform(offsetY = Emu(delta)))
         val beforePage = PermanentPage(
             id = pageId, pageSettings = pageSettings(), overlays = listOf(movedElement),
             flow = flow, ephemeralPageIds = emptyList()
@@ -301,7 +302,7 @@ class RevealGeometryResolverTest {
 
         val shapeBounds = RectEMU(left = 2_000_000L, top = 6_000_000L, right = 2_500_000L, bottom = 6_500_000L)
         val shapeDelta = PointEMU(x = 100_000L, y = 200_000L)
-        val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = shapeDelta.x, offsetY = shapeDelta.y))
+        val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = Emu(shapeDelta.x), offsetY = Emu(shapeDelta.y)))
 
         // ElementDisplayBoundsTest 와 같은 bounds — 그 파일이 이미 손계산·검증한 90° 회전 리터럴을
         // 재인용한다(재호출 아님 — 상수 재사용).
@@ -592,7 +593,7 @@ class RevealGeometryResolverTest {
         private val linesPerParagraph: Int,
         private val lineHeight: Long = 50_000L
     ) : ILineBreaker {
-        override fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout {
+        override fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Emu): ParagraphLineLayout {
             val run = paragraph.runs.single()
             val textLength = run.text.length
             val charsPerLine = if (textLength > 0) (textLength + linesPerParagraph - 1) / linesPerParagraph else 0
@@ -611,11 +612,11 @@ class RevealGeometryResolverTest {
                 }
                 cursor = endChar
                 LineInfo(
-                    lineIndex = i, segments = segments, lineHeight = lineHeight,
-                    baselineOffset = (lineHeight * 0.8).toLong(), width = charsPerLine * 1_000L, endCharOffset = endChar
+                    lineIndex = i, segments = segments, lineHeight = Emu(lineHeight),
+                    baselineOffset = Emu((lineHeight * 0.8).toLong()), width = Emu(charsPerLine * 1_000L), endCharOffset = endChar
                 )
             }
-            return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = lineHeight * linesPerParagraph)
+            return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = Emu(lineHeight * linesPerParagraph))
         }
     }
 

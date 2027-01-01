@@ -39,16 +39,16 @@ interface PageTextLayout {
      *
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
-     * @param contentWidthEmu 줄 바꿈 기준 너비 ([Long] EMU, contentArea.width). 내부
+     * @param contentWidthEmu 줄 바꿈 기준 너비 ([Emu], contentArea.width). 내부
      *                        [com.starpiece.typen.document.ILineBreaker] /
      *                        [com.starpiece.typen.document.layout.domain.cache.LineLayoutCache.Key.contentWidthEmu]
-     *                        모두 Long 으로 처리.
+     *                        모두 [Emu] 로 처리.
      * @return [ParagraphLineLayout] (캐시 결과 또는 신규 산출), paragraph 가 Document 안에 없으면 null
      */
     fun getLineLayout(
         document: Document,
         paragraphId: ParagraphId,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout?
 
     /**
@@ -184,7 +184,7 @@ interface TextGeometryQuery : PageTextLayout {
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor?
 
     /**
@@ -272,14 +272,14 @@ interface TextGeometryQuery : PageTextLayout {
      *
      * # default body fallback
      *
-     * 본 default body 는 `0L` 반환 (layout-engine Spec §13.1 default body 정책 — Long 측정 질의의 합리적 무흠집 default).
-     * **`0L` 은 빈 텍스트(runs 가 전부 빈 문자열)의 실제 측정값과 구별되지 않는다** — 호출측이
+     * 본 default body 는 `Emu.ZERO` 반환 (layout-engine Spec §13.1 default body 정책 — 측정 질의의 합리적 무흠집 default).
+     * **`Emu.ZERO` 는 빈 텍스트(runs 가 전부 빈 문자열)의 실제 측정값과 구별되지 않는다** — 호출측이
      * "측정 안 됨"과 "빈 텍스트"를 이 반환값만으로 가르려 하면 안 된다.
      *
      * @param runs 폭을 잴 [Run] 열 (문서 순서).
-     * @return `runs` 전체의 advance 폭 합(EMU), 또는 `0L`(default body — 빈 `runs`도 `0L`).
+     * @return `runs` 전체의 advance 폭 합(EMU), 또는 `Emu.ZERO`(default body — 빈 `runs`도 `Emu.ZERO`).
      */
-    fun measureRunsWidth(runs: List<Run>): Long = 0L
+    fun measureRunsWidth(runs: List<Run>): Emu = Emu.ZERO
 }
 
 /**
@@ -311,7 +311,7 @@ interface TextGeometryQuery : PageTextLayout {
  *
  * 7 메서드는 interface default body 를 노출한다: [promote] (`error` throw) · [resolveCaretPosition]
  * (`null`) · [resolveSelectionBounds] (`emptyList`) · [hitTestText] (`null`) · [hitTestOverlay] (`null`) ·
- * [computePageTextSlice] (`null`) · [measureRunsWidth] (`0L`). 나머지 7 메서드(시각 라인 질의 2종 포함 —
+ * [computePageTextSlice] (`null`) · [measureRunsWidth] (`Emu.ZERO`). 나머지 7 메서드(시각 라인 질의 2종 포함 —
  * ADR-0061)는 default body 가 없다. 반환 타입별 fallback 과 production 진입 경로의 정본은 layout-engine
  * Spec §13.1 "default body 정책" 이다.
  *

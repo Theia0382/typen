@@ -46,7 +46,7 @@ object LinePaintConfigurator {
      */
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float) {
         paint.color = lineStyle.color
-        paint.strokeWidth = Pt(lineStyle.width).toPx(dpi).value
+        paint.strokeWidth = lineStyle.width.toPx(dpi).value
 
         paint.strokeCap = paintCap(lineStyle.capStyle)
         paint.strokeJoin = paintJoin(lineStyle.joinStyle)

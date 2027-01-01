@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
@@ -168,15 +169,15 @@ class PromotedPageRenderReachabilityTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         lineLayoutRegistry[paragraphIdRaw] = ParagraphLineLayout(
             paragraphId = paragraphIdRaw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
     }
 }

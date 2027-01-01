@@ -62,10 +62,10 @@ internal data class PenToolMemory(
             penColor = PenConfig.default().color,
             pressurePenColor = PenConfig.pressurePen().color,
             highlighterColor = PenConfig.highlighter().color,
-            penWidth = PenType.PEN.getDefaultWidth(),
-            pressurePenWidth = PenType.PRESSURE_PEN.getDefaultWidth(),
-            highlighterWidth = PenType.HIGHLIGHTER.getDefaultWidth(),
-            eraserWidth = PenType.ERASER.getDefaultWidth(),
+            penWidth = PenType.PEN.getDefaultWidth().value,
+            pressurePenWidth = PenType.PRESSURE_PEN.getDefaultWidth().value,
+            highlighterWidth = PenType.HIGHLIGHTER.getDefaultWidth().value,
+            eraserWidth = PenType.ERASER.getDefaultWidth().value,
         )
 
         /**

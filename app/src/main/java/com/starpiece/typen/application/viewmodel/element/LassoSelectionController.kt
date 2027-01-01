@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -62,7 +63,7 @@ data class BundleMovePreview(
     val offsetEmu: PointEMU
 ) {
     /** 옮긴 element — [ownerPageId] page-local. 그리기에는 쓰지 않는다(판정 · 테스트용). */
-    fun movedElements(): List<PageElement> = grabbed.map { it.translatedBy(offsetEmu.x, offsetEmu.y) }
+    fun movedElements(): List<PageElement> = grabbed.map { it.translatedBy(Emu(offsetEmu.x), Emu(offsetEmu.y)) }
 }
 
 /**
@@ -262,7 +263,7 @@ class LassoSelectionController(
         moveSession = null
         val totalX = session.rebaseX + session.deltaX
         val totalY = session.rebaseY + session.deltaY
-        val moved = session.elements.map { it.translatedBy(totalX, totalY) }
+        val moved = session.elements.map { it.translatedBy(Emu(totalX), Emu(totalY)) }
         _movePreview.value = null
         _boundaryBlock.value = null
         if (session.ownerPageId == session.sourcePageId) {

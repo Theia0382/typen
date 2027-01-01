@@ -115,8 +115,8 @@ class FormulaDeviceHarnessTest {
     private fun placements(layouts: List<FormulaLayout>): List<Pair<Long, Long>> {
         var top = marginEmu
         return layouts.map { l ->
-            val baseline = top + l.ascent
-            top = baseline + l.descent + gapEmu
+            val baseline = top + l.ascent.value
+            top = baseline + l.descent.value + gapEmu
             marginEmu to baseline
         }
     }
@@ -178,8 +178,8 @@ class FormulaDeviceHarnessTest {
                         drawIntoCanvas { canvas ->
                             layouts.forEachIndexed { i, l ->
                                 val (x, baseline) = places[i]
-                                val bottomPx = Emu(baseline + l.descent).toPx(dpi).value * scale
-                                val rightPx = Emu(x + l.advance).toPx(dpi).value * scale
+                                val bottomPx = Emu(baseline + l.descent.value).toPx(dpi).value * scale
+                                val rightPx = Emu(x + l.advance.value).toPx(dpi).value * scale
                                 if (bottomPx <= boxPx && rightPx <= boxPx) {
                                     renderer.render(
                                         canvas.nativeCanvas, l,

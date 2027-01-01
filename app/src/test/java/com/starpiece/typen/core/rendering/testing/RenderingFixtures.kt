@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.testing
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -675,10 +676,10 @@ object RenderingFixtures {
                 paraIndex = baseIndex + index,
                 paragraphId = paragraph.id,
                 visibleLines = 0..lineLayout.lines.lastIndex,
-                topYInContent = y,
+                topYInContent = Emu(y),
                 partialHeight = lineLayout.totalHeight
             )
-            y += lineLayout.totalHeight
+            y += lineLayout.totalHeight.value
             entry
         }
         return PageTextSlice(pageId = pageId, ownerPermanentPageId = ownerId, entries = entries)
@@ -699,12 +700,12 @@ object RenderingFixtures {
             LineInfo(
                 lineIndex = 0,
                 segments = emptyList(),
-                lineHeight = lineHeight,
-                baselineOffset = baselineOffset,
-                width = width,
+                lineHeight = Emu(lineHeight),
+                baselineOffset = Emu(baselineOffset),
+                width = Emu(width),
                 endCharOffset = endCharOffset
             )
         ),
-        totalHeight = lineHeight
+        totalHeight = Emu(lineHeight)
     )
 }

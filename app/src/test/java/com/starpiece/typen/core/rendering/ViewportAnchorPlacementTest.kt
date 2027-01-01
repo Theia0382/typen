@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
@@ -344,13 +345,13 @@ class ViewportAnchorPlacementTest : BaseTest() {
     /** F5 — A4 세로 5장, 사방 914,400 EMU(1인치) 여백. */
     private fun buildF5Document(): Document = buildDocumentOfSizes(
         List(5) { PageSize.A4 },
-        margins = PageMargins(left = 914_400L, top = 914_400L, right = 914_400L, bottom = 914_400L)
+        margins = PageMargins(left = Emu(914_400L), top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L))
     )
 
     /** F-wide — [CUSTOM 1500×297mm, A4 세로]. 문서 최대 폭이 viewport 대비 매우 넓다. */
     private fun buildFWideDocument(): Document = buildDocumentOfSizes(
         listOf(
-            PageSize(widthEmu = 54_000_000L, heightEmu = 10_692_000L),
+            PageSize(widthEmu = Emu(54_000_000L), heightEmu = Emu(10_692_000L)),
             PageSize.A4
         )
     )
@@ -358,7 +359,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
     /** F-mix — [A4 가로, A4 세로]. 이종 폭 문서 — 세로 페이지가 더 좁다. */
     private fun buildFMixDocument(): Document = buildDocumentOfSizes(
         listOf(
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             PageSize.A4
         )
     )

@@ -223,9 +223,9 @@ class ViewportManagerImpl(
     private fun computeCrossExtentPx(document: Document, dpi: Float): Float =
         document.pages.maxOfOrNull { page -> axis.cross(pageWidthPx(page, dpi), pageHeightPx(page, dpi)) } ?: 0f
 
-    private fun pageWidthPx(page: Page, dpi: Float): Float = emuLongToPixel(page.pageSettings.pageSize.widthEmu, dpi)
+    private fun pageWidthPx(page: Page, dpi: Float): Float = page.pageSettings.pageSize.widthEmu.toPx(dpi).value
 
-    private fun pageHeightPx(page: Page, dpi: Float): Float = emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+    private fun pageHeightPx(page: Page, dpi: Float): Float = page.pageSettings.pageSize.heightEmu.toPx(dpi).value
 
     /**
      * 문서 교차축 최대 길이 중심축 정렬의 단일 산식(부호 있는 반-차) — 두 길이가 같으면 정확히
@@ -595,7 +595,7 @@ class ViewportManagerImpl(
             ?: document.pages[anchor.pageIndex.coerceIn(0, document.pages.lastIndex)]
         val pageSize = page.pageSettings.pageSize
         val clampedPoint = anchor.point.clampTo(pageSize.toRectEMU())
-        val mainLengthEmu = axis.main(pageSize.widthEmu, pageSize.heightEmu)
+        val mainLengthEmu = axis.main(pageSize.widthEmu.value, pageSize.heightEmu.value)
         val endInsetEmu = Px(ANCHOR_MAIN_AXIS_END_INSET_PX).toEmu(dpi).value
         val main = axis.main(clampedPoint.x, clampedPoint.y).coerceAtMost((mainLengthEmu - endInsetEmu).coerceAtLeast(0L))
         val cross = axis.cross(clampedPoint.x, clampedPoint.y)

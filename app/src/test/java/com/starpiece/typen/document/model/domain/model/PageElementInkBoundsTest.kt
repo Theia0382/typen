@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.model.domain.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -55,7 +57,7 @@ class PageElementInkBoundsTest {
     fun `bundle union covers every element ink and display rect`() {
         // 사각형 잉크 (987 300, 987 300)-(2 012 700, 2 012 700), 테두리 없는 이미지를 오른쪽으로 2 000 000 옮겨 (3 000 000,
         // 1 000 000)-(4 000 000, 2 000 000).
-        val bundle = listOf(rectangle(), image().translatedBy(2_000_000L, 0L))
+        val bundle = listOf(rectangle(), image().translatedBy(Emu(2_000_000L), Emu(0L)))
 
         assertThat(PageElement.unionInkBoundsEmu(bundle)).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
         assertThat(PageElement.unionDisplayBoundsEmu(bundle)).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
@@ -69,7 +71,7 @@ class PageElementInkBoundsTest {
 
     @Test
     fun `thick shape line widens the ink further`() {
-        val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(949_200L, 949_200L, 2_050_800L, 2_050_800L))
     }
 
@@ -82,7 +84,7 @@ class PageElementInkBoundsTest {
     /** 오프셋 (+500,000, 0) 이 반영된 표시 rect (1,500,000, …)-(2,500,000, …) 를 기준으로 넓힌다. */
     @Test
     fun `ink follows the transformed display rect`() {
-        val shape = rectangle(transform = ElementTransform(offsetX = 500_000L))
+        val shape = rectangle(transform = ElementTransform(offsetX = Emu(500_000L)))
         assertThat(shape.displayBoundsEmu()).isEqualTo(RectEMU(1_500_000L, 1_000_000L, 2_500_000L, 2_000_000L))
         assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(1_487_300L, 987_300L, 2_512_700L, 2_012_700L))
     }
@@ -90,13 +92,13 @@ class PageElementInkBoundsTest {
     @Test
     fun `image without border keeps the display rect`() {
         val plain = image()
-        assertThat(plain.inkOutsetEmu()).isEqualTo(0L)
+        assertThat(plain.inkOutsetEmu().value).isEqualTo(0L)
         assertThat(plain.inkBoundsEmu()).isEqualTo(plain.displayBoundsEmu())
     }
 
     @Test
     fun `image border widens the ink`() {
-        val bordered = image(ImageStyle(border = LineStyle(width = 4f)))
+        val bordered = image(ImageStyle(border = LineStyle(width = Pt(4f))))
         assertThat(bordered.inkBoundsEmu()).isEqualTo(RectEMU(974_600L, 974_600L, 2_025_400L, 2_025_400L))
     }
 

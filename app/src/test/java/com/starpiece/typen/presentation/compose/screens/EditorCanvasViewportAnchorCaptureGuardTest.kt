@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -275,7 +276,7 @@ class EditorCanvasViewportAnchorCaptureGuardTest : BaseTest() {
 
     private fun buildF5Document(): Document = buildDocumentOfSizes(
         List(5) { PageSize.A4 },
-        margins = PageMargins(left = 914_400L, top = 914_400L, right = 914_400L, bottom = 914_400L)
+        margins = PageMargins(left = Emu(914_400L), top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L))
     )
 
     private fun buildDocumentOfSizes(

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -77,7 +78,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
     private val viewportW = 2000
     private val viewportH = 1400
     private val managers = PageFlowAxis.entries.associateWith { ViewportManagerImpl(it) }
-    private val a4 = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L)
+    private val a4 = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L))
 
     /**
      * 좌우 현재 페이지 — A4 세로 5장 좌우 배치, page 3 점프 → offsetX = 2(W + g) + W/2 − 1000 = 2325.9843, 화면
@@ -222,7 +223,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
     fun axisSwitch_doesNotFollowCaretOnAnotherPage() {
         val doc = buildDocument(3)
         val caretPage = doc.pages[2]
-        val engine = caretEngine { _ -> CaretPosition(caretPage.id, pxRect(1300f, 100f, 1302f, 140f), 0L) }
+        val engine = caretEngine { _ -> CaretPosition(caretPage.id, pxRect(1300f, 100f, 1302f, 140f), Emu(0L)) }
         val rootPos = AtomicReference(Offset.Zero)
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
         composeTestRule.setContent {
@@ -266,7 +267,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         var cursor by mutableStateOf(Cursor(paragraphIdOf(firstPage), 0))
         val engine = caretEngine { offset ->
             val top = if (offset == 0) 100f else 300f
-            CaretPosition(firstPage.id, pxRect(10f, top, 12f, top + 40f), 0L)
+            CaretPosition(firstPage.id, pxRect(10f, top, 12f, top + 40f), Emu(0L))
         }
         val rootPos = AtomicReference(Offset.Zero)
         var axis by mutableStateOf(PageFlowAxis.VERTICAL)
@@ -351,7 +352,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
         assertThat(switched.x.toDouble()).isWithin(TOL).of(544.6465)   // 338.583·s + 1000·(1 − s)
         assertThat(switched.y.toDouble()).isWithin(TOL).of(56.0)       // −235.433·s + 700·(1 − s)
 
-        doc = buildDocument(docId, pageIds, PageSize(widthEmu = 7_560_000L, heightEmu = 21_384_000L))
+        doc = buildDocument(docId, pageIds, PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(21_384_000L)))
         composeTestRule.waitForIdle()
         val after = contentOriginOnScreen(rootPos.get())
         assertThat(after.x.toDouble()).isWithin(TOL).of(544.6465)

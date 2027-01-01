@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -614,7 +615,7 @@ class LassoRoutingTest : BaseTest() {
                 id = PageId.generate(),
                 pageSettings = PageSettings(
                     pageSize = PageSize.A5,
-                    margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                    margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
                 ),
                 overlays = emptyList(),
                 // 둘째 장부터는 빈 흐름 — 문단 id 가 장 사이에 겹치지 않게.

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -106,7 +107,7 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
         val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
         return PermanentPage(
             id = id,
-            pageSettings = PageSettings(pageSize = PageSize(widthEmu = widthPx * 12_700L, heightEmu = heightPx * 12_700L)),
+            pageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(widthPx * 12_700L), heightEmu = Emu(heightPx * 12_700L))),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),
             ephemeralPageIds = emptyList()

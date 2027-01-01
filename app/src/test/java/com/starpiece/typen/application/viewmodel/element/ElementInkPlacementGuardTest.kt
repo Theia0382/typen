@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -80,7 +81,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-1 move stops the thick outline at the wall, not the geometry`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -96,7 +97,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-1 control — zero width outline still reaches the page edge`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 0f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(0f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -113,7 +114,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-2 resize handle stops the thick outline at the wall`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -129,7 +130,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-2 control — zero width outline resize reaches the page edge`() = runTest {
-        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = 0f))
+        val shape = rectangle(6_000_000, 1_000_000, 7_000_000, 2_000_000, LineStyle(width = Pt(0f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -146,7 +147,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
     @Test
     fun `G10-3 bordered image move stops the border at the wall`() = runTest {
-        val image = image(5_560_000, 1_000_000, 6_560_000, 2_000_000, ImageStyle(border = LineStyle(width = 4f)))
+        val image = image(5_560_000, 1_000_000, 6_560_000, 2_000_000, ImageStyle(border = LineStyle(width = Pt(4f))))
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)
         controller.select(image.id)
@@ -164,7 +165,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
      */
     @Test
     fun `G10-3 bordered image corner resize stops the border at the wall`() = runTest {
-        val image = image(5_060_000, 1_000_000, 7_060_000, 2_000_000, ImageStyle(border = LineStyle(width = 4f)))
+        val image = image(5_060_000, 1_000_000, 7_060_000, 2_000_000, ImageStyle(border = LineStyle(width = Pt(4f))))
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)
         controller.select(image.id)
@@ -201,7 +202,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
      */
     @Test
     fun `G10-4 rotation commit brings the thick outline inside the wall`() = runTest {
-        val shape = rectangle(6_509_200, 1_000_000, 7_509_200, 2_000_000, LineStyle(width = 8f))
+        val shape = rectangle(6_509_200, 1_000_000, 7_509_200, 2_000_000, LineStyle(width = Pt(8f)))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -233,7 +234,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
             media = testMedia("media/img-crop-border.png"),
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
-            style = ImageStyle(border = LineStyle(width = 3.5f), crop = ImageCrop(0f, 0f, 0.5f, 1f))
+            style = ImageStyle(border = LineStyle(width = Pt(3.5f)), crop = ImageCrop(0f, 0f, 0.5f, 1f))
         )
         documentFlow.value = documentWith(listOf(image))
         val controller = imageController(backgroundScope)

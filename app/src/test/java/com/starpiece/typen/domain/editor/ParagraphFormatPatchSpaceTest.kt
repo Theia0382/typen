@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.TextAlignment
@@ -28,12 +29,12 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
         patch: ParagraphFormatPatch
     ): ParagraphFormat = format.copy(
         alignment = patch.alignment ?: format.alignment,
-        leftIndent = patch.leftIndent ?: format.leftIndent,
-        rightIndent = patch.rightIndent ?: format.rightIndent,
-        firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
+        leftIndent = patch.leftIndent.let { if (it == null) format.leftIndent else Emu(it) },
+        rightIndent = patch.rightIndent.let { if (it == null) format.rightIndent else Emu(it) },
+        firstLineIndent = patch.firstLineIndent.let { if (it == null) format.firstLineIndent else Emu(it) },
         lineSpacing = patch.lineSpacing ?: format.lineSpacing,
-        spaceBefore = patch.spaceBefore ?: format.spaceBefore,
-        spaceAfter = patch.spaceAfter ?: format.spaceAfter
+        spaceBefore = patch.spaceBefore.let { if (it == null) format.spaceBefore else Emu(it) },
+        spaceAfter = patch.spaceAfter.let { if (it == null) format.spaceAfter else Emu(it) }
     )
 
     // ========================================================================
@@ -58,20 +59,20 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
 
     @Test
     fun `apply spaceBefore patch changes format spaceBefore`() {
-        val format = ParagraphFormat(spaceBefore = 0L)
+        val format = ParagraphFormat(spaceBefore = Emu(0L))
         val patch = ParagraphFormatPatch(spaceBefore = 114_300L)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceBefore).isEqualTo(114_300L)
-        assertThat(result.spaceAfter).isEqualTo(0L) // 미변경
+        assertThat(result.spaceBefore.value).isEqualTo(114_300L)
+        assertThat(result.spaceAfter.value).isEqualTo(0L) // 미변경
     }
 
     @Test
     fun `apply spaceAfter patch changes format spaceAfter`() {
-        val format = ParagraphFormat(spaceAfter = 0L)
+        val format = ParagraphFormat(spaceAfter = Emu(0L))
         val patch = ParagraphFormatPatch(spaceAfter = 57_150L)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceAfter).isEqualTo(57_150L)
-        assertThat(result.spaceBefore).isEqualTo(0L) // 미변경
+        assertThat(result.spaceAfter.value).isEqualTo(57_150L)
+        assertThat(result.spaceBefore.value).isEqualTo(0L) // 미변경
     }
 
     @Test
@@ -79,8 +80,8 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
         val format = ParagraphFormat()
         val patch = ParagraphFormatPatch(spaceBefore = 100_000L, spaceAfter = 200_000L)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceBefore).isEqualTo(100_000L)
-        assertThat(result.spaceAfter).isEqualTo(200_000L)
+        assertThat(result.spaceBefore.value).isEqualTo(100_000L)
+        assertThat(result.spaceAfter.value).isEqualTo(200_000L)
     }
 
     // ========================================================================
@@ -89,19 +90,19 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
 
     @Test
     fun `null spaceBefore patch preserves existing value`() {
-        val format = ParagraphFormat(spaceBefore = 114_300L)
+        val format = ParagraphFormat(spaceBefore = Emu(114_300L))
         val patch = ParagraphFormatPatch(alignment = TextAlignment.CENTER)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceBefore).isEqualTo(114_300L)
+        assertThat(result.spaceBefore.value).isEqualTo(114_300L)
         assertThat(result.alignment).isEqualTo(TextAlignment.CENTER)
     }
 
     @Test
     fun `null spaceAfter patch preserves existing value`() {
-        val format = ParagraphFormat(spaceAfter = 57_150L)
+        val format = ParagraphFormat(spaceAfter = Emu(57_150L))
         val patch = ParagraphFormatPatch(lineSpacing = 2.0f)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceAfter).isEqualTo(57_150L)
+        assertThat(result.spaceAfter.value).isEqualTo(57_150L)
         assertThat(result.lineSpacing).isEqualTo(2.0f)
     }
 
@@ -109,9 +110,9 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
     fun `completely empty patch preserves all values including spaceBefore and spaceAfter`() {
         val format = ParagraphFormat(
             alignment = TextAlignment.RIGHT,
-            leftIndent = 50_000L,
-            spaceBefore = 100_000L,
-            spaceAfter = 200_000L,
+            leftIndent = Emu(50_000L),
+            spaceBefore = Emu(100_000L),
+            spaceAfter = Emu(200_000L),
             lineSpacing = 1.5f
         )
         val patch = ParagraphFormatPatch()
@@ -132,15 +133,15 @@ class ParagraphFormatPatchSpaceTest : BaseTest() {
         )
         val result = applyPatch(format, patch)
         assertThat(result.alignment).isEqualTo(TextAlignment.JUSTIFY)
-        assertThat(result.spaceBefore).isEqualTo(228_600L)
-        assertThat(result.spaceAfter).isEqualTo(0L) // 기본값 보존
+        assertThat(result.spaceBefore.value).isEqualTo(228_600L)
+        assertThat(result.spaceAfter.value).isEqualTo(0L) // 기본값 보존
     }
 
     @Test
     fun `patch can set spaceBefore to 0L from non-zero`() {
-        val format = ParagraphFormat(spaceBefore = 114_300L)
+        val format = ParagraphFormat(spaceBefore = Emu(114_300L))
         val patch = ParagraphFormatPatch(spaceBefore = 0L)
         val result = applyPatch(format, patch)
-        assertThat(result.spaceBefore).isEqualTo(0L)
+        assertThat(result.spaceBefore.value).isEqualTo(0L)
     }
 }

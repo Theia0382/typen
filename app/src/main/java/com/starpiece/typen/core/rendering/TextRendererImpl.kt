@@ -134,12 +134,12 @@ class TextRendererImpl(
 
         for (lineIndex in startIndex..endIndex) {
             val line = lineLayout.lines[lineIndex]
-            val baselineY = currentTopY + Emu(line.baselineOffset).toPx(dpi).value
+            val baselineY = currentTopY + line.baselineOffset.toPx(dpi).value
 
             // 줄 시작 X — 도메인 줄 가로 배치(정렬 · 첫 줄 들여쓰기)가 LineInfo.startX 에 실어 둔 값.
-            val lineStartX = paragraphLeftPixel + Emu(line.startX).toPx(dpi).value
+            val lineStartX = paragraphLeftPixel + line.startX.toPx(dpi).value
 
-            if (line.justifyGap > 0L) {
+            if (line.justifyGap > Emu.ZERO) {
                 drawJustifiedLine(canvas, line, lineStartX, baselineY, mediaContext, paintPool)
             } else {
                 // segment 단위 렌더링 — Run.format → PaintPool.acquirePaint() → Canvas.drawText.
@@ -147,12 +147,12 @@ class TextRendererImpl(
                 for (segment in line.segments) {
                     if (segment.formula != null) {
                         drawFormula(canvas, segment, currentX, baselineY, mediaContext, paintPool)
-                        currentX += Emu(segment.widthEMU).toPx(dpi).value
+                        currentX += segment.widthEMU.toPx(dpi).value
                         continue
                     }
                     val text = segment.text
                     if (text.isEmpty()) {
-                        currentX += Emu(segment.widthEMU).toPx(dpi).value
+                        currentX += segment.widthEMU.toPx(dpi).value
                         continue
                     }
 
@@ -160,12 +160,12 @@ class TextRendererImpl(
                     // 를 모두 단일 책임으로 처리 (SRP 정합).
                     val paint = paintPool.acquirePaint(segment.format)
                     canvas.drawText(text, currentX, baselineY, paint)
-                    currentX += Emu(segment.widthEMU).toPx(dpi).value
+                    currentX += segment.widthEMU.toPx(dpi).value
                 }
             }
 
             // 다음 line advance.
-            currentTopY += Emu(line.lineHeight).toPx(dpi).value
+            currentTopY += line.lineHeight.toPx(dpi).value
         }
     }
 
@@ -215,16 +215,16 @@ class TextRendererImpl(
         paintPool: PaintPool
     ) {
         val dpi = mediaContext.dpi
-        val gapPx = Emu(line.justifyGap).toPx(dpi).value
+        val gapPx = line.justifyGap.toPx(dpi).value
         val starts = line.justifyUnitStarts
-        val lineVisualEndX = lineStartX + Emu(line.visualWidth).toPx(dpi).value
-        var segmentStartEmu = 0L
+        val lineVisualEndX = lineStartX + line.visualWidth.toPx(dpi).value
+        var segmentStartEmu = Emu.ZERO
         var segmentStartChar = 0
         for ((segmentIndex, segment) in line.segments.withIndex()) {
             val segmentLength = segment.length
             // segment 시작 이하에서 시작하는 단위 수 — starts 가 오름차순이라 segment 안쪽 첫 단위 시작의 인덱스이기도 하다
             val unitsBeforeSegment = starts.count { it <= segmentStartChar }
-            val segmentX = lineStartX + Emu(segmentStartEmu).toPx(dpi).value + gapPx * unitsBeforeSegment
+            val segmentX = lineStartX + segmentStartEmu.toPx(dpi).value + gapPx * unitsBeforeSegment
             if (segment.formula != null) {
                 // 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
                 drawFormula(canvas, segment, segmentX, baselineY, mediaContext, paintPool)
@@ -270,13 +270,13 @@ class TextRendererImpl(
                     val segmentEndX = if (segmentIndex == line.segments.lastIndex) {
                         lineVisualEndX
                     } else {
-                        lineStartX + Emu(segmentStartEmu + segment.widthEMU).toPx(dpi).value +
+                        lineStartX + (segmentStartEmu + segment.widthEMU).toPx(dpi).value +
                             gapPx * starts.count { it <= segmentStartChar + segmentLength }
                     }
                     for (decoration in decorations) {
-                        val top = baselineY + decoration.offsetFromBaselinePx
+                        val top = baselineY + decoration.offsetFromBaselinePx.value
                         decorationPaint.color = decoration.color
-                        canvas.drawRect(segmentX, top, segmentEndX, top + decoration.thicknessPx, decorationPaint)
+                        canvas.drawRect(segmentX, top, segmentEndX, top + decoration.thicknessPx.value, decorationPaint)
                     }
                 }
             }

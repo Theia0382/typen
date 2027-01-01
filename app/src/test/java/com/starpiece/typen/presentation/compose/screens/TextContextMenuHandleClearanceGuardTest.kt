@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -178,7 +179,7 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
 
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId = page.id, rects = listOf(rect)))
-        layoutEngine.stubCaretPosition = CaretPosition(pageId = page.id, rect = rect, baselineOffsetEmu = 0L)
+        layoutEngine.stubCaretPosition = CaretPosition(pageId = page.id, rect = rect, baselineOffsetEmu = Emu(0L))
 
         var request by mutableStateOf<TextContextMenuRequest>(TextContextMenuRequest.Selection)
 

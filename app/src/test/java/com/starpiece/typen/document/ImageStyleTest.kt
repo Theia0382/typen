@@ -38,7 +38,7 @@ class ImageStyleTest {
 
     @Test
     fun `withBorder sets border line style`() {
-        val border = LineStyle(color = 0xFFFF0000.toInt(), width = 3.0f)
+        val border = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(3.0f))
 
         val style = ImageStyle.DEFAULT.withBorder(border)
 
@@ -64,7 +64,7 @@ class ImageStyleTest {
         val bordered = ImageStyle(
             border = LineStyle(
                 color = 0xFF000000.toInt(),
-                width = 5.0f,
+                width = Pt(5.0f),
                 dashPattern = LineDash.DASH
             )
         )
@@ -72,33 +72,33 @@ class ImageStyleTest {
         val style = bordered.withBorderColor(0xFF00FF00.toInt())
 
         assertThat(style.border?.color).isEqualTo(0xFF00FF00.toInt())
-        assertThat(style.border?.width).isEqualTo(5.0f)
+        assertThat(style.border?.width?.value).isEqualTo(5.0f)
         assertThat(style.border?.dashPattern).isEqualTo(LineDash.DASH)
     }
 
     @Test
     fun `withBorderWidth changes width only on existing border`() {
         val bordered = ImageStyle(
-            border = LineStyle(color = 0xFF0000FF.toInt(), width = 2.0f)
+            border = LineStyle(color = 0xFF0000FF.toInt(), width = Pt(2.0f))
         )
 
-        val style = bordered.withBorderWidth(7.5f)
+        val style = bordered.withBorderWidth(Pt(7.5f))
 
-        assertThat(style.border?.width).isEqualTo(7.5f)
+        assertThat(style.border?.width?.value).isEqualTo(7.5f)
         assertThat(style.border?.color).isEqualTo(0xFF0000FF.toInt())
     }
 
     @Test
     fun `withBorderDash changes dash pattern only on existing border`() {
         val bordered = ImageStyle(
-            border = LineStyle(color = 0xFF0000FF.toInt(), width = 4.0f)
+            border = LineStyle(color = 0xFF0000FF.toInt(), width = Pt(4.0f))
         )
 
         val style = bordered.withBorderDash(LineDash.DOT)
 
         assertThat(style.border?.dashPattern).isEqualTo(LineDash.DOT)
         assertThat(style.border?.color).isEqualTo(0xFF0000FF.toInt())
-        assertThat(style.border?.width).isEqualTo(4.0f)
+        assertThat(style.border?.width?.value).isEqualTo(4.0f)
     }
 
     // ========================================================================
@@ -112,7 +112,7 @@ class ImageStyleTest {
         assertThat(style.border).isEqualTo(
             LineStyle(
                 color = 0xFFFF0000.toInt(),
-                width = 2.0f,
+                width = Pt(2.0f),
                 dashPattern = LineDash.SOLID,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -122,12 +122,12 @@ class ImageStyleTest {
 
     @Test
     fun `withBorderWidth on no border activates default LineStyle with width`() {
-        val style = ImageStyle.DEFAULT.withBorderWidth(6.0f)
+        val style = ImageStyle.DEFAULT.withBorderWidth(Pt(6.0f))
 
         assertThat(style.border).isEqualTo(
             LineStyle(
                 color = 0xFF000000.toInt(),
-                width = 6.0f,
+                width = Pt(6.0f),
                 dashPattern = LineDash.SOLID,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -142,7 +142,7 @@ class ImageStyleTest {
         assertThat(style.border).isEqualTo(
             LineStyle(
                 color = 0xFF000000.toInt(),
-                width = 2.0f,
+                width = Pt(2.0f),
                 dashPattern = LineDash.DASH,
                 capStyle = LineCap.ROUND,
                 joinStyle = LineJoin.ROUND
@@ -175,7 +175,7 @@ class ImageStyleTest {
 
     @Test
     fun `withCrop preserves existing border`() {
-        val border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f, dashPattern = LineDash.DASH)
+        val border = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(3.0f), dashPattern = LineDash.DASH)
         val bordered = ImageStyle(border = border)
 
         val style = bordered.withCrop(ImageCrop(left = 0.2f, top = 0.2f, right = 0.8f, bottom = 0.8f))
@@ -204,7 +204,7 @@ class ImageStyleTest {
 
         original.withBorder(LineStyle())
         original.withBorderColor(0xFFFF0000.toInt())
-        original.withBorderWidth(9.0f)
+        original.withBorderWidth(Pt(9.0f))
         original.withBorderDash(LineDash.DOT)
 
         assertThat(original.border).isNull()

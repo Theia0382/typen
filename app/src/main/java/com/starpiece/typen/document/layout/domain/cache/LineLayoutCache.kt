@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.cache
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.document.ParagraphLineLayout
 
@@ -74,7 +75,7 @@ internal class LineLayoutCache(private val maxEntries: Int) {
      */
     data class Key(
         val paragraphId: ParagraphId,
-        val contentWidthEmu: Long,
+        val contentWidthEmu: Emu,
         val contentHash: Int
     )
 

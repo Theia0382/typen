@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Emu
 import androidx.lifecycle.ViewModel
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.document.StrokePointSource
@@ -433,7 +435,7 @@ class HandwritingViewModel(
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): NewStroke = StrokeElement.create(points, penType, color, baseWidth)
+    ): NewStroke = StrokeElement.create(points, penType, color, Pt(baseWidth))
 
     /**
      * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
@@ -448,7 +450,7 @@ class HandwritingViewModel(
     ): Boolean {
         // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
-        val reach = radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth)
+        val reach = radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth).value
         val eraserBounds = RectEMU(
             left = centerX - reach,
             top = centerY - reach,
@@ -482,10 +484,10 @@ class HandwritingViewModel(
         if (points.size < 2) return false
 
         for (i in 0 until points.size - 1) {
-            val inkHalfWidth = maxOf(
+            val inkHalfWidth = Emu.max(
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i)),
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i + 1))
-            )
+            ).value
 
             if (segmentIntersectsCircle(
                     points.xEmu(i), points.yEmu(i),

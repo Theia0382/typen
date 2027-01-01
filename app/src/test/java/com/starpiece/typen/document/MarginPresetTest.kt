@@ -37,48 +37,48 @@ class MarginPresetTest {
 
     @Test
     fun `WIDE leftEMU equals 1_371_600`() {
-        assertThat(MarginPreset.WIDE.leftEMU).isEqualTo(1_371_600)
+        assertThat(MarginPreset.WIDE.leftEMU.value).isEqualTo(1_371_600)
     }
 
     @Test
     fun `WIDE topEMU equals 1_440_000`() {
-        assertThat(MarginPreset.WIDE.topEMU).isEqualTo(1_440_000)
+        assertThat(MarginPreset.WIDE.topEMU.value).isEqualTo(1_440_000)
     }
 
     @Test
     fun `WIDE rightEMU equals 1_371_600`() {
-        assertThat(MarginPreset.WIDE.rightEMU).isEqualTo(1_371_600)
+        assertThat(MarginPreset.WIDE.rightEMU.value).isEqualTo(1_371_600)
     }
 
     @Test
     fun `WIDE bottomEMU equals 1_440_000`() {
-        assertThat(MarginPreset.WIDE.bottomEMU).isEqualTo(1_440_000)
+        assertThat(MarginPreset.WIDE.bottomEMU.value).isEqualTo(1_440_000)
     }
 
     // ===== 대칭 entry 회귀 방지 =====
 
     @Test
     fun `NORMAL has all four sides equal to 1_440_000`() {
-        assertThat(MarginPreset.NORMAL.leftEMU).isEqualTo(1_440_000)
-        assertThat(MarginPreset.NORMAL.topEMU).isEqualTo(1_440_000)
-        assertThat(MarginPreset.NORMAL.rightEMU).isEqualTo(1_440_000)
-        assertThat(MarginPreset.NORMAL.bottomEMU).isEqualTo(1_440_000)
+        assertThat(MarginPreset.NORMAL.leftEMU.value).isEqualTo(1_440_000)
+        assertThat(MarginPreset.NORMAL.topEMU.value).isEqualTo(1_440_000)
+        assertThat(MarginPreset.NORMAL.rightEMU.value).isEqualTo(1_440_000)
+        assertThat(MarginPreset.NORMAL.bottomEMU.value).isEqualTo(1_440_000)
     }
 
     @Test
     fun `NARROW has all four sides equal to 457_200`() {
-        assertThat(MarginPreset.NARROW.leftEMU).isEqualTo(457_200)
-        assertThat(MarginPreset.NARROW.topEMU).isEqualTo(457_200)
-        assertThat(MarginPreset.NARROW.rightEMU).isEqualTo(457_200)
-        assertThat(MarginPreset.NARROW.bottomEMU).isEqualTo(457_200)
+        assertThat(MarginPreset.NARROW.leftEMU.value).isEqualTo(457_200)
+        assertThat(MarginPreset.NARROW.topEMU.value).isEqualTo(457_200)
+        assertThat(MarginPreset.NARROW.rightEMU.value).isEqualTo(457_200)
+        assertThat(MarginPreset.NARROW.bottomEMU.value).isEqualTo(457_200)
     }
 
     @Test
     fun `CUSTOM has all four sides equal to zero`() {
-        assertThat(MarginPreset.CUSTOM.leftEMU).isEqualTo(0)
-        assertThat(MarginPreset.CUSTOM.topEMU).isEqualTo(0)
-        assertThat(MarginPreset.CUSTOM.rightEMU).isEqualTo(0)
-        assertThat(MarginPreset.CUSTOM.bottomEMU).isEqualTo(0)
+        assertThat(MarginPreset.CUSTOM.leftEMU.value).isEqualTo(0)
+        assertThat(MarginPreset.CUSTOM.topEMU.value).isEqualTo(0)
+        assertThat(MarginPreset.CUSTOM.rightEMU.value).isEqualTo(0)
+        assertThat(MarginPreset.CUSTOM.bottomEMU.value).isEqualTo(0)
     }
 
     // ===== fromMargins (left, top, right, bottom) 시그니처 정합 =====
@@ -86,10 +86,10 @@ class MarginPresetTest {
     @Test
     fun `fromMargins matches NORMAL when all sides are 1_440_000`() {
         val preset = MarginPreset.fromMargins(
-            left = 1_440_000,
-            top = 1_440_000,
-            right = 1_440_000,
-            bottom = 1_440_000
+            left = Emu(1_440_000),
+            top = Emu(1_440_000),
+            right = Emu(1_440_000),
+            bottom = Emu(1_440_000)
         )
         assertThat(preset).isEqualTo(MarginPreset.NORMAL)
     }
@@ -97,10 +97,10 @@ class MarginPresetTest {
     @Test
     fun `fromMargins matches NARROW when all sides are 457_200`() {
         val preset = MarginPreset.fromMargins(
-            left = 457_200,
-            top = 457_200,
-            right = 457_200,
-            bottom = 457_200
+            left = Emu(457_200),
+            top = Emu(457_200),
+            right = Emu(457_200),
+            bottom = Emu(457_200)
         )
         assertThat(preset).isEqualTo(MarginPreset.NARROW)
     }
@@ -108,10 +108,10 @@ class MarginPresetTest {
     @Test
     fun `fromMargins matches WIDE when left and right are 1_371_600 and top and bottom are 1_440_000`() {
         val preset = MarginPreset.fromMargins(
-            left = 1_371_600,
-            top = 1_440_000,
-            right = 1_371_600,
-            bottom = 1_440_000
+            left = Emu(1_371_600),
+            top = Emu(1_440_000),
+            right = Emu(1_371_600),
+            bottom = Emu(1_440_000)
         )
         assertThat(preset).isEqualTo(MarginPreset.WIDE)
     }
@@ -119,10 +119,10 @@ class MarginPresetTest {
     @Test
     fun `fromMargins returns CUSTOM when values do not match any preset`() {
         val preset = MarginPreset.fromMargins(
-            left = 0,
-            top = 1,
-            right = 2,
-            bottom = 3
+            left = Emu(0),
+            top = Emu(1),
+            right = Emu(2),
+            bottom = Emu(3)
         )
         assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
     }
@@ -135,10 +135,10 @@ class MarginPresetTest {
     @Test
     fun `fromMargins Long overload returns CUSTOM when left exceeds Int range without narrowing collision`() {
         val preset = MarginPreset.fromMargins(
-            left = 1_440_000L + 4_294_967_296L,
-            top = 1_440_000L,
-            right = 1_440_000L,
-            bottom = 1_440_000L
+            left = Emu(1_440_000L + 4_294_967_296L),
+            top = Emu(1_440_000L),
+            right = Emu(1_440_000L),
+            bottom = Emu(1_440_000L)
         )
         assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
     }

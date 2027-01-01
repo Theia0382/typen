@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.Rect
@@ -196,8 +197,8 @@ class DefaultPageRendererTest : BaseTest() {
         paraIndex = paraIndex,
         paragraphId = paragraphId,
         visibleLines = visibleLines,
-        topYInContent = topYInContent,
-        partialHeight = partialHeight
+        topYInContent = Emu(topYInContent),
+        partialHeight = Emu(partialHeight)
     )
 
     /**
@@ -674,7 +675,7 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val strokeElement = makeStrokeElement(id = "stroke-clip-wide", zOrder = 0)
-        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val wideContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
         every { layoutEngine.computeContentArea(widePageSettings) } returns wideContentArea
         val page = PermanentPage(
@@ -722,7 +723,7 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val strokeElement = makeStrokeElement(id = "stroke-clip-square", zOrder = 0)
-        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L)))
         val squareContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 5_760_000L, bottom = 5_760_000L)
         every { layoutEngine.computeContentArea(squarePageSettings) } returns squareContentArea
         val page = PermanentPage(
@@ -893,8 +894,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
-            margins = PageMargins(left = 1_440_000L, top = 3_168_000L, right = 1_440_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
+            margins = PageMargins(left = Emu(1_440_000L), top = Emu(3_168_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         )
         // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
         // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
@@ -964,8 +965,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val paragraphId = ParagraphId.generate()
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L),
-            margins = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 880_000L, bottom = 1_440_000L)
+            pageSize = PageSize(widthEmu = Emu(3_600_000L), heightEmu = Emu(3_600_000L)),
+            margins = PageMargins(left = Emu(2_000_000L), top = Emu(1_440_000L), right = Emu(880_000L), bottom = Emu(1_440_000L))
         )
         // setUp() 의 기본 stub 은 pageSettings 무관 A4 contentArea 를 반환한다 — 이 페이지
         // 전용 contentArea 로 override 한다(선례: dprClip1_wideA4/square 테스트).
@@ -1439,15 +1440,15 @@ class DefaultPageRendererTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = 0L,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(0L),
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
         // registry 등록 (stub 은 [setUp] 의 단일 stub).
         // MockK + inline value class 호환성 우회 (위 [lineLayoutRegistry] docstring 참조).
@@ -1463,15 +1464,15 @@ class DefaultPageRendererTest : BaseTest() {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toLong(),
-            width = width,
+            lineHeight = Emu(totalHeight),
+            baselineOffset = Emu((totalHeight * 0.8).toLong()),
+            width = Emu(width),
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(singleLine),
-            totalHeight = totalHeight
+            totalHeight = Emu(totalHeight)
         )
         lineLayoutRegistry[paragraphId.raw] = lineLayout
     }

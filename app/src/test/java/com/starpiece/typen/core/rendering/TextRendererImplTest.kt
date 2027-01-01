@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.LineInfo
 import com.starpiece.typen.document.LineSegment
 import com.starpiece.typen.document.ParagraphLineLayout
@@ -94,7 +95,7 @@ class TextRendererImplTest : BaseTest() {
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = emptyList(),
-            totalHeight = 0L
+            totalHeight = Emu(0L)
         )
 
         renderer.renderParagraph(
@@ -418,16 +419,16 @@ class TextRendererImplTest : BaseTest() {
         val line = LineInfo(
             lineIndex = 0,
             segments = listOf(segment),
-            lineHeight = lineHeight,
-            baselineOffset = (lineHeight * 0.8).toLong(),
-            width = lineWidthEmu,
+            lineHeight = Emu(lineHeight),
+            baselineOffset = Emu((lineHeight * 0.8).toLong()),
+            width = Emu(lineWidthEmu),
             endCharOffset = run.text.length,
-            startX = startXEmu
+            startX = Emu(startXEmu)
         )
         return ParagraphLineLayout(
             paragraphId = paragraphId.raw,
             lines = listOf(line),
-            totalHeight = lineHeight
+            totalHeight = Emu(lineHeight)
         )
     }
 
@@ -455,11 +456,11 @@ class TextRendererImplTest : BaseTest() {
             return LineInfo(
                 lineIndex = index,
                 segments = listOf(segment),
-                lineHeight = lineHeightEmu,
-                baselineOffset = baselineOffsetEmu,
-                width = widthEmu,
+                lineHeight = Emu(lineHeightEmu),
+                baselineOffset = Emu(baselineOffsetEmu),
+                width = Emu(widthEmu),
                 endCharOffset = run.text.length,
-                startX = startXsEmu[index]
+                startX = Emu(startXsEmu[index])
             )
         }
 

@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -53,7 +55,7 @@ class PageElementTranslatedIntoPageTest {
         val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L))
-        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_452_700L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = Emu(-2_452_700L)))
         assertThat(placed.id).isEqualTo(shape.id)
         assertThat(placed.bounds).isEqualTo(RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L))
         assertThat(placed.geometry).isSameInstanceAs(geometry)
@@ -81,7 +83,7 @@ class PageElementTranslatedIntoPageTest {
         val placed = DefaultElementPageTranslation().translatedIntoPage(image, page) as ImageElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(500_000L, 8_692_000L, 2_500_000L, 10_692_000L))
-        assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = -308_000L, scaleX = 2f, scaleY = 2f))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = Emu(-308_000L), scaleX = 2f, scaleY = 2f))
         assertThat(placed.id).isEqualTo(image.id)
         assertThat(placed.bounds).isEqualTo(RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L))
         assertThat(placed.body.raw).isEqualTo("media/fixture.png")
@@ -162,12 +164,12 @@ class PageElementTranslatedIntoPageTest {
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L))),
-            style = ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f))
+            style = ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f)))
         )
 
         val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
         assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_509_200L, 1_000_000L, 7_509_200L, 2_000_000L))
-        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_490_800L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = Emu(-2_490_800L)))
     }
 }

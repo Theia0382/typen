@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -430,7 +431,7 @@ class EraserTipRoutingTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,

@@ -316,7 +316,7 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
                     val body = bodies.peek(element.body)
-                    val key = RevealGlowKey(body, element.lod, element.penType, element.baseWidth, dpi)
+                    val key = RevealGlowKey(body, element.lod, element.penType, element.baseWidth.value, dpi)
                     val fillPath = glowCache.obtain(key) {
                         spreadStrokeGlow(element, body, dpi, strokePathGenerator)
                     }
@@ -366,14 +366,14 @@ private fun spreadStrokeGlow(
     strokePathGenerator: StrokePathGenerator
 ): Path? {
     val points = strokePointsToDraw(element, body, lodAllowed = true, origin = STROKE_LOCAL_ORIGIN)
-    val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, Path())
+    val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth.value, strokePathGenerator, Path())
         ?: return null
     return if (element.penType == PenType.PRESSURE_PEN) {
         revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, Pt(REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
     } else {
         val profile = element.penType.profile
         val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
-        revealGlowFillPath(path, Paint.Style.STROKE, Pt(inkWidth + REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
+        revealGlowFillPath(path, Paint.Style.STROKE, Pt(inkWidth.value + REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
     }
 }
 

@@ -23,7 +23,7 @@ class LayoutConstantsTest {
 
     @Test
     fun `DEFAULT_LINE_HEIGHT_PT should equal 14f`() {
-        assertThat(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).isEqualTo(14.0f)
+        assertThat(LayoutConstants.DEFAULT_LINE_HEIGHT_PT.value).isEqualTo(14.0f)
     }
 
     // ========================================================================

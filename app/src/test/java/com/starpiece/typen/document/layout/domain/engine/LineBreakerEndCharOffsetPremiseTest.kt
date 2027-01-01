@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.ParagraphFormat
@@ -46,7 +47,7 @@ class LineBreakerEndCharOffsetPremiseTest : BaseTest() {
         val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = Emu(400_000L))
 
         // Then: 손으로 유도한 4/4/3 분할 — 독립 리터럴.
         assertThat(layout.lines).hasSize(3)
@@ -75,7 +76,7 @@ class LineBreakerEndCharOffsetPremiseTest : BaseTest() {
         val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = Emu(400_000L))
 
         // Then: run 경계와 무관하게 같은 4/4/3 분할 — 독립 리터럴.
         assertThat(layout.lines).hasSize(3)
@@ -107,13 +108,13 @@ class LineBreakerEndCharOffsetPremiseTest : BaseTest() {
         // Given: "ABCDEFGHIJK" 단일 Run, firstLineIndent == contentWidthEmu = 400,000.
         val paragraph = Paragraph(
             id = ParagraphId.generate(),
-            format = ParagraphFormat(firstLineIndent = 400_000L),
+            format = ParagraphFormat(firstLineIndent = Emu(400_000L)),
             runs = listOf(Run(id = RunId.generate(), text = "ABCDEFGHIJK", format = TextFormat()))
         )
         val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = Emu(400_000L))
 
         // Then: line 0 은 비말단 0자 줄, 이어지는 3개 line 이 4/4/3 — 독립 리터럴.
         assertThat(layout.lines).hasSize(4)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Pt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -418,7 +419,7 @@ fun InsertTab(
             //   Image 선택으로 패널이 전환되면 본 섹션이 composition 에서 떠나며 진행 중
             //   drag state 도 함께 소멸한다 — 전환 시 잔존 drag 없음.
             var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
-            val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+            val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width.value
             // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
             //   부르므로 바깥 래치가 취소를 먼저 관찰한다.
             val widthCancelLatch = rememberSystemPointerCancelLatch()
@@ -446,7 +447,7 @@ fun InsertTab(
                 onValueChangeFinished = {
                     if (!widthCancelLatch.takeCancelled()) {
                         draggingWidth?.let { width ->
-                            onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
+                            onShapeStyleChanged(currentShapeStyle.withLineWidth(Pt(snappedWidth(width))))  // commit 1회
                         }
                     }
                     draggingWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
@@ -650,7 +651,7 @@ private fun ImageBorderSection(
         //   selectedImageStyle 을 remember key 로 사용 — 외부 base 변경(선택 해제/전환,
         //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
         var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }
-        val displayedBorderWidth = draggingBorderWidth ?: borderLine.width
+        val displayedBorderWidth = draggingBorderWidth ?: borderLine.width.value
         // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다(선 두께 Slider 와 같은 래치).
         val borderWidthCancelLatch = rememberSystemPointerCancelLatch()
 
@@ -677,7 +678,7 @@ private fun ImageBorderSection(
             onValueChangeFinished = {
                 if (!borderWidthCancelLatch.takeCancelled()) {
                     draggingBorderWidth?.let { width ->
-                        onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
+                        onImageStyleChanged(selectedImageStyle.withBorderWidth(Pt(snappedWidth(width))))  // commit 1회
                     }
                 }
                 draggingBorderWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
@@ -912,7 +913,7 @@ fun InsertTabLinePreview() {
         InsertTab(
             currentInputMode = InputMode.TextInput,
             selectedShapeType = ShapeType.LINE,
-            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(3f),
+            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(Pt(3f)),
             onShapeTypeChanged = {},
             onShapeStyleChanged = {},
             onFocusClaimChanged = {}
@@ -935,7 +936,7 @@ fun InsertTabEllipseFillPreview() {
             selectedShapeType = ShapeType.ELLIPSE,
             currentShapeStyle = ShapeStyle.DEFAULT
                 .withLineColor(ShapeColors.RED)
-                .withLineWidth(4f)
+                .withLineWidth(Pt(4f))
                 .withDashPattern(LineDash.DASH)
                 .withFillColor(0xFFFFCDD2.toInt()),  // 연한 빨강
             onShapeTypeChanged = {},
@@ -960,7 +961,7 @@ fun InsertTabArrowDashPreview() {
             selectedShapeType = ShapeType.ARROW,
             currentShapeStyle = ShapeStyle.DEFAULT
                 .withLineColor(ShapeColors.GREEN)
-                .withLineWidth(5f)
+                .withLineWidth(Pt(5f))
                 .withDashPattern(LineDash.DASH_DOT),
             onShapeTypeChanged = {},
             onShapeStyleChanged = {},
@@ -980,7 +981,7 @@ fun InsertTabDarkPreview() {
         InsertTab(
             currentInputMode = InputMode.ShapeDrawing,
             selectedShapeType = ShapeType.POLYGON,
-            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(6f),
+            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(Pt(6f)),
             onShapeTypeChanged = {},
             onShapeStyleChanged = {},
             onFocusClaimChanged = {}
@@ -1001,7 +1002,7 @@ fun InsertTabTextBoxFillPreview() {
             selectedShapeType = ShapeType.TEXT_BOX,
             currentShapeStyle = ShapeStyle.DEFAULT
                 .withLineColor(ShapeColors.BLACK)
-                .withLineWidth(2f)
+                .withLineWidth(Pt(2f))
                 .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
             onShapeTypeChanged = {},
             onShapeStyleChanged = {},
@@ -1031,7 +1032,7 @@ fun InsertTabImageSelectedPreview() {
             selectedImageStyle = ImageStyle(
                 border = LineStyle(
                     color = ShapeColors.RED,
-                    width = 3f,
+                    width = Pt(3f),
                     dashPattern = LineDash.DASH
                 )
             ),

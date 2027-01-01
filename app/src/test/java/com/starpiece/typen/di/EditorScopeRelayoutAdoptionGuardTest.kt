@@ -1,5 +1,6 @@
 package com.starpiece.typen.di
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.BodyStore
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -269,7 +270,7 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
             val lineLayout = deps.layoutEngine.getLineLayout(
                 document = vm.document.value,
                 paragraphId = paragraph.id,
-                contentWidthEmu = contentWidthEmu
+                contentWidthEmu = Emu(contentWidthEmu)
             )
             assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
                 .that(lineLayout).isNotNull()

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.fixtures
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -956,7 +957,7 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout? {
         // 정합 — contentWidthEmu: Int → Long 격상.
         error("StubLayoutEngine.getLineLayout must not be called from EditorEngineImpl tests")
@@ -1158,14 +1159,14 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor? {
         resolveVerticalNeighborCalls.add(
             ResolveVerticalNeighborCall(
                 paragraphId = paragraphId,
                 charOffset = charOffset,
                 direction = direction,
-                goalXInContent = goalXInContent,
+                goalXInContent = goalXInContent.value,
                 affinity = affinity
             )
         )

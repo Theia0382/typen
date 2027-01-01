@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -130,8 +131,8 @@ class LayoutEngineImplHitTestTest {
      * 매우 큰 PageSettings — 모든 paragraph 가 fit. margins = 0 으로 contentArea = pageSize 전체.
      */
     private fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -139,16 +140,16 @@ class LayoutEngineImplHitTestTest {
      * height = lineHeight × 2 = 100,000 EMU → 2 line / page.
      */
     private fun smallPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
      * margins 검사용 PageSettings — top / left = 1,000,000 EMU 의 contentArea 안쪽 시작점.
      */
     private fun marginedPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(1_000_000L), right = Emu(0L), bottom = Emu(0L), left = Emu(1_000_000L))
     )
 
     private fun newStrokeOverlay(
@@ -435,8 +436,8 @@ class LayoutEngineImplHitTestTest {
         val engine = newEngine()
         val paragraph = paragraphWith("Hello")
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_070_000L),
-            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 40_000L, left = 1_000_000L)
+            pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(1_070_000L)),
+            margins = PageMargins(top = Emu(1_000_000L), right = Emu(0L), bottom = Emu(40_000L), left = Emu(1_000_000L))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -481,8 +482,8 @@ class LayoutEngineImplHitTestTest {
         val engine = newEngine()
         val paragraph = paragraphWith("Hello")
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 1_003_000L, heightEmu = 10_000_000L),
-            margins = PageMargins(top = 0L, right = 1_000L, bottom = 0L, left = 1_000_000L)
+            pageSize = PageSize(widthEmu = Emu(1_003_000L), heightEmu = Emu(10_000_000L)),
+            margins = PageMargins(top = Emu(0L), right = Emu(1_000L), bottom = Emu(0L), left = Emu(1_000_000L))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -534,8 +535,8 @@ class LayoutEngineImplHitTestTest {
         )
         val paragraph = paragraphWith("AB")
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 1_010_000L, heightEmu = 60_000L),
-            margins = PageMargins(top = 0L, right = 8_000L, bottom = 0L, left = 1_000_000L)
+            pageSize = PageSize(widthEmu = Emu(1_010_000L), heightEmu = Emu(60_000L)),
+            margins = PageMargins(top = Emu(0L), right = Emu(8_000L), bottom = Emu(0L), left = Emu(1_000_000L))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -576,12 +577,12 @@ class LayoutEngineImplHitTestTest {
         val engine = newEngine()
         val paragraph = Paragraph(
             id = ParagraphId.generate(),
-            format = ParagraphFormat(spaceBefore = -20_000L),
+            format = ParagraphFormat(spaceBefore = Emu(-20_000L)),
             runs = listOf(runWith("Hello"))
         )
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
-            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+            pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(10_000_000L)),
+            margins = PageMargins(top = Emu(1_000_000L), right = Emu(0L), bottom = Emu(0L), left = Emu(1_000_000L))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -625,17 +626,17 @@ class LayoutEngineImplHitTestTest {
         val engine = newEngine()
         val firstParagraph = Paragraph(
             id = ParagraphId.generate(),
-            format = ParagraphFormat(spaceBefore = -20_000L),
+            format = ParagraphFormat(spaceBefore = Emu(-20_000L)),
             runs = listOf(runWith("Hello"))
         )
         val secondParagraph = Paragraph(
             id = ParagraphId.generate(),
-            format = ParagraphFormat(spaceBefore = -100_000L),
+            format = ParagraphFormat(spaceBefore = Emu(-100_000L)),
             runs = listOf(runWith("World"))
         )
         val pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
-            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+            pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(10_000_000L)),
+            margins = PageMargins(top = Emu(1_000_000L), right = Emu(0L), bottom = Emu(0L), left = Emu(1_000_000L))
         )
         val page = PermanentPage(
             id = PageId.generate(),
@@ -995,7 +996,7 @@ class LayoutEngineImplHitTestTest {
         val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
         val shape = newShapeOverlay(
             bounds = baseBounds,
-            transform = ElementTransform(offsetX = 200000L)
+            transform = ElementTransform(offsetX = Emu(200000L))
         )
         val (document, pageId) = documentWithOverlay(shape)
 
@@ -1094,7 +1095,7 @@ class LayoutEngineImplHitTestTest {
         val baseBounds = RectEMU(left = 100000L, top = 100000L, right = 300000L, bottom = 300000L)
         val image = newImageOverlay(
             bounds = baseBounds,
-            transform = ElementTransform(offsetY = 200000L)
+            transform = ElementTransform(offsetY = Emu(200000L))
         )
         val (document, pageId) = documentWithOverlay(image)
 
@@ -1143,7 +1144,7 @@ class LayoutEngineImplHitTestTest {
         val engine = newEngine()
         val para = Paragraph(
             id = ParagraphId.generate(),
-            format = ParagraphFormat(spaceBefore = 30_000L),
+            format = ParagraphFormat(spaceBefore = Emu(30_000L)),
             runs = listOf(runWith("Hi"))
         )
         val page = PermanentPage(

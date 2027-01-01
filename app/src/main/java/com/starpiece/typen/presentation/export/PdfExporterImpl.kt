@@ -198,5 +198,5 @@ class PdfExporterImpl(
  * @return `(widthPt, heightPt)` — [PdfFormat.pageBoxPoint] 의 정수 반올림 결과
  */
 internal fun pdfPageSizePt(page: Page): Pair<Int, Int> =
-    PdfFormat.pageBoxPoint(page.pageSettings.pageSize.widthEmu) to
-        PdfFormat.pageBoxPoint(page.pageSettings.pageSize.heightEmu)
+    PdfFormat.pageBoxPoint(page.pageSettings.pageSize.widthEmu.value) to
+        PdfFormat.pageBoxPoint(page.pageSettings.pageSize.heightEmu.value)

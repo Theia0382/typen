@@ -86,7 +86,7 @@ import com.starpiece.typen.document.TextFormat
  * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 는
  * kotlinx.serialization 의 생략 필드 복원 의미론 전용 값이며, 문서 기본 서식과는
  * 별개입니다. [Document.Companion.createEmpty] 는 [TextFormat.DOCUMENT_DEFAULT]
- * (`TextFormat.DEFAULT_FONT_SIZE = 12f` 원천)를 사용하여 새 문서 생성 시 폰트 크기 12pt
+ * (`TextFormat.DEFAULT_FONT_SIZE = Pt(12f)` 원천)를 사용하여 새 문서 생성 시 폰트 크기 12pt
  * (UI / Editor SSoT) 가 자연 적용되도록 합니다.
  *
  * # 향후 createEmpty 호출처 (참고)

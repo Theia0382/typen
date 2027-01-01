@@ -98,7 +98,7 @@ class ElementDragAlignmentTest : BaseTest() {
     private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — mid-drag band-crossing 경계. */
-    private val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value
 
     @Before
     fun setUp() {
@@ -193,7 +193,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val ctx = grabContext(document, backgroundScope)
         ctx.selectShape(shape.id)
 
-        val pageWidthPx = Emu(PageSize.A4.widthEmu).toPx(dpi).value
+        val pageWidthPx = Emu(PageSize.A4.widthEmu.value).toPx(dpi).value
         val down = PointPx(pageWidthPx - 200f, 400f)
         val frames = listOf(
             down,
@@ -802,7 +802,7 @@ class ElementDragAlignmentTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

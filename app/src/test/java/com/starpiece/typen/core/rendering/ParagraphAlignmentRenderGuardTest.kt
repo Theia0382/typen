@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.document.layout.domain.testing.LayoutEngineV2Fixtures
 import com.starpiece.typen.document.layout.domain.testing.MockTextMeasurement
@@ -70,7 +71,7 @@ class ParagraphAlignmentRenderGuardTest : BaseTest() {
     private fun para(alignment: TextAlignment = TextAlignment.LEFT, firstLineIndent: Long = 0L, lineSpacing: Float = 1.0f): Paragraph =
         LayoutEngineV2Fixtures.paragraph(
             text = "abcd",
-            format = ParagraphFormat(alignment = alignment, firstLineIndent = firstLineIndent, lineSpacing = lineSpacing)
+            format = ParagraphFormat(alignment = alignment, firstLineIndent = Emu(firstLineIndent), lineSpacing = lineSpacing)
         )
 
     private fun docOf(paragraph: Paragraph): Document =
@@ -78,8 +79,8 @@ class ParagraphAlignmentRenderGuardTest : BaseTest() {
             pages = listOf(
                 LayoutEngineV2Fixtures.permanentPage(
                     pageSettings = PageSettings(
-                        pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 3_000_000L),
-                        margins = PageMargins(top = 0L, right = 571_500L, bottom = 0L, left = 571_500L)
+                        pageSize = PageSize(widthEmu = Emu(2_286_000L), heightEmu = Emu(3_000_000L)),
+                        margins = PageMargins(top = Emu(0L), right = Emu(571_500L), bottom = Emu(0L), left = Emu(571_500L))
                     ),
                     paragraphs = listOf(paragraph)
                 )

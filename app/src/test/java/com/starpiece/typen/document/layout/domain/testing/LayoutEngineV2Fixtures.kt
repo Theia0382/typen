@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.model.EphemeralPage
@@ -147,8 +148,8 @@ object LayoutEngineV2Fixtures {
         widthEmu: Long = 100_000L,
         heightEmu: Long = 200_000L
     ): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -158,7 +159,7 @@ object LayoutEngineV2Fixtures {
      */
     fun pageSettingsZeroMargin(): PageSettings = PageSettings(
         pageSize = PageSize.A4,
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -455,8 +456,8 @@ object LayoutEngineV2Fixtures {
         delegate.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
         val page = permanentPage(
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 400_000L, heightEmu = 120_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(400_000L), heightEmu = Emu(120_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             paragraphs = listOf(para)
         )
@@ -557,7 +558,7 @@ class MockSingleLineBreaker(
 ) : ILineBreaker {
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val firstRun = paragraph.runs.firstOrNull()
@@ -576,13 +577,13 @@ class MockSingleLineBreaker(
                 LineInfo(
                     lineIndex = 0,
                     segments = listOfNotNull(segment),
-                    lineHeight = singleLineHeight,
-                    baselineOffset = (singleLineHeight * 0.8).toLong(),
-                    width = textLength * 1_000L,
+                    lineHeight = Emu(singleLineHeight),
+                    baselineOffset = Emu((singleLineHeight * 0.8).toLong()),
+                    width = Emu(textLength * 1_000L),
                     endCharOffset = textLength
                 )
             ),
-            totalHeight = singleLineHeight
+            totalHeight = Emu(singleLineHeight)
         )
     }
 }
@@ -616,7 +617,7 @@ class MockMultiLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val charsPerLine = if (textLength > 0) {
@@ -629,16 +630,16 @@ class MockMultiLineBreaker(
             LineInfo(
                 lineIndex = i,
                 segments = emptyList(),
-                lineHeight = lineHeight,
-                baselineOffset = (lineHeight * 0.8).toLong(),
-                width = charsPerLine * 1_000L,
+                lineHeight = Emu(lineHeight),
+                baselineOffset = Emu((lineHeight * 0.8).toLong()),
+                width = Emu(charsPerLine * 1_000L),
                 endCharOffset = endChar
             )
         }
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = lines,
-            totalHeight = lineHeight * linesPerParagraph
+            totalHeight = Emu(lineHeight * linesPerParagraph)
         )
     }
 }
@@ -670,22 +671,22 @@ class MockVaryingLineWidthBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         val lines = widths.mapIndexed { index, width ->
             LineInfo(
                 lineIndex = index,
                 segments = emptyList(),
-                lineHeight = lineHeight,
-                baselineOffset = (lineHeight * 0.8).toLong(),
-                width = width,
+                lineHeight = Emu(lineHeight),
+                baselineOffset = Emu((lineHeight * 0.8).toLong()),
+                width = Emu(width),
                 endCharOffset = index + 1
             )
         }
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = lines,
-            totalHeight = lineHeight * widths.size
+            totalHeight = Emu(lineHeight * widths.size)
         )
     }
 }
@@ -715,7 +716,7 @@ class CountingLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout {
         callCount++
         return delegate.calculateLineLayout(paragraph, contentWidthEmu)
@@ -735,8 +736,8 @@ class CountingLineBreaker(
  * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
  * - [getTextHeight] → 50,000L (50,000 EMU)
  * - [getBaselineOffset] → 40,000L (40,000 EMU)
- * - [breakText] → 폭 인지 — `min(end - start, floor(maxWidthEmu / 1,000))` (1 char = 1,000 EMU,
- *   `maxWidthEmu <= 0` 이면 0). `measureTextWidth` / [segmentedLineLayout] 의 widthEMU 산식과
+ * - [breakText] → 폭 인지 — `min(end - start, floor(maxWidth.value / 1,000))` (1 char = 1,000 EMU,
+ *   `maxWidth <= 0` 이면 0). `measureTextWidth` / [segmentedLineLayout] 의 widthEMU 산식과
  *   동일한 W = 1,000 EMU 라 X → offset 역매핑 오라클이 성립한다.
  *
  * # Domain Layer 순수성
@@ -754,26 +755,26 @@ class MockTextMeasurement : TextMeasurement {
     override fun measureTextWidth(
         format: TextFormat,
         text: String
-    ): Long = text.length * 1_000L
+    ): Emu = Emu(text.length * 1_000L)
 
     override fun measureTextWidth(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int
-    ): Long = (end - start) * 1_000L
+    ): Emu = Emu((end - start) * 1_000L)
 
-    override fun getTextHeight(format: TextFormat): Long = 50_000L
+    override fun getTextHeight(format: TextFormat): Emu = Emu(50_000L)
 
-    override fun getBaselineOffset(format: TextFormat): Long = 40_000L
+    override fun getBaselineOffset(format: TextFormat): Emu = Emu(40_000L)
 
     override fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthEmu: Long
-    ): Int = minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
+        maxWidth: Emu
+    ): Int = minOf(end - start, (maxWidth.value / 1_000L).toInt().coerceAtLeast(0))
 }
 
 /**
@@ -806,7 +807,7 @@ class RegistryLineBreaker : ILineBreaker {
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout = registry[paragraph.id]
         ?: error("RegistryLineBreaker: no registered layout for paragraph ${paragraph.id.raw}")
 }
@@ -876,16 +877,16 @@ fun segmentedLineLayout(
             } else {
                 emptyList()
             },
-            lineHeight = height,
-            baselineOffset = (height * 0.8).toLong(),
-            width = (end - start) * 1_000L,
+            lineHeight = Emu(height),
+            baselineOffset = Emu((height * 0.8).toLong()),
+            width = Emu((end - start) * 1_000L),
             endCharOffset = end
         )
     }
     return ParagraphLineLayout(
         paragraphId = paragraph.id.raw,
         lines = lines,
-        totalHeight = lineHeights.sum()
+        totalHeight = Emu(lineHeights.sum())
     )
 }
 

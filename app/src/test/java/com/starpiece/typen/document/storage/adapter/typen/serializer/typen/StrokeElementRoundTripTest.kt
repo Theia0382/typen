@@ -189,16 +189,16 @@ class StrokeElementRoundTripTest : BaseTest() {
  @Test
  fun `Page overlays 안 4 종류 brush 가 zOrder 순서로 보존된다`() {
  val pen = makeStrokeElement(PenType.PEN, 0xFF000000.toInt(), 2.0f, 3, idHint = "pen-0").let {
- testStroke(it.id, it.bounds, zOrder = 0, it.penType, it.color, it.baseWidth, it.absolutePoints)
+ testStroke(it.id, it.bounds, zOrder = 0, it.penType, it.color, it.baseWidth.value, it.absolutePoints)
  }
  val pressurePen = makeStrokeElement(PenType.PRESSURE_PEN, 0xFF0000FF.toInt(), 3.0f, 3, idHint = "pp-1").let {
- testStroke(it.id, it.bounds, zOrder = 1, it.penType, it.color, it.baseWidth, it.absolutePoints)
+ testStroke(it.id, it.bounds, zOrder = 1, it.penType, it.color, it.baseWidth.value, it.absolutePoints)
  }
  val highlighter = makeStrokeElement(PenType.HIGHLIGHTER, 0x80FFFF00.toInt(), 10.0f, 3, idHint = "hl-2").let {
- testStroke(it.id, it.bounds, zOrder = 2, it.penType, it.color, it.baseWidth, it.absolutePoints)
+ testStroke(it.id, it.bounds, zOrder = 2, it.penType, it.color, it.baseWidth.value, it.absolutePoints)
  }
  val eraser = makeStrokeElement(PenType.ERASER, 0xFF000000.toInt(), 15.0f, 3, idHint = "er-3").let {
- testStroke(it.id, it.bounds, zOrder = 3, it.penType, it.color, it.baseWidth, it.absolutePoints)
+ testStroke(it.id, it.bounds, zOrder = 3, it.penType, it.color, it.baseWidth.value, it.absolutePoints)
  }
 
  val document = wrapInDocument(listOf(pen, pressurePen, highlighter, eraser))

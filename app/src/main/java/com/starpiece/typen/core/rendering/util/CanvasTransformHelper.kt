@@ -62,8 +62,8 @@ object CanvasTransformHelper {
             canvas.save()
             val pivotX = Emu(boundsEMU.centerX).toPx(dpi).value
             val pivotY = Emu(boundsEMU.centerY).toPx(dpi).value
-            val offsetX = Emu(transform.offsetX).toPx(dpi).value
-            val offsetY = Emu(transform.offsetY).toPx(dpi).value
+            val offsetX = transform.offsetX.toPx(dpi).value
+            val offsetY = transform.offsetY.toPx(dpi).value
             canvas.translate(offsetX, offsetY)
             if (transform.rotation != 0f) {
                 canvas.rotate(transform.rotation, pivotX, pivotY)
@@ -97,8 +97,8 @@ object CanvasTransformHelper {
         val pivotX = Emu(boundsEMU.centerX).toPx(dpi).value
         val pivotY = Emu(boundsEMU.centerY).toPx(dpi).value
         out.setTranslate(
-            Emu(transform.offsetX).toPx(dpi).value,
-            Emu(transform.offsetY).toPx(dpi).value
+            transform.offsetX.toPx(dpi).value,
+            transform.offsetY.toPx(dpi).value
         )
         if (transform.rotation != 0f) out.preRotate(transform.rotation, pivotX, pivotY)
         if (transform.scaleX != 1f || transform.scaleY != 1f) {

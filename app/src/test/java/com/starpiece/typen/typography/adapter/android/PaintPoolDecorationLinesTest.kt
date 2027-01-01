@@ -36,10 +36,10 @@ class PaintPoolDecorationLinesTest : BaseTest() {
         val lines = pool().decorationLines(TextFormat(underline = true, strikethrough = true))
         assertThat(lines).hasSize(2)
         val (underline, strike) = lines
-        assertWithMessage("밑줄 위치는 baseline 아래(양수)").that(underline.offsetFromBaselinePx).isGreaterThan(0f)
-        assertWithMessage("취소선 위치는 baseline 위(음수)").that(strike.offsetFromBaselinePx).isLessThan(0f)
-        assertThat(underline.thicknessPx).isGreaterThan(0f)
-        assertThat(strike.thicknessPx).isGreaterThan(0f)
+        assertWithMessage("밑줄 위치는 baseline 아래(양수)").that(underline.offsetFromBaselinePx.value).isGreaterThan(0f)
+        assertWithMessage("취소선 위치는 baseline 위(음수)").that(strike.offsetFromBaselinePx.value).isLessThan(0f)
+        assertThat(underline.thicknessPx.value).isGreaterThan(0f)
+        assertThat(strike.thicknessPx.value).isGreaterThan(0f)
     }
 
     @Test
@@ -48,8 +48,8 @@ class PaintPoolDecorationLinesTest : BaseTest() {
         // fontSize 는 half-point — 24 = 12pt, 48 = 24pt
         val small = pool.decorationLines(TextFormat(underline = true, fontSize = 24)).single()
         val large = pool.decorationLines(TextFormat(underline = true, fontSize = 48)).single()
-        assertThat(large.offsetFromBaselinePx).isWithin(small.offsetFromBaselinePx * 0.05f).of(small.offsetFromBaselinePx * 2f)
-        assertThat(large.thicknessPx).isWithin(small.thicknessPx * 0.05f).of(small.thicknessPx * 2f)
+        assertThat(large.offsetFromBaselinePx.value).isWithin(small.offsetFromBaselinePx.value * 0.05f).of(small.offsetFromBaselinePx.value * 2f)
+        assertThat(large.thicknessPx.value).isWithin(small.thicknessPx.value * 0.05f).of(small.thicknessPx.value * 2f)
     }
 
     @Test

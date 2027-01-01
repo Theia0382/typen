@@ -1,5 +1,6 @@
 package com.starpiece.typen.typography.adapter.android
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
@@ -36,12 +37,12 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
     private val firstLineY = 27_000L
 
     private fun settings(pageWidth: Long = 12_000L) = PageSettings(
-        pageSize = PageSize(widthEmu = pageWidth, heightEmu = 400_000L),
-        margins = PageMargins(top = 2_000L, right = 1_000L, bottom = 0L, left = 1_000L)
+        pageSize = PageSize(widthEmu = Emu(pageWidth), heightEmu = Emu(400_000L)),
+        margins = PageMargins(top = Emu(2_000L), right = Emu(1_000L), bottom = Emu(0L), left = Emu(1_000L))
     )
 
     private fun para(text: String, alignment: TextAlignment = TextAlignment.LEFT, firstLineIndent: Long = 0L): Paragraph =
-        LayoutEngineV2Fixtures.paragraph(text = text, format = ParagraphFormat(alignment = alignment, firstLineIndent = firstLineIndent))
+        LayoutEngineV2Fixtures.paragraph(text = text, format = ParagraphFormat(alignment = alignment, firstLineIndent = Emu(firstLineIndent)))
 
     private fun docOf(vararg paragraphs: Paragraph, pageWidth: Long = 12_000L): Document =
         LayoutEngineV2Fixtures.document(
@@ -118,13 +119,13 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val doc = docOf(upper, lowerCenter)
 
         val goal = engine.locateVisualLine(doc, upper.id, 5, CursorAffinity.Downstream)!!.xInContent
-        assertThat(goal).isEqualTo(5_000L)
+        assertThat(goal.value).isEqualTo(5_000L)
         // 아래 줄 "ab" CENTER 시작 4,000 → 줄 안 1,000 → offset 1
         val neighbor = engine.resolveVerticalNeighbor(doc, upper.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, goal)!!
         assertThat(neighbor.paragraphId).isEqualTo(lowerCenter.id)
         assertThat(neighbor.charOffset).isEqualTo(1)
         // 그 자리의 시각 열도 같은 5,000
-        assertThat(engine.locateVisualLine(doc, lowerCenter.id, 1, CursorAffinity.Downstream)!!.xInContent).isEqualTo(5_000L)
+        assertThat((engine.locateVisualLine(doc, lowerCenter.id, 1, CursorAffinity.Downstream)!!.xInContent).value).isEqualTo(5_000L)
     }
 
     @Test
@@ -132,7 +133,7 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val upper = para("abcdefgh")
         val lowerLeft = para("ab")
         val doc = docOf(upper, lowerLeft)
-        val neighbor = engine.resolveVerticalNeighbor(doc, upper.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 5_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(doc, upper.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, Emu(5_000L))!!
         assertThat(neighbor.charOffset).isEqualTo(2)
     }
 
@@ -170,7 +171,7 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val doc = docOf(upper, justified, pageWidth = 12_500L)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            doc, upper.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 10_200L
+            doc, upper.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, Emu(10_200L)
         )!!
         assertThat(neighbor.paragraphId).isEqualTo(justified.id)
         assertThat(neighbor.charOffset).isEqualTo(9)

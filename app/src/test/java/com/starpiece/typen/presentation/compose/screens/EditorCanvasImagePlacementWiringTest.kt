@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -187,7 +188,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         val base = Document.createEmpty().pages.first() as PermanentPage
         fun page(widthEmu: Long) = PermanentPage(
             id = PageId.generate(),
-            pageSettings = PageSettings(pageSize = PageSize(widthEmu = widthEmu, heightEmu = 9_144_000L)),
+            pageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(9_144_000L))),
             overlays = emptyList(),
             flow = base.flow,
             ephemeralPageIds = emptyList()

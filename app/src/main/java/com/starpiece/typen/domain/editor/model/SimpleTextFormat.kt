@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.model
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.TextFormat
 
 
@@ -16,7 +17,7 @@ import com.starpiece.typen.document.TextFormat
  * - Color (색상: ARGB Int)
  *
  * - fontSize는 Float 포인트 값
- * - TextFormat 의 글자 크기 프리셋(TextFormat.fontSizePresets)으로 표준 크기 제공
+ * - TextFormat 의 글자 크기 프리셋(TextFormat.fontSizePreset)으로 표준 크기 제공
  * - half-points 변환은 TextFormat.fontSizeToHalfPoints() 사용
  *
  * @property isBold 굵게 여부
@@ -42,7 +43,7 @@ data class SimpleTextFormat(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float = TextFormat.DEFAULT_FONT_SIZE,
+    val fontSize: Float = TextFormat.DEFAULT_FONT_SIZE.value,
     val fontFamily: com.starpiece.typen.document.FontFamily = com.starpiece.typen.document.FontFamily.SANS_SERIF,
     val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
@@ -60,7 +61,7 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = TextFormat.fontSizeToHalfPoints(fontSize),
+            fontSize = TextFormat.fontSizeToHalfPoints(Pt(fontSize)),
             color = color
         )
     }
@@ -79,7 +80,7 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = TextFormat.fontSizeFromHalfPoints(textFormat.fontSize),
+                fontSize = TextFormat.fontSizeFromHalfPoints(textFormat.fontSize).value,
                 color = textFormat.color
             )
         }

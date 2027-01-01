@@ -266,4 +266,39 @@ class LengthTest {
         assertThat(Px(1f) < Px(2f)).isTrue()
         assertThat(Px(2f) < Px(1f)).isFalse()
     }
+
+    @Test
+    fun `Emu clamps and picks the smaller or larger value like Long`() {
+        assertThat(Emu(-7).abs()).isEqualTo(Emu(7))
+        assertThat(Emu(7).abs()).isEqualTo(Emu(7))
+        assertThat(Emu(-3).coerceAtLeast(Emu(0))).isEqualTo(Emu(0))
+        assertThat(Emu(5).coerceAtLeast(Emu(0))).isEqualTo(Emu(5))
+        assertThat(Emu(-3).coerceIn(Emu(0), Emu(10))).isEqualTo(Emu(0))
+        assertThat(Emu(13).coerceIn(Emu(0), Emu(10))).isEqualTo(Emu(10))
+        assertThat(Emu(4).coerceIn(Emu(0), Emu(10))).isEqualTo(Emu(4))
+        assertThat(Emu.min(Emu(3), Emu(-2))).isEqualTo(Emu(-2))
+        assertThat(Emu.max(Emu(3), Emu(-2))).isEqualTo(Emu(3))
+    }
+
+    @Test
+    fun `Emu coerceIn rejects an empty range like Long`() {
+        val thrown = assertThrows(IllegalArgumentException::class.java) { Emu(4).coerceIn(Emu(10), Emu(0)) }
+        assertThat(thrown).hasMessageThat().contains("empty range")
+    }
+
+    @Test
+    fun `Pt divides by a Float like Float`() {
+        assertThat(Pt(5f) / 2f).isEqualTo(Pt(2.5f))
+    }
+
+    @Test
+    fun `OptionalEmu tells a present value from none`() {
+        val present: OptionalEmu = OptionalEmu.Some(Emu(12_700))
+        val absent: OptionalEmu = OptionalEmu.None
+
+        assertThat(present).isEqualTo(OptionalEmu.Some(Emu(12_700)))
+        assertThat(present).isNotEqualTo(OptionalEmu.Some(Emu(12_701)))
+        assertThat(absent).isNotEqualTo(present)
+        assertThat((present as OptionalEmu.Some).value).isEqualTo(Emu(12_700))
+    }
 }

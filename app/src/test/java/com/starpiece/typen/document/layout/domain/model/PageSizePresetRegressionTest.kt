@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageSizePreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -35,8 +36,8 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-1 A4 has corrected ISO 216 EMU`() {
-        assertEquals("PSP-1: A4 widthEMU must be 7,560,000", 7_560_000, PageSizePreset.A4.widthEMU)
-        assertEquals("PSP-1: A4 heightEMU must be 10,692,000", 10_692_000, PageSizePreset.A4.heightEMU)
+        assertEquals("PSP-1: A4 widthEMU must be 7,560,000", 7_560_000, PageSizePreset.A4.widthEMU.value)
+        assertEquals("PSP-1: A4 heightEMU must be 10,692,000", 10_692_000, PageSizePreset.A4.heightEMU.value)
 
         // mm 표시값은 변경 없음
         assertEquals("PSP-1: A4 widthMM remains 210f", 210f, PageSizePreset.A4.widthMM)
@@ -48,8 +49,8 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-1 A5 has corrected ISO 216 EMU`() {
-        assertEquals("PSP-1: A5 widthEMU must be 5,328,000", 5_328_000, PageSizePreset.A5.widthEMU)
-        assertEquals("PSP-1: A5 heightEMU must be 7,560,000", 7_560_000, PageSizePreset.A5.heightEMU)
+        assertEquals("PSP-1: A5 widthEMU must be 5,328,000", 5_328_000, PageSizePreset.A5.widthEMU.value)
+        assertEquals("PSP-1: A5 heightEMU must be 7,560,000", 7_560_000, PageSizePreset.A5.heightEMU.value)
 
         // mm 표시값은 변경 없음
         assertEquals("PSP-1: A5 widthMM remains 148f", 148f, PageSizePreset.A5.widthMM)
@@ -64,22 +65,22 @@ class PageSizePresetRegressionTest {
         assertNotEquals(
             "PSP-1: A4.widthEMU must NOT be legacy 11,906,000",
             11_906_000,
-            PageSizePreset.A4.widthEMU
+            PageSizePreset.A4.widthEMU.value
         )
         assertNotEquals(
             "PSP-1: A4.heightEMU must NOT be legacy 16,838,000",
             11_906_000,
-            PageSizePreset.A4.heightEMU
+            PageSizePreset.A4.heightEMU.value
         )
         assertNotEquals(
             "PSP-1: A5.widthEMU must NOT be legacy 8,391,000",
             8_391_000,
-            PageSizePreset.A5.widthEMU
+            PageSizePreset.A5.widthEMU.value
         )
         assertNotEquals(
             "PSP-1: A5.heightEMU must NOT be legacy 11,906,000",
             11_906_000,
-            PageSizePreset.A5.heightEMU
+            PageSizePreset.A5.heightEMU.value
         )
     }
 
@@ -105,12 +106,12 @@ class PageSizePresetRegressionTest {
         assertEquals(
             "PSP-2: B5 widthEMU must be 6,336,000 (176mm × 36,000 EMU/mm)",
             6_336_000,
-            PageSizePreset.B5.widthEMU
+            PageSizePreset.B5.widthEMU.value
         )
         assertEquals(
             "PSP-2: B5 heightEMU must be 9,000,000 (250mm × 36,000 EMU/mm)",
             9_000_000,
-            PageSizePreset.B5.heightEMU
+            PageSizePreset.B5.heightEMU.value
         )
 
         // mm 표시값은 변경 없음
@@ -128,12 +129,12 @@ class PageSizePresetRegressionTest {
         assertEquals(
             "PSP-2: LETTER widthEMU must be 7,772,400 (8.5in × 914,400 EMU/in)",
             7_772_400,
-            PageSizePreset.LETTER.widthEMU
+            PageSizePreset.LETTER.widthEMU.value
         )
         assertEquals(
             "PSP-2: LETTER heightEMU must be 10,058,400 (11in × 914,400 EMU/in)",
             10_058_400,
-            PageSizePreset.LETTER.heightEMU
+            PageSizePreset.LETTER.heightEMU.value
         )
 
         // mm 표시값은 변경 없음 (8.5in × 25.4mm/in = 215.9mm, 11in × 25.4mm/in = 279.4mm)
@@ -151,12 +152,12 @@ class PageSizePresetRegressionTest {
         assertEquals(
             "PSP-2: LEGAL widthEMU must be 7,772,400 (8.5in × 914,400 EMU/in)",
             7_772_400,
-            PageSizePreset.LEGAL.widthEMU
+            PageSizePreset.LEGAL.widthEMU.value
         )
         assertEquals(
             "PSP-2: LEGAL heightEMU must be 12,801,600 (14in × 914,400 EMU/in)",
             12_801_600,
-            PageSizePreset.LEGAL.heightEMU
+            PageSizePreset.LEGAL.heightEMU.value
         )
 
         // mm 표시값은 변경 없음 (14in × 25.4mm/in = 355.6mm)
@@ -173,36 +174,36 @@ class PageSizePresetRegressionTest {
         assertNotEquals(
             "PSP-2: B5.widthEMU must NOT be legacy 9,842,000",
             9_842_000,
-            PageSizePreset.B5.widthEMU
+            PageSizePreset.B5.widthEMU.value
         )
         assertNotEquals(
             "PSP-2: B5.heightEMU must NOT be legacy 13,919,000",
             13_919_000,
-            PageSizePreset.B5.heightEMU
+            PageSizePreset.B5.heightEMU.value
         )
 
         // LETTER 보정 전: 10,972,800 × 14,198,400
         assertNotEquals(
             "PSP-2: LETTER.widthEMU must NOT be legacy 10,972,800",
             10_972_800,
-            PageSizePreset.LETTER.widthEMU
+            PageSizePreset.LETTER.widthEMU.value
         )
         assertNotEquals(
             "PSP-2: LETTER.heightEMU must NOT be legacy 14,198,400",
             14_198_400,
-            PageSizePreset.LETTER.heightEMU
+            PageSizePreset.LETTER.heightEMU.value
         )
 
         // LEGAL 보정 전: 10,972,800 × 18,288,000
         assertNotEquals(
             "PSP-2: LEGAL.widthEMU must NOT be legacy 10,972,800",
             10_972_800,
-            PageSizePreset.LEGAL.widthEMU
+            PageSizePreset.LEGAL.widthEMU.value
         )
         assertNotEquals(
             "PSP-2: LEGAL.heightEMU must NOT be legacy 18,288,000",
             18_288_000,
-            PageSizePreset.LEGAL.heightEMU
+            PageSizePreset.LEGAL.heightEMU.value
         )
     }
 
@@ -223,8 +224,8 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-2 CUSTOM remains zero placeholder`() {
-        assertEquals(0, PageSizePreset.CUSTOM.widthEMU)
-        assertEquals(0, PageSizePreset.CUSTOM.heightEMU)
+        assertEquals(0, PageSizePreset.CUSTOM.widthEMU.value)
+        assertEquals(0, PageSizePreset.CUSTOM.heightEMU.value)
     }
 
     /**
@@ -232,7 +233,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected A4 EMU`() {
-        val matched = PageSizePreset.fromDimensions(7_560_000, 10_692_000)
+        val matched = PageSizePreset.fromDimensions(Emu(7_560_000), Emu(10_692_000))
         assertEquals(
             "PSP-3: fromDimensions(7,560,000, 10,692,000) must match A4",
             PageSizePreset.A4,
@@ -245,7 +246,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected A5 EMU`() {
-        val matched = PageSizePreset.fromDimensions(5_328_000, 7_560_000)
+        val matched = PageSizePreset.fromDimensions(Emu(5_328_000), Emu(7_560_000))
         assertEquals(
             "PSP-3: fromDimensions(5,328,000, 7,560,000) must match A5",
             PageSizePreset.A5,
@@ -258,7 +259,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected B5 EMU`() {
-        val matched = PageSizePreset.fromDimensions(6_336_000, 9_000_000)
+        val matched = PageSizePreset.fromDimensions(Emu(6_336_000), Emu(9_000_000))
         assertEquals(
             "PSP-3: fromDimensions(6,336,000, 9,000,000) must match B5",
             PageSizePreset.B5,
@@ -271,7 +272,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected LETTER EMU`() {
-        val matched = PageSizePreset.fromDimensions(7_772_400, 10_058_400)
+        val matched = PageSizePreset.fromDimensions(Emu(7_772_400), Emu(10_058_400))
         assertEquals(
             "PSP-3: fromDimensions(7,772,400, 10,058,400) must match LETTER",
             PageSizePreset.LETTER,
@@ -284,7 +285,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected LEGAL EMU`() {
-        val matched = PageSizePreset.fromDimensions(7_772_400, 12_801_600)
+        val matched = PageSizePreset.fromDimensions(Emu(7_772_400), Emu(12_801_600))
         assertEquals(
             "PSP-3: fromDimensions(7,772,400, 12,801,600) must match LEGAL",
             PageSizePreset.LEGAL,
@@ -303,7 +304,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions returns CUSTOM for legacy A4 EMU`() {
-        val matched = PageSizePreset.fromDimensions(11_906_000, 16_838_000)
+        val matched = PageSizePreset.fromDimensions(Emu(11_906_000), Emu(16_838_000))
         assertEquals(
             "PSP-3: legacy 11,906,000 EMU is no longer A4 — falls to CUSTOM (compatibility note)",
             PageSizePreset.CUSTOM,
@@ -316,7 +317,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches A4 in landscape (swap)`() {
-        val matched = PageSizePreset.fromDimensions(10_692_000, 7_560_000)
+        val matched = PageSizePreset.fromDimensions(Emu(10_692_000), Emu(7_560_000))
         assertEquals(
             "PSP-3: A4 landscape (swap) must match A4",
             PageSizePreset.A4,
@@ -329,7 +330,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches LETTER in landscape (swap)`() {
-        val matched = PageSizePreset.fromDimensions(10_058_400, 7_772_400)
+        val matched = PageSizePreset.fromDimensions(Emu(10_058_400), Emu(7_772_400))
         assertEquals(
             "PSP-3: LETTER landscape (swap) must match LETTER",
             PageSizePreset.LETTER,
@@ -346,7 +347,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches wide A5 without A4 halving rule collision`() {
-        val matched = PageSizePreset.fromDimensions(7_560_000, 5_328_000)
+        val matched = PageSizePreset.fromDimensions(Emu(7_560_000), Emu(5_328_000))
         assertEquals(
             "PSP-3: wide A5 (7,560,000 x 5,328,000) must match A5, not A4 (halving rule collision)",
             PageSizePreset.A5,
@@ -359,7 +360,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions matches LEGAL in landscape (swap)`() {
-        val matched = PageSizePreset.fromDimensions(12_801_600, 7_772_400)
+        val matched = PageSizePreset.fromDimensions(Emu(12_801_600), Emu(7_772_400))
         assertEquals(
             "PSP-3: LEGAL landscape (swap) must match LEGAL",
             PageSizePreset.LEGAL,
@@ -373,7 +374,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-3 fromDimensions returns CUSTOM for square dimensions`() {
-        val matched = PageSizePreset.fromDimensions(8_000_000, 8_000_000)
+        val matched = PageSizePreset.fromDimensions(Emu(8_000_000), Emu(8_000_000))
         assertEquals(
             "PSP-3: square (8,000,000 x 8,000,000) must fall back to CUSTOM",
             PageSizePreset.CUSTOM,
@@ -394,7 +395,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy B5 EMU`() {
-        val matched = PageSizePreset.fromDimensions(9_842_000, 13_919_000)
+        val matched = PageSizePreset.fromDimensions(Emu(9_842_000), Emu(13_919_000))
         assertEquals(
             "PSP-4: legacy B5 EMU (9,842,000 × 13,919,000) falls to CUSTOM",
             PageSizePreset.CUSTOM,
@@ -407,7 +408,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy LETTER EMU`() {
-        val matched = PageSizePreset.fromDimensions(10_972_800, 14_198_400)
+        val matched = PageSizePreset.fromDimensions(Emu(10_972_800), Emu(14_198_400))
         assertEquals(
             "PSP-4: legacy LETTER EMU (10,972,800 × 14,198,400) falls to CUSTOM",
             PageSizePreset.CUSTOM,
@@ -420,7 +421,7 @@ class PageSizePresetRegressionTest {
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy LEGAL EMU`() {
-        val matched = PageSizePreset.fromDimensions(10_972_800, 18_288_000)
+        val matched = PageSizePreset.fromDimensions(Emu(10_972_800), Emu(18_288_000))
         assertEquals(
             "PSP-4: legacy LEGAL EMU (10,972,800 × 18,288,000) falls to CUSTOM",
             PageSizePreset.CUSTOM,

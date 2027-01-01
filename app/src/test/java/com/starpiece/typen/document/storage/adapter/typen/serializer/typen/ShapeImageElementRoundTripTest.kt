@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -188,11 +190,11 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ShapeElement 의 style 과 transform 이 round-trip 후 보존된다`() {
  val customStyle = ShapeStyle.DEFAULT
  .withLineColor(0xFFFF0000.toInt())
- .withLineWidth(5.5f)
+ .withLineWidth(Pt(5.5f))
  .withFillColor(0x80FFFF00.toInt())
  val customTransform = ElementTransform(
- offsetX = 100L,
- offsetY = 200L,
+ offsetX = Emu(100L),
+ offsetY = Emu(200L),
  scaleX = 1.5f,
  scaleY = 1.5f,
  rotation = 45.0f
@@ -265,8 +267,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  @Test
  fun `ImageElement 의 transform 이 round-trip 후 보존된다`() {
  val customTransform = ElementTransform(
- offsetX = 500L,
- offsetY = -300L,
+ offsetX = Emu(500L),
+ offsetY = Emu(-300L),
  scaleX = 2.0f,
  scaleY = 0.5f,
  rotation = 90.0f
@@ -460,7 +462,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  val borderStyle = ImageStyle(
  border = LineStyle(
  color = 0xFF2196F3.toInt(),
- width = 3.0f,
+ width = Pt(3.0f),
  dashPattern = LineDash.DASH
  ),
  crop = null
@@ -487,7 +489,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  // crop 편집(application 생산자)이 유통하는 non-null crop 이 ImageCrop 4 필드
  // (left / top / right / bottom Float) 로 wire 를 왕복해도 값이 보존됨을 봉인한다.
  val cropStyle = ImageStyle(
- border = LineStyle(width = 1.5f),
+ border = LineStyle(width = Pt(1.5f)),
  crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.9f, bottom = 0.8f)
  )
  val original = testImage(
@@ -587,8 +589,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  // transform 4 성분(offsetX/offsetY/scale/rotation)과 style.crop 이 손실 없이 보존되어야, pivot 규약
  // 전환 이후에도 저장 파일 round-trip 이 위치·크기·회전·crop 을 그대로 복원한다(backward-compat).
  val bakedTransform = ElementTransform(
- offsetX = 12_345L,   // crop rect 중심 이동 δ 가 baking 된 병진(비-0).
- offsetY = -6_789L,
+ offsetX = Emu(12_345L),   // crop rect 중심 이동 δ 가 baking 된 병진(비-0).
+ offsetY = Emu(-6_789L),
  scaleX = 1.3f,       // legacy scale≠1 — 잔존 필드로 계속 유효.
  scaleY = 0.7f,
  rotation = 30.0f
@@ -610,8 +612,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
 
  assertImageElementEqual(restored, original)
  // 명시 확인 — baked offset · legacy scale · rotation · crop 전 성분 보존.
- assertThat(restored.transform.offsetX).isEqualTo(12_345L)
- assertThat(restored.transform.offsetY).isEqualTo(-6_789L)
+ assertThat(restored.transform.offsetX.value).isEqualTo(12_345L)
+ assertThat(restored.transform.offsetY.value).isEqualTo(-6_789L)
  assertThat(restored.transform.scaleX).isEqualTo(1.3f)
  assertThat(restored.transform.scaleY).isEqualTo(0.7f)
  assertThat(restored.transform.rotation).isEqualTo(30.0f)

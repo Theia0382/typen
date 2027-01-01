@@ -177,8 +177,8 @@ class CanvasThumbnailGenerator(
             )
 
             val pageSize = firstPage.pageSettings.pageSize
-            val pageWidthPx = Emu(pageSize.widthEmu).toPx(dpi).value
-            val pageHeightPx = Emu(pageSize.heightEmu).toPx(dpi).value
+            val pageWidthPx = pageSize.widthEmu.toPx(dpi).value
+            val pageHeightPx = pageSize.heightEmu.toPx(dpi).value
             val placement = ContainPlacement.of(
                 surfaceWidthPx = width.toFloat(),
                 surfaceHeightPx = height.toFloat(),

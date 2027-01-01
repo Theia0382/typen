@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.FlowRange
 import com.starpiece.typen.document.PageId
@@ -84,8 +85,8 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice!!.entries).hasSize(1)
         val last = slice.entries.last()
         assertThat(last.visibleLines).isEqualTo(0..0)
-        assertThat(last.partialHeight).isEqualTo(100_000L)
-        assertThat(last.topYInContent).isEqualTo(0L)
+        assertThat(last.partialHeight.value).isEqualTo(100_000L)
+        assertThat(last.topYInContent.value).isEqualTo(0L)
     }
 
     // ==================== D-S2 ====================
@@ -119,10 +120,10 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice!!.entries).hasSize(2)
         val first = slice.entries[0]
         assertThat(first.visibleLines).isEqualTo(1..1)
-        assertThat(first.topYInContent).isEqualTo(0L)
+        assertThat(first.topYInContent.value).isEqualTo(0L)
         val next = slice.entries[1]
         assertThat(next.paraIndex).isEqualTo(1)
-        assertThat(next.topYInContent).isEqualTo(150_000L) // = P0 의 line1 높이(그 다음 문단이 이어지는 위치)
+        assertThat(next.topYInContent.value).isEqualTo(150_000L) // = P0 의 line1 높이(그 다음 문단이 이어지는 위치)
     }
 
     // ==================== D-S3 ====================
@@ -195,7 +196,7 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice!!.entries.map { it.paraIndex }).containsExactly(0, 1, 2).inOrder()
         assertThat(slice.entries.first().visibleLines).isEqualTo(1..1)
         assertThat(slice.entries.last().visibleLines).isEqualTo(IntRange.EMPTY)
-        assertThat(slice.entries.last().partialHeight).isEqualTo(0L)
+        assertThat(slice.entries.last().partialHeight.value).isEqualTo(0L)
     }
 
     // ==================== D-S5 (경계 케이스 5종) ====================
@@ -246,7 +247,7 @@ class LayoutEngineImplPageTextSliceTest {
         val entry = slice.entries.single()
         assertThat(entry.paraIndex).isEqualTo(0)
         assertThat(entry.visibleLines).isEqualTo(0..0)
-        assertThat(entry.partialHeight).isEqualTo(50_000L)
+        assertThat(entry.partialHeight.value).isEqualTo(50_000L)
     }
 
     /**
@@ -260,7 +261,7 @@ class LayoutEngineImplPageTextSliceTest {
         val para = LayoutEngineV2Fixtures.paragraph(text = "x")
         breaker.register(
             para,
-            ParagraphLineLayout(paragraphId = para.id.raw, lines = emptyList(), totalHeight = 0L)
+            ParagraphLineLayout(paragraphId = para.id.raw, lines = emptyList(), totalHeight = Emu(0L))
         )
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
@@ -272,7 +273,7 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice!!.entries).hasSize(1)
         val entry = slice.entries.single()
         assertThat(entry.visibleLines).isEqualTo(IntRange.EMPTY)
-        assertThat(entry.partialHeight).isEqualTo(0L)
+        assertThat(entry.partialHeight.value).isEqualTo(0L)
     }
 
     /**
@@ -294,7 +295,7 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice).isNotNull()
         val entry = slice!!.entries.single()
         assertThat(entry.visibleLines).isEqualTo(0..0)
-        assertThat(entry.partialHeight).isEqualTo(40_000L)
+        assertThat(entry.partialHeight.value).isEqualTo(40_000L)
     }
 
     // ==================== D-S6 ====================
@@ -308,9 +309,9 @@ class LayoutEngineImplPageTextSliceTest {
         val breaker = RegistryLineBreaker()
         val p0 = LayoutEngineV2Fixtures.paragraph(
             text = "P0",
-            format = ParagraphFormat(spaceBefore = 30_000L, spaceAfter = 20_000L)
+            format = ParagraphFormat(spaceBefore = Emu(30_000L), spaceAfter = Emu(20_000L))
         )
-        val p1 = LayoutEngineV2Fixtures.paragraph(text = "P1", format = ParagraphFormat(spaceBefore = 0L))
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "P1", format = ParagraphFormat(spaceBefore = Emu(0L)))
         breaker.register(p0, segmentedLineLayout(p0, listOf(100_000L)))
         breaker.register(p1, segmentedLineLayout(p1, listOf(90_000L)))
         val childId = PageId.generate()
@@ -329,8 +330,8 @@ class LayoutEngineImplPageTextSliceTest {
 
         assertThat(slice).isNotNull()
         assertThat(slice!!.entries).hasSize(2)
-        assertThat(slice.entries[0].topYInContent).isEqualTo(30_000L) // = P0 의 spaceBefore
-        assertThat(slice.entries[1].topYInContent).isEqualTo(150_000L) // = 30,000 + 100,000 + 20,000
+        assertThat(slice.entries[0].topYInContent.value).isEqualTo(30_000L) // = P0 의 spaceBefore
+        assertThat(slice.entries[1].topYInContent.value).isEqualTo(150_000L) // = 30,000 + 100,000 + 20,000
     }
 
     // ==================== D-S7 ====================
@@ -352,7 +353,7 @@ class LayoutEngineImplPageTextSliceTest {
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "P0")
         val p1 = LayoutEngineV2Fixtures.paragraph(
             text = "0123456789".repeat(5), // 50 chars, 5 line × 10 char
-            format = ParagraphFormat(spaceBefore = 40_000L)
+            format = ParagraphFormat(spaceBefore = Emu(40_000L))
         )
         breaker.register(p0, segmentedLineLayout(p0, listOf(50_000L)))
         breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L, 50_000L, 50_000L, 50_000L, 50_000L)))
@@ -368,8 +369,8 @@ class LayoutEngineImplPageTextSliceTest {
         assertThat(slice).isNotNull()
         assertThat(slice!!.entries.map { it.paraIndex }).containsExactly(0, 1).inOrder()
         assertThat(slice.entries.last().visibleLines).isEqualTo(0..2)
-        assertThat(slice.entries[0].topYInContent).isEqualTo(0L)
-        assertThat(slice.entries[1].topYInContent).isEqualTo(90_000L) // = P0 높이(50,000) + P1.spaceBefore(40,000)
+        assertThat(slice.entries[0].topYInContent.value).isEqualTo(0L)
+        assertThat(slice.entries[1].topYInContent.value).isEqualTo(90_000L) // = P0 높이(50,000) + P1.spaceBefore(40,000)
     }
 
     // ==================== D-S8 ====================
@@ -383,9 +384,9 @@ class LayoutEngineImplPageTextSliceTest {
     fun `D-S8 totalHeight equals the sum of line heights`() {
         val para = LayoutEngineV2Fixtures.paragraph(text = "0123456789012345678901234567890")
         val layout = MockMultiLineBreaker(linesPerParagraph = 3, lineHeight = 50_000L)
-            .calculateLineLayout(para, contentWidthEmu = 500_000L)
+            .calculateLineLayout(para, contentWidthEmu = Emu(500_000L))
 
-        assertThat(layout.totalHeight).isEqualTo(layout.lines.sumOf { it.lineHeight })
+        assertThat(layout.totalHeight.value).isEqualTo(layout.lines.sumOf { it.lineHeight.value })
     }
 
     // ==================== D-S9 ====================

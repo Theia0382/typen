@@ -185,8 +185,8 @@ class ElementPagePlacementTest {
 
     @Test
     fun `wallSlideDelta - 허용되는 변위는 그대로다`() {
-        val result = DefaultElementPagePlacement().wallSlideDelta(300_000L, 200_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
-            diagonalRight(x, y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(300_000L), Emu(200_000L), diagonalRight(0L, 0L), synthetic, { x, y ->
+            diagonalRight(x.value, y.value)
         })
 
         assertThat(result.delta).isEqualTo(PointEMU(300_000L, 200_000L))
@@ -199,8 +199,8 @@ class ElementPagePlacementTest {
      */
     @Test
     fun `wallSlideDelta - 기울어진 벽 하나에는 벽 쪽 성분만 멈춘다`() {
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
-            diagonalRight(x, y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(600_000L), diagonalRight(0L, 0L), synthetic, { x, y ->
+            diagonalRight(x.value, y.value)
         })
 
         assertThat(result.delta).isEqualTo(PointEMU(400_000L, 600_000L))
@@ -217,8 +217,8 @@ class ElementPagePlacementTest {
     @Test
     fun `wallSlideDelta - 두 제약에 모두 막히면 모서리에서 멈춘다`() {
         val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page, { x, y ->
-            diagonalRight(x, y, bottom = 200_000L + y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(900_000L), diagonalRight(0L, 0L, 200_000L), page, { x, y ->
+            diagonalRight(x.value, y.value, bottom = 200_000L + y.value)
         })
 
         assertThat(result.mode).isEqualTo(WallSlideMode.CORNER)
@@ -233,7 +233,7 @@ class ElementPagePlacementTest {
     @Test
     fun `wallSlideDelta - 축 정렬 제약은 닿은 축만 멈춘다`() {
         val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 100_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(100_000L), boundsAt(0L, 0L), synthetic, { dx, dy -> boundsAt(dx.value, dy.value) })
 
         assertThat(result.delta).isEqualTo(PointEMU(1_000_000L, 100_000L))
     }
@@ -243,7 +243,7 @@ class ElementPagePlacementTest {
     fun `wallSlideDelta - 위아래 변은 y 를 멈춘다`() {
         val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
         val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
-        val result = DefaultElementPagePlacement().wallSlideDelta(100_000L, 400_000L, boundsAt(0L, 0L), page, boundsAt)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(100_000L), Emu(400_000L), boundsAt(0L, 0L), page, { dx, dy -> boundsAt(dx.value, dy.value) })
 
         assertThat(result.delta).isEqualTo(PointEMU(100_000L, 300_000L))
         assertThat(result.mode).isEqualTo(WallSlideMode.REDUCE_Y)
@@ -256,7 +256,7 @@ class ElementPagePlacementTest {
     @Test
     fun `wallSlideDelta - 벽 쪽으로 더 세게 미는 성분을 멈춘다`() {
         val boundsAt = { x: Long, y: Long -> val r = 1_000_000L + x / 10L + y; RectEMU(r - 500_000L, 100_000L, r, 200_000L) }
-        val result = DefaultElementPagePlacement().wallSlideDelta(500_000L, 1_200_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(500_000L), Emu(1_200_000L), boundsAt(0L, 0L), synthetic, { dx, dy -> boundsAt(dx.value, dy.value) })
 
         assertThat(result.delta).isEqualTo(PointEMU(500_000L, 950_000L))
         assertThat(result.axis).isEqualTo(WallSlideAxis.Y)
@@ -271,7 +271,7 @@ class ElementPagePlacementTest {
         val boundsAt = { x: Long, y: Long ->
             val r = 1_000_000L + x + (y * 1_005L) / 1_000L; RectEMU(r - 500_000L, 100_000L, r, 200_000L)
         }
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 600_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(600_000L), boundsAt(0L, 0L), synthetic, { dx, dy -> boundsAt(dx.value, dy.value) })
 
         assertThat(result.delta).isEqualTo(PointEMU(397_000L, 600_000L))
         assertThat(result.axis).isEqualTo(WallSlideAxis.X)
@@ -285,7 +285,7 @@ class ElementPagePlacementTest {
     fun `wallSlideDelta - 접촉 중에는 멈춘 성분을 바꾸지 않는다`() {
         val boundsAt = { x: Long, y: Long -> val r = 1_000_000L + x / 10L + y; RectEMU(r - 500_000L, 100_000L, r, 200_000L) }
         val previous = WallSlide(PointEMU(0L, 1_000_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(0L, 1_000_000L), PageSides.NONE)
-        val result = DefaultElementPagePlacement().wallSlideRule(500_000L, 1_200_000L, boundsAt(0L, 0L), synthetic, boundsAt, previous)
+        val result = DefaultElementPagePlacement().wallSlideRule(Emu(500_000L), Emu(1_200_000L), boundsAt(0L, 0L), synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
 
         assertThat(result.delta).isEqualTo(PointEMU(-2_000_000L, 1_200_000L))
         assertThat(result.axis).isEqualTo(WallSlideAxis.X)
@@ -303,7 +303,7 @@ class ElementPagePlacementTest {
             return RectEMU(right - 500_000L, 100_000L, right, 200_000L)
         }
         val reference = kinked(0L, 0L)
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_200_000L, 800_000L, reference, synthetic, ::kinked)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_200_000L), Emu(800_000L), reference, synthetic, { dx, dy -> kinked(dx.value, dy.value) })
 
         assertThat(result.mode).isEqualTo(WallSlideMode.CORNER)
         assertThat(result.delta.x).isIn(com.google.common.collect.Range.closed(1_000_000L - 64L, 1_000_000L))
@@ -327,8 +327,8 @@ class ElementPagePlacementTest {
         val reference = boundsAt(0L, 0L)
         val previous = WallSlide(PointEMU(1_000_000L, 1_100_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(1_200_000L, 1_100_000L), PageSides.NONE)
 
-        val continued = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, previous)
-        val fresh = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, null)
+        val continued = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(1_500_000L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
+        val fresh = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(1_500_000L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, null)
 
         assertThat(continued.mode).isEqualTo(WallSlideMode.CORNER)
         assertThat(continued.delta.x).isEqualTo(1_000_000L)
@@ -355,7 +355,7 @@ class ElementPagePlacementTest {
         val reference = noisy(0L, 0L)
         var previous: WallSlide? = null
         for (k in 1..40) {
-            val r = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 57_150L * k, reference, synthetic, ::noisy, previous)
+            val r = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(57_150L * k), reference, synthetic, { dx, dy -> noisy(dx.value, dy.value) }, previous)
             previous = r
             val bounds = noisy(r.delta.x, r.delta.y)
             assertThat(DefaultElementPagePlacement().overflowNotIncreased(bounds, reference, synthetic)).isTrue()
@@ -391,9 +391,9 @@ class ElementPagePlacementTest {
         val boundsAt = { x: Long, _: Long -> RectEMU(1_600_000L + x, 100_000L, 2_100_000L + x, 200_000L) }
         val reference = boundsAt(0L, 0L)
 
-        assertThat(DefaultElementPagePlacement().wallSlideDelta(-50_000L, 0L, reference, synthetic, boundsAt).delta)
+        assertThat(DefaultElementPagePlacement().wallSlideDelta(Emu(-50_000L), Emu(0L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }).delta)
             .isEqualTo(PointEMU(-50_000L, 0L))
-        assertThat(DefaultElementPagePlacement().wallSlideDelta(300_000L, 0L, reference, synthetic, boundsAt).delta)
+        assertThat(DefaultElementPagePlacement().wallSlideDelta(Emu(300_000L), Emu(0L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }).delta)
             .isEqualTo(PointEMU(0L, 0L))
     }
 
@@ -405,7 +405,7 @@ class ElementPagePlacementTest {
     @Test
     fun `wallSlideDelta - 허용되는 변위가 없고 원점도 허용이 아니면 원점이다`() {
         val reference = RectEMU(1_000_000L, 100_000L, 1_500_000L, 200_000L)
-        val result = DefaultElementPagePlacement().wallSlideDelta(500_000L, 300_000L, reference, synthetic, { _, _ ->
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(500_000L), Emu(300_000L), reference, synthetic, { _, _ ->
             RectEMU(1_500_000L, 100_000L, 2_500_000L, 200_000L)
         })
 
@@ -429,8 +429,8 @@ class ElementPagePlacementTest {
         val reference = RectEMU(500_000L, 100_000L, 1_000_000L, 200_000L)
         val previous = WallSlide(PointEMU(500_000L, 700_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(500_000L, 700_000L), PageSides.NONE)
 
-        val continued = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous)
-        val fresh = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, null)
+        val continued = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(1_700_000L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
+        val fresh = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(1_700_000L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, null)
 
         assertThat(continued.delta).isEqualTo(PointEMU(1_000_000L, 1_200_000L))
         assertThat(continued.mode).isEqualTo(WallSlideMode.HOLD)
@@ -443,16 +443,16 @@ class ElementPagePlacementTest {
     @Test
     fun `wallSlideDelta - 경계 함수 호출 수가 상한 안이다`() {
         var calls = 0
-        val oneAxis = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
-            calls++; diagonalRight(x, y)
+        val oneAxis = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(600_000L), diagonalRight(0L, 0L), synthetic, { x, y ->
+            calls++; diagonalRight(x.value, y.value)
         })
         assertThat(oneAxis.mode).isEqualTo(WallSlideMode.REDUCE_X)
         assertThat(calls).isAtMost(150)
 
         calls = 0
         val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
-        val corner = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page, { x, y ->
-            calls++; diagonalRight(x, y, bottom = 200_000L + y)
+        val corner = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(900_000L), diagonalRight(0L, 0L, 200_000L), page, { x, y ->
+            calls++; diagonalRight(x.value, y.value, bottom = 200_000L + y.value)
         })
         assertThat(corner.mode).isEqualTo(WallSlideMode.CORNER)
         assertThat(calls).isAtMost(1_500)
@@ -462,13 +462,13 @@ class ElementPagePlacementTest {
     // solveAxisLine · limitMove
     // ========================================================================
 
-    /** 허용 u ≤ 1,000 — 목표 5,000 에 가장 가까운 허용 값 1,000, 목표가 허용이면 그대로, 허용점이 없으면 null. */
+    /** 허용 u ≤ 1,000 — 목표 5,000 에 가장 가까운 허용 값 1,000, 목표가 허용이면 그대로, 허용점이 없으면 없음([OptionalEmu.None]). */
     @Test
     fun `solveAxisLine - 목표에 가장 가까운 허용 값`() {
-        assertThat(DefaultElementPagePlacement().solveAxisLine(5_000L, null) { u -> u - 1_000L }).isEqualTo(1_000L)
-        assertThat(DefaultElementPagePlacement().solveAxisLine(700L, null) { u -> u - 1_000L }).isEqualTo(700L)
-        assertThat(DefaultElementPagePlacement().solveAxisLine(5_000L, 200L) { u -> u - 1_000L }).isEqualTo(1_000L)
-        assertThat(DefaultElementPagePlacement().solveAxisLine(5_000L, null) { _ -> 1L }).isNull()
+        assertThat(DefaultElementPagePlacement().solveAxisLine(Emu(5_000L), OptionalEmu.None) { u -> u - Emu(1_000L) }).isEqualTo(OptionalEmu.Some(Emu(1_000L)))
+        assertThat(DefaultElementPagePlacement().solveAxisLine(Emu(700L), OptionalEmu.None) { u -> u - Emu(1_000L) }).isEqualTo(OptionalEmu.Some(Emu(700L)))
+        assertThat(DefaultElementPagePlacement().solveAxisLine(Emu(5_000L), OptionalEmu.Some(Emu(200L))) { u -> u - Emu(1_000L) }).isEqualTo(OptionalEmu.Some(Emu(1_000L)))
+        assertThat(DefaultElementPagePlacement().solveAxisLine(Emu(5_000L), OptionalEmu.None) { _ -> Emu(1L) }).isEqualTo(OptionalEmu.None)
     }
 
     /**
@@ -486,7 +486,7 @@ class ElementPagePlacementTest {
         assertThat(limited.delta).isEqualTo(PointEMU(200_000L, 0L))
         assertThat(limited.mode).isEqualTo(WallSlideMode.REDUCE_Y)
         assertThat(limited.primary).isEqualTo(3)
-        val limitedByWall = DefaultElementPagePlacement().limitMove(previous, far) { x, _ -> x <= 150_000L }
+        val limitedByWall = DefaultElementPagePlacement().limitMove(previous, far) { x, _ -> x <= Emu(150_000L) }
         assertThat(limitedByWall.delta).isEqualTo(PointEMU(150_000L, 0L))
         assertThat(limitedByWall.mode).isEqualTo(WallSlideMode.REDUCE_Y)
         assertThat(DefaultElementPagePlacement().limitMove(previous, near) { _, _ -> true }).isEqualTo(near)

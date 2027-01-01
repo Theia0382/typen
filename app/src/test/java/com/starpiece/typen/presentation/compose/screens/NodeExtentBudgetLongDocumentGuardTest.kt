@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -425,7 +426,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = pageSize,
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = emptyList(),
             flow = TextFlow(listOf(paragraph)),

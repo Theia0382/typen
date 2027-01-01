@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
@@ -47,7 +48,7 @@ class ViewportWriterAxisGuardTest : BaseTest() {
     private val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-    private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
+    private val a4Portrait = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)) // 2100×2970 px
 
     /**
      * 이탈 캡처의 문서 끝 — 상하 A4 세로 2장(높이 합 + 간격 = 2970 + 15 + 2970 = 5955), scale 1, offsetY =

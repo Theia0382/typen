@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -465,7 +466,7 @@ class EditorEngineImplFormatInheritanceTest {
     private fun caretAt(pageId: PageId): CaretPosition = CaretPosition(
         pageId = pageId,
         rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-        baselineOffsetEmu = 0L
+        baselineOffsetEmu = Emu(0L)
     )
 
     @Test

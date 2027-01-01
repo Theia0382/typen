@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.model
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -39,7 +40,7 @@ class PageElementTranslatedByTest {
 
     @Test
     fun `stroke translated moves bounds and absolute points by the delta keeping body key and lod`() {
-        val moved = stroke.translated(500L, -700L)
+        val moved = stroke.translated(Emu(500L), Emu(-700L))
 
         assertThat(moved.bounds).isEqualTo(RectEMU(1_500L, 1_300L, 3_500L, 4_300L))
         assertThat(moved.body).isSameInstanceAs(stroke.body)
@@ -48,7 +49,7 @@ class PageElementTranslatedByTest {
         assertThat(moved.zOrder).isEqualTo(stroke.zOrder)
         assertThat(moved.penType).isEqualTo(PenType.PRESSURE_PEN)
         assertThat(moved.color).isEqualTo(0xFF112233.toInt())
-        assertThat(moved.baseWidth).isEqualTo(3f)
+        assertThat(moved.baseWidth.value).isEqualTo(3f)
         assertThat(moved.absolutePoints.map { PointEMU(it.x, it.y) })
             .containsExactly(PointEMU(1_500L, 1_300L), PointEMU(3_500L, 4_300L)).inOrder()
         assertThat(moved.absolutePoints.map { it.pressure }).containsExactly(0.3f, 0.9f).inOrder()
@@ -56,7 +57,7 @@ class PageElementTranslatedByTest {
 
     @Test
     fun `stroke translated by zero returns the same instance`() {
-        assertThat(stroke.translated(0L, 0L)).isSameInstanceAs(stroke)
+        assertThat(stroke.translated(Emu(0L), Emu(0L))).isSameInstanceAs(stroke)
     }
 
     @Test
@@ -76,8 +77,8 @@ class PageElementTranslatedByTest {
             mimeType = "image/png"
         )
 
-        assertThat(stroke.translatedBy(10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(1_010L, 2_020L, 3_010L, 5_020L))
-        assertThat(shape.translatedBy(10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(110L, 120L, 310L, 220L))
-        assertThat(image.translatedBy(-10L, 20L).displayBoundsEmu()).isEqualTo(RectEMU(-10L, 20L, 390L, 420L))
+        assertThat(stroke.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(1_010L, 2_020L, 3_010L, 5_020L))
+        assertThat(shape.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(110L, 120L, 310L, 220L))
+        assertThat(image.translatedBy(Emu(-10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(-10L, 20L, 390L, 420L))
     }
 }

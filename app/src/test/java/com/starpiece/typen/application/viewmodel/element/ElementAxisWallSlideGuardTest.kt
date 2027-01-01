@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
@@ -115,7 +116,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     fun `G14-2 shape touching the wall at grab keeps following through the flip`() = runTest {
         val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)
         val start = base.displayBoundsEmu()
-        val shape = base.translated(7_547_300L - start.right, 3_000_000L - start.top)
+        val shape = base.translated(Emu(7_547_300L - start.right), Emu(3_000_000L - start.top))
         val grabTr = corners(shape)[1]
         val frames = drag(shape, HandlePosition.TOP_RIGHT, straight(1.0, 2.0, 45))
         for ((i, r) in frames.withIndex()) {
@@ -155,10 +156,10 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-4 corner of two walls stops the shape`() = runTest {
         val nearCorner = rectangle(0, 0, 2_000_000, 1_400_000, 30f).let { r ->
-            val ink = r.inkBoundsEmu(); r.translated(7_300_000L - ink.right, 10_600_000L - ink.bottom)
+            val ink = r.inkBoundsEmu(); r.translated(Emu(7_300_000L - ink.right), Emu(10_600_000L - ink.bottom))
         }
         val nearTop = rectangle(0, 0, 2_000_000, 1_400_000, 30f).let { r ->
-            val ink = r.inkBoundsEmu(); r.translated(7_000_000L - ink.right, 2_000_000L - ink.top)
+            val ink = r.inkBoundsEmu(); r.translated(Emu(7_000_000L - ink.right), Emu(2_000_000L - ink.top))
         }
         assertCornerStop("30° BR (+s,+s)", nearCorner, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40))
         assertCornerStop("30° BR (+s,-s)", nearTop, HandlePosition.BOTTOM_RIGHT, straight(1.0, -1.0, 75))
@@ -252,7 +253,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 30f)
         )
-        for ((label, polygon) in listOf("벽에서 먼 곳" to base.translated(-5_000_000L, 2_000_000L), "벽 따라" to base)) {
+        for ((label, polygon) in listOf("벽에서 먼 곳" to base.translated(Emu(-5_000_000L), Emu(2_000_000L)), "벽 따라" to base)) {
             val pts = straight(1.0, 1.0, 55)
             val frames = drag(polygon, HandlePosition.TOP_RIGHT, pts)
             val grab = vertices(polygon)
@@ -335,7 +336,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             var rule: com.starpiece.typen.document.WallSlide? = null
             for (p in pts) {
                 rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(Emu(p.x), Emu(p.y), reference, A4, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
@@ -473,7 +474,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     /** 다각형 정점 — 회전 적용(피벗 = 정점 bounds 중심). */
     private fun vertices(shape: ShapeElement): List<PointEMU> {
         val pivot = shape.geometry.calculateBounds()
-        return shape.geometry.vertices.map { shape.transform.apply(it, pivot.centerX, pivot.centerY) }
+        return shape.geometry.vertices.map { shape.transform.apply(it, Emu(pivot.centerX), Emu(pivot.centerY)) }
     }
 
     private fun assertContinuous(geometry: List<List<PointEMU>>, pointer: List<PointEMU>, limit: Double) {
@@ -502,7 +503,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val v = shape.geometry.vertices
         val pivot = shape.geometry.calculateBounds()
         return listOf(PointEMU(v[0].x, v[0].y), PointEMU(v[1].x, v[0].y), PointEMU(v[1].x, v[1].y), PointEMU(v[0].x, v[1].y))
-            .map { shape.transform.apply(it, pivot.centerX, pivot.centerY) }
+            .map { shape.transform.apply(it, Emu(pivot.centerX), Emu(pivot.centerY)) }
     }
 
     private fun height(shape: ShapeElement): Long = shape.geometry.vertices[1].y - shape.geometry.vertices[0].y
@@ -529,8 +530,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val gx = (rnd.nextDouble() * 600_000).toLong()
         val gy = (rnd.nextDouble() * 600_000).toLong()
         shape = shape.translated(
-            if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right,
-            if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom
+            Emu(if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right),
+            Emu(if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom)
         )
         return shape to HANDLES[rnd.nextInt(HANDLES.size)]
     }
@@ -539,7 +540,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
 
     /** 2,000,000 × 1,000,000 사각형을 [rotation] 으로 돌려 잉크 right 5,000,000 · top 50,000 에 둔다. */
     private fun tilted(rotation: Float) = rectangle(0, 0, 2_000_000, 1_000_000, rotation).let { r ->
-        val ink = r.inkBoundsEmu(); r.translated(5_000_000L - ink.right, 50_000L - ink.top)
+        val ink = r.inkBoundsEmu(); r.translated(Emu(5_000_000L - ink.right), Emu(50_000L - ink.top))
     }
 
     private fun rectangle(
@@ -557,7 +558,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
         style = ShapeStyle.DEFAULT,
-        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY, rotation = rotation)
+        transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY), rotation = rotation)
     )
 
     private fun documentWith(overlays: List<PageElement>): Document {

@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.OptionalEmu
 import com.starpiece.typen.document.model.Run
 import com.starpiece.typen.document.TextMeasurement
 import com.starpiece.typen.document.LineInfo
@@ -65,17 +67,17 @@ internal class LineXGeometry(
     fun locateXInLine(
         lineLayout: ParagraphLineLayout,
         lineIndex: Int,
-        xInContent: Long
+        xInContent: Emu
     ): Pair<Int, Int> {
         val hitLine = lineLayout.lines[lineIndex]
-        val xInLine = (xInContent - hitLine.startX).coerceAtLeast(0L)
+        val xInLine = (xInContent - hitLine.startX).coerceAtLeast(Emu.ZERO)
         val lineStartCharOffset = lineLayout.lineStartCharOffset(lineIndex)
-        if (hitLine.justifyGap > 0L) {
+        if (hitLine.justifyGap > Emu.ZERO) {
             val offsetInLine = locateInJustifiedLine(hitLine, xInLine)
             return segmentIndexAt(hitLine, offsetInLine) to lineStartCharOffset + offsetInLine
         }
 
-        var segmentCumulativeX = 0L
+        var segmentCumulativeX = Emu.ZERO
         var hitSegmentIndex = 0
         var charOffsetInSegment = 0
         var foundSegment = false
@@ -83,19 +85,19 @@ internal class LineXGeometry(
         for ((segmentIdxCandidate, lineSegment) in hitLine.segments.withIndex()) {
             if (xInLine < segmentCumulativeX + lineSegment.widthEMU) {
                 hitSegmentIndex = segmentIdxCandidate
-                val xInSegmentEmu = (xInLine - segmentCumulativeX).coerceAtLeast(0L)
+                val xInSegmentEmu = (xInLine - segmentCumulativeX).coerceAtLeast(Emu.ZERO)
                 charOffsetInSegment = if (lineSegment.formula != null) {
                     // 수식(1 자 원자) — 폭의 절반 기준으로 앞 / 뒤 경계에 붙인다
                     if (xInSegmentEmu >= lineSegment.widthEMU / 2) lineSegment.length else 0
                 } else {
                     // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU 직접 전달).
-                    // breakText 는 Run.text[start..end) 안에서 maxWidthEmu 안에 들어가는 char count 반환.
+                    // breakText 는 Run.text[start..end) 안에서 maxWidth 안에 들어가는 char count 반환.
                     textMeasurement.breakText(
                         format = lineSegment.format,
                         text = lineSegment.runText,
                         start = lineSegment.startOffset,
                         end = lineSegment.endOffset,
-                        maxWidthEmu = xInSegmentEmu
+                        maxWidth = xInSegmentEmu
                     ).coerceIn(0, lineSegment.length) // segment 안 fit char count (segment-local) — segment 길이로 clamp
                 }
                 foundSegment = true
@@ -150,22 +152,28 @@ internal class LineXGeometry(
      * @param charOffsetInLine line 안 char offset (0-based, 0 ~ line 의 char 합)
      * @return contentArea-local X (EMU)
      */
-    fun xInContentAt(line: LineInfo, charOffsetInLine: Int): Long =
+    fun xInContentAt(line: LineInfo, charOffsetInLine: Int): Emu =
         line.startX + advanceTo(line, charOffsetInLine) + line.justifyGap * gapsBefore(line, charOffsetInLine)
 
     /**
      * run 열의 advance 폭 합(EMU) — [textMeasurement] 에 위임하는 단순 합. 줄바꿈·wrap 을
      * 고려하지 않는다 (LayoutEngine KDoc "measureRunsWidth" 참조). 수식 Run 은 수식 상자의 advance 다.
      */
-    fun measureRunsWidth(runs: List<Run>): Long =
-        runs.sumOf { if (it.isFormula) formulaBoxes.measure(it).advance else textMeasurement.measureTextWidth(it.format, it.text) }
+    fun measureRunsWidth(runs: List<Run>): Emu {
+        // `sumOf` 는 값 타입을 감싸므로 직접 더한다
+        var width = Emu.ZERO
+        for (run in runs) {
+            width += if (run.isFormula) formulaBoxes.measure(run).advance else textMeasurement.measureTextWidth(run.format, run.text)
+        }
+        return width
+    }
 
     /** 줄 시작부터 줄 안 offset [charOffsetInLine] 까지 글자 advance 합 (EMU) — 배치(startX · 간격) 미포함. */
-    private fun advanceTo(line: LineInfo, charOffsetInLine: Int): Long {
-        if (charOffsetInLine <= 0) return 0L
-        if (line.segments.isEmpty()) return 0L
+    private fun advanceTo(line: LineInfo, charOffsetInLine: Int): Emu {
+        if (charOffsetInLine <= 0) return Emu.ZERO
+        if (line.segments.isEmpty()) return Emu.ZERO
 
-        var xOffsetEmu = 0L
+        var xOffsetEmu = Emu.ZERO
         var consumed = 0
         for (segment in line.segments) {
             val segmentLength = segment.length
@@ -181,7 +189,7 @@ internal class LineXGeometry(
                         xOffsetEmu += segment.widthEMU
                     }
                     else -> {
-                        // segment 안 중간 — measureTextWidth 가 EMU Long 직접 반환
+                        // segment 안 중간 — measureTextWidth 가 EMU 직접 반환
                         xOffsetEmu += textMeasurement.measureTextWidth(
                             format = segment.format,
                             text = segment.runText,
@@ -209,7 +217,7 @@ internal class LineXGeometry(
      * 텍스트 단위는 오른쪽 경계가 X 이하일 때 넘는다. 수식 단위(1 자 원자 — 그 자체로 한 단위)는 왼쪽 + 수식 폭 / 2 가
      * X 이하일 때 넘는다(절반 기준 앞 / 뒤).
      */
-    private fun locateInJustifiedLine(line: LineInfo, xInLine: Long): Int {
+    private fun locateInJustifiedLine(line: LineInfo, xInLine: Emu): Int {
         val lineChars = line.segments.sumOf { it.length }
         val bounds = listOf(0) + line.justifyUnitStarts + lineChars
         var fitted = 0
@@ -218,7 +226,10 @@ internal class LineXGeometry(
             val unitLeft = advanceTo(line, bounds[unit]) + line.justifyGap * unit
             val unitRight = advanceTo(line, bounds[unit + 1]) + line.justifyGap * unit
             val formulaWidth = formulaWidthAt(line, bounds[unit], bounds[unit + 1])
-            val threshold = if (formulaWidth != null) unitLeft + formulaWidth / 2 else unitRight
+            val threshold = when (formulaWidth) {
+                is OptionalEmu.Some -> unitLeft + formulaWidth.value / 2
+                OptionalEmu.None -> unitRight
+            }
             if (threshold > xInLine) break
             fitted = unit + 1
         }
@@ -226,10 +237,10 @@ internal class LineXGeometry(
     }
 
     /** 줄 안 `[start, end)` 가 수식 segment 하나이면 그 폭, 아니면 null. */
-    private fun formulaWidthAt(line: LineInfo, start: Int, end: Int): Long? {
-        if (end - start != 1) return null
-        val segment = line.segments.getOrNull(segmentIndexAt(line, start)) ?: return null
-        return if (segment.formula != null) segment.widthEMU else null
+    private fun formulaWidthAt(line: LineInfo, start: Int, end: Int): OptionalEmu {
+        if (end - start != 1) return OptionalEmu.None
+        val segment = line.segments.getOrNull(segmentIndexAt(line, start)) ?: return OptionalEmu.None
+        return if (segment.formula != null) OptionalEmu.Some(segment.widthEMU) else OptionalEmu.None
     }
 
     /** 줄 안 offset 의 글자가 속한 segment index — 줄 끝(또는 빈 줄)이면 마지막 segment(빈 줄은 0). */

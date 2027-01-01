@@ -27,7 +27,7 @@ import com.starpiece.typen.document.layout.domain.engine.LineBreaker
  * 커스터마이징:
  * ```kotlin
  * val textMeasurement = createMockTextMeasurement().apply {
- *     every { measureTextWidth(any(), "Hello") } returns 500_000L
+ *     every { measureTextWidth(any(), "Hello") } returns Emu(500_000L)
  * }
  * ```
  */
@@ -36,26 +36,26 @@ fun createMockTextMeasurement(): TextMeasurement {
         // 기본 동작: 글자당 약 100,000 EMU (35px @ 320dpi 상당)
         every { measureTextWidth(any(), any<String>()) } answers {
             val text = it.invocation.args[1] as String
-            text.length * 100_000L
+            Emu(text.length * 100_000L)
         }
 
         // 부분 텍스트 측정: 문자 개수 * 100,000 EMU
         every { measureTextWidth(any(), any<String>(), any(), any()) } answers {
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
-            (end - start) * 100_000L
+            Emu((end - start) * 100_000L)
         }
 
         // 텍스트 높이: fontSize 기반 (half-points * 1.2 * Emu.PER_PT / 2)
         every { getTextHeight(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * Emu.PER_PT / 2).toLong()
+            Emu((format.fontSize * 1.2f * Emu.PER_PT / 2).toLong())
         }
 
         // baseline offset: 높이의 80%
         every { getBaselineOffset(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * Emu.PER_PT / 2 * 0.8).toLong()
+            Emu((format.fontSize * 1.2f * Emu.PER_PT / 2 * 0.8).toLong())
         }
 
         // breakText: EMU 기반 maxWidth / charWidthEmu
@@ -106,7 +106,7 @@ fun createFormatSensitiveMockTextMeasurement(): TextMeasurement {
         every { measureTextWidth(any(), any<String>()) } answers {
             val format = it.invocation.args[0] as TextFormat
             val text = it.invocation.args[1] as String
-            text.length * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
+            Emu(text.length * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT)
         }
 
         // 부분 텍스트 측정: 문자 개수 * 글자당 폭(fontSize 비례).
@@ -114,7 +114,7 @@ fun createFormatSensitiveMockTextMeasurement(): TextMeasurement {
             val format = it.invocation.args[0] as TextFormat
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
-            (end - start) * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
+            Emu((end - start) * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT)
         }
 
         // breakText: EMU 기반 maxWidth / 글자당 폭(fontSize 비례).

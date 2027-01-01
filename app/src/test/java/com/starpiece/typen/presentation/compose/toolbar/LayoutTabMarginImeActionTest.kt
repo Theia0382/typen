@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -85,10 +86,10 @@ class LayoutTabMarginImeActionTest : BaseTest() {
     }
 
     private val seedMargins = PageMargins(
-        left = 1_440_000L,
-        top = 1_440_000L,
-        right = 1_440_000L,
-        bottom = 1_440_000L
+        left = Emu(1_440_000L),
+        top = Emu(1_440_000L),
+        right = Emu(1_440_000L),
+        bottom = Emu(1_440_000L)
     )
 
     /**
@@ -167,7 +168,7 @@ class LayoutTabMarginImeActionTest : BaseTest() {
             "HW Enter 로 commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — " +
                 "실제=${afterEnter.single()}"
         )
-            .that(afterEnter.single().left)
+            .that(afterEnter.single().left.value)
             .isEqualTo(1_980_000L)
     }
 
@@ -218,7 +219,7 @@ class LayoutTabMarginImeActionTest : BaseTest() {
             "소프트 완료로 commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — " +
                 "실제=${afterDone.single()}"
         )
-            .that(afterDone.single().left)
+            .that(afterDone.single().left.value)
             .isEqualTo(1_980_000L)
     }
 }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.crop
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.Vec2
@@ -87,8 +88,8 @@ class DefaultImageCropGeometry : ImageCropGeometry {
     override fun adjustCropRect(
         base: RectEMU,
         handle: HandlePosition,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement
     ): RectEMU {
         val sx = handle.deltaXSign
@@ -113,7 +114,7 @@ class DefaultImageCropGeometry : ImageCropGeometry {
             1 -> planes += HalfPlane(0.0, -1.0, h - minHeight(source))
             else -> planes += pinned(axisX = false)
         }
-        val target = Vec2(if (sx != 0) totalDx.toDouble() else 0.0, if (sy != 0) totalDy.toDouble() else 0.0)
+        val target = Vec2(if (sx != 0) totalDx.value.toDouble() else 0.0, if (sy != 0) totalDy.value.toDouble() else 0.0)
         val d = ConvexRegion(planes).nearestPoint(target) ?: return base
         val dx = Math.round(d.x)
         val dy = Math.round(d.y)
@@ -127,13 +128,13 @@ class DefaultImageCropGeometry : ImageCropGeometry {
 
     override fun translateCropRect(
         base: RectEMU,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement,
         extra: ConvexRegion?
     ): RectEMU {
         val insideSource = ConvexRegion(cropCorners(base).flatMap { insideSourcePlanes(source, it.point, 1.0, 1.0) })
-        val target = Vec2(totalDx.toDouble(), totalDy.toDouble())
+        val target = Vec2(totalDx.value.toDouble(), totalDy.value.toDouble())
         val d = extra?.let { insideSource.intersect(it).nearestPoint(target) }
             ?: insideSource.nearestPoint(target)
             ?: Vec2.ZERO
@@ -213,7 +214,7 @@ class DefaultImageCropGeometry : ImageCropGeometry {
         val insetX = kotlin.math.ceil(w * (1.0 - scale) / 2.0).toLong()
         val insetY = kotlin.math.ceil(h * (1.0 - scale) / 2.0).toLong()
         val shrunk = RectEMU(cropRect.left + insetX, cropRect.top + insetY, cropRect.right - insetX, cropRect.bottom - insetY)
-        return if (scale > k) translateCropRect(shrunk, 0L, 0L, source, null) else shrunk
+        return if (scale > k) translateCropRect(shrunk, Emu.ZERO, Emu.ZERO, source, null) else shrunk
     }
 
     // ==================== source 배치 산식 private helpers ====================

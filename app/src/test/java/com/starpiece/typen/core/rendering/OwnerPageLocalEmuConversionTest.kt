@@ -72,7 +72,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     fun `screenPixelToOwnerPageLocalEMU matches page-local within 1 EMU for in-page pointer`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
-        val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
+        val page0HeightPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value
 
         // 두 번째 page (A5) band 안 interior — X·Y 모두 clamp 정의역 안 (clamp no-op).
         val cx = 300f

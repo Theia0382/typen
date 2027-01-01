@@ -11,7 +11,7 @@ import com.starpiece.typen.document.model.domain.testing.pointSourceForTest
  */
 
 fun StrokePathGenerator.generateOutlinePath(stroke: StrokeElement, reusePath: Path = Path()): Path =
-    generateOutlinePath(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth, reusePath)
+    generateOutlinePath(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth.value, reusePath)
 
 fun StrokePathGenerator.generateOutlinePoints(stroke: StrokeElement): Pair<List<PointF>, List<PointF>> =
-    generateOutlinePoints(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth)
+    generateOutlinePoints(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth.value)

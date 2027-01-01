@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -42,7 +43,7 @@ class EditorEngineImplSelectPageTextTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = pageId,
             rect = RectEMU(0, 0, 0, 0),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
     }
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.ParagraphFormat
@@ -42,15 +43,15 @@ class LineBreakerEmptyParagraphFormatTest : BaseTest() {
         val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 1_000_000L)
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = Emu(1_000_000L))
 
         // Then: 24pt(48 half-points) 기준 측정 — 11pt(bare TextFormat()) 기준(167,640 / 134,112)이
         // 아니다.
         assertThat(layout.lines).hasSize(1)
         val line = layout.lines.single()
-        assertThat(line.lineHeight).isEqualTo(365_760L)
-        assertThat(line.baselineOffset).isEqualTo(292_608L)
-        assertThat(layout.totalHeight).isEqualTo(365_760L)
+        assertThat(line.lineHeight.value).isEqualTo(365_760L)
+        assertThat(line.baselineOffset.value).isEqualTo(292_608L)
+        assertThat(layout.totalHeight.value).isEqualTo(365_760L)
     }
 
     @Test
@@ -64,14 +65,14 @@ class LineBreakerEmptyParagraphFormatTest : BaseTest() {
         val lineBreaker = LineBreaker(createMockTextMeasurement(), TestFormulaFonts)
 
         // When
-        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 1_000_000L)
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = Emu(1_000_000L))
 
         // Then: DOCUMENT_DEFAULT(24 half-points = 12pt) 기준 측정 — 11pt(bare TextFormat())
         // 기준(167,640 / 134,112)이 아니다.
         assertThat(layout.lines).hasSize(1)
         val line = layout.lines.single()
-        assertThat(line.lineHeight).isEqualTo(182_880L)
-        assertThat(line.baselineOffset).isEqualTo(146_304L)
-        assertThat(layout.totalHeight).isEqualTo(182_880L)
+        assertThat(line.lineHeight.value).isEqualTo(182_880L)
+        assertThat(line.baselineOffset.value).isEqualTo(146_304L)
+        assertThat(layout.totalHeight.value).isEqualTo(182_880L)
     }
 }

@@ -152,8 +152,8 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         assertThat(editorViewModel.documentVersion.value).isEqualTo(1L)
         val committedPage = editorViewModel.document.value.pages.first() as PermanentPage
         val committedShape = committedPage.overlays.single() as ShapeElement
-        assertThat(committedShape.transform.offsetX).isEqualTo(457_200L)
-        assertThat(committedShape.transform.offsetY).isEqualTo(0L)
+        assertThat(committedShape.transform.offsetX.value).isEqualTo(457_200L)
+        assertThat(committedShape.transform.offsetY.value).isEqualTo(0L)
         assertThat(committedShape).isSameInstanceAs(shapeViewModel.selectedShapeElement.value)
         assertThat(shapeViewModel.shapeMode.value).isEqualTo(ElementTransformMode.SELECTED)
     }

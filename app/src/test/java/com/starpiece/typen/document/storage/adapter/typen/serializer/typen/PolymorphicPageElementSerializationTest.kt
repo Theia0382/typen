@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -188,7 +189,7 @@ class PolymorphicPageElementSerializationTest {
  assertThat(decoded.zOrder).isEqualTo(5)
  assertThat(decoded.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(decoded.color).isEqualTo(0xFFFF0000.toInt())
- assertThat(decoded.baseWidth).isEqualTo(2.5f)
+ assertThat(decoded.baseWidth.value).isEqualTo(2.5f)
  assertThat(decoded.absolutePoints).hasSize(2)
  assertThat(decoded.absolutePoints[0].x).isEqualTo(100)
  assertThat(decoded.absolutePoints[1].pressure).isEqualTo(0.75f)
@@ -234,8 +235,8 @@ class PolymorphicPageElementSerializationTest {
  media = testMedia("media/image-abc-123.png"),
  mimeType = "image/png",
  transform = ElementTransform(
- offsetX = 100L,
- offsetY = 200L,
+ offsetX = Emu(100L),
+ offsetY = Emu(200L),
  rotation = 45f,
  scaleX = 1.5f,
  scaleY = 1.5f
@@ -250,7 +251,7 @@ class PolymorphicPageElementSerializationTest {
  assertThat(decoded.zOrder).isEqualTo(2)
  assertThat(decoded.body.raw).isEqualTo("media/image-abc-123.png")
  assertThat(decoded.mimeType).isEqualTo("image/png")
- assertThat(decoded.transform.offsetX).isEqualTo(100L)
+ assertThat(decoded.transform.offsetX.value).isEqualTo(100L)
  assertThat(decoded.transform.rotation).isEqualTo(45f)
  assertThat(decoded.transform.scaleX).isEqualTo(1.5f)
  }

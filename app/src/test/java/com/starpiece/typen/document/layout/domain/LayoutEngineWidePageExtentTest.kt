@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageMargins
@@ -48,11 +49,11 @@ class LayoutEngineWidePageExtentTest {
     fun computeContentArea_wideA4_yieldsTransposedRectRelativeToPortrait() {
         val engine = newEngine()
         val widePageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val portraitPageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -94,11 +95,11 @@ class LayoutEngineWidePageExtentTest {
         val paragraphs = (1..7).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
 
         val portraitSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val wideSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
         val portraitPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = portraitSettings, paragraphs = paragraphs)

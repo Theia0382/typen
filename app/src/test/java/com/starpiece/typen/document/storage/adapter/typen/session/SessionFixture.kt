@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.session
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.MediaBodyKey
 import com.starpiece.typen.document.StrokeBody
@@ -141,7 +142,7 @@ internal class SessionFixture(
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,
-            baseWidth = 2f,
+            baseWidth = Pt(2f),
             body = key,
             lod = ArrayStrokeLod.of(body),
         )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
@@ -150,7 +151,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
             val slice = coldEngine.computePageTextSlice(fixture.document, page.id)!!
             val last = slice.entries.last()
             // pre-fix: middleChild 의 마지막 entry bottom = 250,000 > 220,000 (RED).
-            assertThat(last.topYInContent + last.partialHeight).isAtMost(chainHeight)
+            assertThat((last.topYInContent + last.partialHeight).value).isAtMost(chainHeight)
         }
     }
 
@@ -175,7 +176,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         for (page in listOf(fixture.parent, fixture.middleChild, fixture.lastChild)) {
             val slice = fixture.engine.computePageTextSlice(fixture.document, page.id)!!
             val last = slice.entries.last()
-            assertThat(last.topYInContent + last.partialHeight).isAtMost(chainHeight)
+            assertThat((last.topYInContent + last.partialHeight).value).isAtMost(chainHeight)
         }
     }
 
@@ -195,7 +196,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         val p3Blank = LayoutEngineV2Fixtures.paragraph(text = "")
         val p4Spacing = LayoutEngineV2Fixtures.paragraph(
             text = "SPACED",
-            format = ParagraphFormat(spaceBefore = 15_000L)
+            format = ParagraphFormat(spaceBefore = Emu(15_000L))
         )
         val coldBreaker = RegistryLineBreaker()
         coldBreaker.register(fixture.p0, threeLineLayoutUniform(fixture.p0))
@@ -252,12 +253,12 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         // 단일 line 분기 — production LineBreaker 와 동형). 이 축은 스냅과 무관 — GREEN.
         val p3Entry = lastSlice.entries.first { it.paraIndex == 3 }
         assertThat(p3Entry.visibleLines).isEqualTo(0..0)
-        assertThat(p3Entry.partialHeight).isEqualTo(30_000L)
+        assertThat(p3Entry.partialHeight.value).isEqualTo(30_000L)
 
         // spacing 문단(p4) — topYInContent 리터럴: p2 line2(50,000, lastChild 안 스냅 불변)
         // + p3(30,000) + p4.spaceBefore(15,000). 이 축도 스냅과 무관 — GREEN.
         val p4Entry = lastSlice.entries.first { it.paraIndex == 4 }
-        assertThat(p4Entry.topYInContent).isEqualTo(95_000L)
+        assertThat(p4Entry.topYInContent.value).isEqualTo(95_000L)
     }
 
     /**
@@ -272,7 +273,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         val breaker = RegistryLineBreaker()
         val pBefore = LayoutEngineV2Fixtures.paragraph(
             text = "X",
-            format = ParagraphFormat(spaceAfter = 10_000L)
+            format = ParagraphFormat(spaceAfter = Emu(10_000L))
         )
         val pSnap = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
         breaker.register(pBefore, segmentedLineLayout(pBefore, listOf(40_000L)))
@@ -366,7 +367,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         // pre-fix: p0EntryInChild.visibleLines == 0..0 (p0 의 유일한 line 이 부모·자식 양쪽에
         // 중복 렌더) — RED.
         assertThat(p0EntryInChild.visibleLines).isEqualTo(IntRange.EMPTY)
-        assertThat(p0EntryInChild.partialHeight).isEqualTo(0L)
+        assertThat(p0EntryInChild.partialHeight.value).isEqualTo(0L)
 
         // sanity — "부모"(EphemeralA)는 두 경우 모두 p0 의 유일한 line 을 정상 렌더한다(불변식).
         val parentSlice = fixture.engine.computePageTextSlice(fixture.document, fixture.ephA.id)!!

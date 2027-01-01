@@ -77,11 +77,11 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
     private fun assertCovered(label: String, element: StrokeElement, dpi: Float) {
         val path = BrushPathBuilder.buildPath(
             strokePointsToDraw(element, body = null, lodAllowed = true),
-            element.penType, element.baseWidth, StrokePathGenerator(dpi), Path()
+            element.penType, element.baseWidth.value, StrokePathGenerator(dpi), Path()
         ) ?: return
         val drawn = RectF().also { path.computeBounds(it, true) }
         val paint = Paint()
-        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth, dpi)
+        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth.value, dpi)
         if (paint.style == Paint.Style.STROKE) drawn.inset(-paint.strokeWidth / 2f, -paint.strokeWidth / 2f)
         val ink = element.inkBoundsEmu()
         val tolerance = 0.01f

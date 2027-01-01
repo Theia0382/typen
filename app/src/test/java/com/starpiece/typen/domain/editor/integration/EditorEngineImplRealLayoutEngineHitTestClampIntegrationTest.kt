@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
@@ -76,8 +77,8 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
 
     /** margins = 0 — page-local 좌표 = contentArea-local 좌표 (손계산 리터럴 단순화). */
     private fun zeroMarginPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 8_000_000L, heightEmu = 12_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(8_000_000L), heightEmu = Emu(12_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun paragraph(text: String): Paragraph = Paragraph(

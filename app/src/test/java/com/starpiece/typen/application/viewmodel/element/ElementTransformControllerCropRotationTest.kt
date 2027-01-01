@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -370,7 +371,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         val e = controller.selectedElement.value!!
         assertTrue("놓은 뒤 잉크 경계가 페이지 안 — right=${e.inkBoundsEmu().right}", e.inkBoundsEmu().right <= 7_560_000L)
-        assertTrue("element 전체가 왼쪽으로 옮겨졌다 — offsetX=${e.transform.offsetX}", e.transform.offsetX < 0L)
+        assertTrue("element 전체가 왼쪽으로 옮겨졌다 — offsetX=${e.transform.offsetX}", e.transform.offsetX < Emu(0L))
         assertEquals(45f, e.transform.rotation)
         assertEquals(ElementTransformMode.CROPPING, controller.mode.value)
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -386,7 +387,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         controller.finishTransform()
 
-        assertEquals(0L, controller.selectedElement.value!!.transform.offsetX)
+        assertEquals(0L, controller.selectedElement.value!!.transform.offsetX.value)
     }
 
     @Test
@@ -412,8 +413,8 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
         assertEquals(0f, e.transform.rotation)
         assertEquals(image.bounds, e.bounds)
         assertEquals(image.style.crop, e.style.crop)
-        assertEquals(-500_000L, e.transform.offsetX)
-        assertEquals(0L, e.transform.offsetY)
+        assertEquals(-500_000L, e.transform.offsetX.value)
+        assertEquals(0L, e.transform.offsetY.value)
 
         controller.commitCrop()
 
@@ -495,7 +496,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
         controller.rotate(90.0, snap = false)
 
-        assertEquals(CropRotationDrag(grabHalfHeightEmu = 1_500_000L), controller.cropRotationDrag.value)
+        assertEquals(CropRotationDrag(grabHalfHeightEmu = Emu(1_500_000L)), controller.cropRotationDrag.value)
     }
 
     // ========================================
@@ -610,7 +611,7 @@ class ElementTransformControllerCropRotationTest : BaseTest() {
 
     private fun screenCorners(e: ImageElement): List<Vec2> {
         val center = Vec2((e.bounds.left + e.bounds.right) / 2.0, (e.bounds.top + e.bounds.bottom) / 2.0)
-        val offset = Vec2(e.transform.offsetX.toDouble(), e.transform.offsetY.toDouble())
+        val offset = Vec2(e.transform.offsetX.value.toDouble(), e.transform.offsetY.value.toDouble())
         val source = DefaultImageCropGeometry().sourcePlacement(e.bounds, e.style.crop)
         return listOf(source.map(0.0, 0.0), source.map(1.0, 0.0), source.map(1.0, 1.0), source.map(0.0, 1.0)).map { local ->
             center + offset + e.transform.linear(local - center)

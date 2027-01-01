@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.assembly.RenderStack
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
@@ -740,7 +741,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val document = minimalMultiPageDocument(
             PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM), // A4 세로(첫 page)
             PageSettings(
-                pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
+                pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // A4 가로
                 margins = PageMargins.DEFAULT_40MM
             )
         )
@@ -832,7 +833,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_3_wideA4_effectiveExtentScaleAndTranslateMatchLiterals() {
         val document = minimalDocument(
-            PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), margins = PageMargins.DEFAULT_40MM)
+            PageSettings(pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), margins = PageMargins.DEFAULT_40MM)
         )
         val stack = stackAssembler.assembleIsolated(document)
 
@@ -913,7 +914,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_4_squarePage_scaleAndTranslateMatchLiterals() {
         val document = minimalDocument(
-            PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L), margins = PageMargins.DEFAULT_40MM)
+            PageSettings(pageSize = PageSize(widthEmu = Emu(7_200_000L), heightEmu = Emu(7_200_000L)), margins = PageMargins.DEFAULT_40MM)
         )
         val stack = stackAssembler.assembleIsolated(document)
 
@@ -1183,7 +1184,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
                 PermanentPage(
                     id = PageId.generate(),
                     pageSettings = PageSettings(
-                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
                         margins = PageMargins.DEFAULT_40MM
                     ),
                     overlays = emptyList(),
@@ -1220,7 +1221,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
                 PermanentPage(
                     id = PageId.generate(),
                     pageSettings = PageSettings(
-                        pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+                        pageSize = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)),
                         margins = PageMargins.DEFAULT_40MM
                     ),
                     overlays = emptyList(),

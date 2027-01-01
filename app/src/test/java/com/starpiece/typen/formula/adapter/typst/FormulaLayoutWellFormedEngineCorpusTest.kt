@@ -51,7 +51,7 @@ class FormulaLayoutWellFormedEngineCorpusTest {
     fun `잉크가 baseline 한쪽에만 있는 수식은 음수 경계도 정상이다 — 부호를 보지 않는다`() {
         // 블록 빼기 기호는 잉크가 baseline 위에만 있어 descent 가 음수다(인라인은 0) — 음수 경계가 실제로 난 결과로 본다
         val minus = layout("-", FormulaDisplay.BLOCK)
-        assertWithMessage("블록 빼기 기호의 descent 가 음수 — descent=${minus.descent} ascent=${minus.ascent}").that(minus.descent).isLessThan(0L)
+        assertWithMessage("블록 빼기 기호의 descent 가 음수 — descent=${minus.descent} ascent=${minus.ascent}").that(minus.descent.value).isLessThan(0L)
         assertWithMessage("블록 빼기 기호의 descent=${minus.descent} ascent=${minus.ascent}").that(minus.isWellFormed()).isTrue()
     }
 

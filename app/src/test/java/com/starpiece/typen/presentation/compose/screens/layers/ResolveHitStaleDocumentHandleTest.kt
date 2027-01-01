@@ -369,8 +369,8 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     private fun pageWith(id: PageId, overlays: List<PageElement>): PermanentPage = PermanentPage(
         id = id,
         pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = pageWidthEmu, heightEmu = pageHeightEmu),
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            pageSize = PageSize(widthEmu = Emu(pageWidthEmu), heightEmu = Emu(pageHeightEmu)),
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         ),
         overlays = overlays,
         flow = TextFlow(
@@ -392,7 +392,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
         style = ShapeStyle.DEFAULT,
-        transform = ElementTransform(offsetX = 0L, offsetY = 0L)
+        transform = ElementTransform(offsetX = Emu(0L), offsetY = Emu(0L))
     )
 
     private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = testImage(
@@ -401,6 +401,6 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         zOrder = 0,
         media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",
-        transform = ElementTransform(offsetX = 0L, offsetY = 0L)
+        transform = ElementTransform(offsetX = Emu(0L), offsetY = Emu(0L))
     )
 }

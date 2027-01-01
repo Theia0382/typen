@@ -63,7 +63,7 @@ class DropdownAnchorOpenCommitGuardTest : BaseTest() {
             "앵커 열기가 claim 보유 좌측 필드를 10mm(360,000 EMU)로 commit 하지 않았다 — 실제=" +
                 "$marginsAfterCommit"
         )
-            .that(marginsAfterCommit.left)
+            .that(marginsAfterCommit.left.value)
             .isEqualTo(360_000L)
         PageNavigationGuardHarness.assertSessionInactive(
             composeTestRule,
@@ -79,7 +79,7 @@ class DropdownAnchorOpenCommitGuardTest : BaseTest() {
         assertWithMessage(
             "CUSTOM 항목 클릭(값 채널 침묵) 뒤 좌측 여백이 보존되지 않았다 — 실제=$marginsAfterMenuClose"
         )
-            .that(marginsAfterMenuClose.left)
+            .that(marginsAfterMenuClose.left.value)
             .isEqualTo(360_000L)
     }
 }

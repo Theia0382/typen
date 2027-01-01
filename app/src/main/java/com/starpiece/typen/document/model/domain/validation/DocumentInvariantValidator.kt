@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model.domain.validation
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.model.Document
@@ -36,7 +37,7 @@ internal class DocumentInvariantValidator : DocumentValidator {
             for (element in page.overlays) {
                 if (element !is ImageElement) continue
                 val crop = element.style.crop ?: continue
-                val issue = cropContractIssue(crop, ImageCrop.contractTolerance(element.bounds.width, element.bounds.height))
+                val issue = cropContractIssue(crop, ImageCrop.contractTolerance(Emu(element.bounds.width), Emu(element.bounds.height)))
                 if (issue != null) {
                     advisories.add(CropAdvisory(element.id, crop, issue))
                 }

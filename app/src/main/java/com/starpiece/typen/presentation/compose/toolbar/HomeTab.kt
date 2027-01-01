@@ -294,7 +294,7 @@ fun HomeTabPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -321,7 +321,7 @@ fun HomeTabBoldPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -348,7 +348,7 @@ fun HomeTabAllFormatsPreview() {
             isItalic = true,
             isUnderline = true,
             isStrikethrough = true,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -375,7 +375,7 @@ fun HomeTabDarkPreview() {
             isItalic = false,
             isUnderline = true,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -605,7 +605,7 @@ private fun FormatToggleButton(
  * 폰트 크기 드롭다운 Composable
  *
  * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
- * TextFormat.fontSizePresets 의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
+ * TextFormat.fontSizePreset 의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
  *
  * @param currentSize 현재 글자 크기(포인트). `null` 이면 혼합 — 앵커 문자열이 빈 칸
  * @param onSizeSelected 폰트 크기 선택 콜백
@@ -649,7 +649,8 @@ fun FontSizeDropdown(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            TextFormat.fontSizePresets.forEach { size ->
+            repeat(TextFormat.fontSizePresetCount) { index ->
+                val size = TextFormat.fontSizePreset(index).value
                 DropdownMenuItem(
                     text = {
                         Text(

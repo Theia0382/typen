@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.ShapeGeometry
@@ -50,7 +51,7 @@ class ElementDisplayBoundsTest {
 
     @Test
     fun `transformedAabb 이동 — bounds 가 이동량만큼 평행이동`() {
-        val transform = ElementTransform(offsetX = 700_000, offsetY = -300_000)
+        val transform = ElementTransform(offsetX = Emu(700_000), offsetY = Emu(-300_000))
 
         val aabb = transform.transformedAabb(bounds)
 
@@ -136,7 +137,7 @@ class ElementDisplayBoundsTest {
 
     @Test
     fun `displayBoundsEmu ShapeElement — transform 이동이 표시 rect 에 반영`() {
-        val transform = ElementTransform(offsetX = 500_000, offsetY = -200_000)
+        val transform = ElementTransform(offsetX = Emu(500_000), offsetY = Emu(-200_000))
         val shape = ShapeElement(
             id = ElementId.generate(),
             bounds = bounds,

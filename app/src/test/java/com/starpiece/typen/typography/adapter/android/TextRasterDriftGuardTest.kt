@@ -99,7 +99,7 @@ class TextRasterDriftGuardTest : BaseTest() {
         var singleGlyphLineCount = 0
 
         parent.flow.paragraphs.forEachIndexed { paraIndex, paragraph ->
-            val lineLayout = measurementEngine.getLineLayout(document, paragraph.id, contentWidthEmu)
+            val lineLayout = measurementEngine.getLineLayout(document, paragraph.id, Emu(contentWidthEmu))
             assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 이다").that(lineLayout).isNotNull()
             val distinctChars = paragraph.runs.single().text.toSet().size
             val isSingleGlyph = distinctChars == 1
@@ -109,7 +109,7 @@ class TextRasterDriftGuardTest : BaseTest() {
                 val rasterAdvancePx = line.segments.sumOf { segment ->
                     runAdvance(rasterPaint, segment.text).toDouble()
                 }.toFloat()
-                val measuredPx = Emu(line.width).toPx(RASTER_DPI).value
+                val measuredPx = line.width.toPx(RASTER_DPI).value
                 val deltaPx = rasterAdvancePx - measuredPx
                 val glyphCount = line.segments.sumOf { it.length }
                 val thresholdPx = if (isSingleGlyph) {
@@ -124,9 +124,9 @@ class TextRasterDriftGuardTest : BaseTest() {
                 if (isSingleGlyph) {
                     singleGlyphLineCount++
                     val kerningBoundEmu = contentWidthEmu + KERNING_BOUND_EMU_PER_SEGMENT * line.segments.size
-                    if (line.width > kerningBoundEmu) {
+                    if (line.width > Emu(kerningBoundEmu)) {
                         kerningViolations += KerningViolation(
-                            paraIndex, lineIndex, line.width, kerningBoundEmu, line.segments.size
+                            paraIndex, lineIndex, line.width.value, kerningBoundEmu, line.segments.size
                         )
                     }
                 }
@@ -159,7 +159,7 @@ class TextRasterDriftGuardTest : BaseTest() {
 
         val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = measurementEngine.computeContentArea(parent.pageSettings).width
-        val lineLayout = measurementEngine.getLineLayout(document, jParagraph.id, contentWidthEmu)
+        val lineLayout = measurementEngine.getLineLayout(document, jParagraph.id, Emu(contentWidthEmu))
         assertWithMessage("'J' 문단의 line layout 이 null 이다").that(lineLayout).isNotNull()
 
         // PaintPool 을 거치지 않은 원시 Paint — hinted, LINEAR 미설정. typeface·textSize 만
@@ -168,14 +168,14 @@ class TextRasterDriftGuardTest : BaseTest() {
         val negativePaint = Paint().apply {
             isAntiAlias = true
             typeface = fontResolver.resolve(format.fontFamily, format.bold)
-            textSize = format.getFontSizeInPoints() * (RASTER_DPI / Pt.PER_INCH)
+            textSize = format.getFontSizeInPoints().value * (RASTER_DPI / Pt.PER_INCH)
         }
 
         val maxAbsDeltaPx = lineLayout!!.lines.maxOf { line ->
             val rasterAdvancePx = line.segments.sumOf { segment ->
                 runAdvance(negativePaint, segment.text).toDouble()
             }.toFloat()
-            val measuredPx = Emu(line.width).toPx(RASTER_DPI).value
+            val measuredPx = line.width.toPx(RASTER_DPI).value
             abs(rasterAdvancePx - measuredPx)
         }
 

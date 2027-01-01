@@ -102,8 +102,8 @@ interface ImageCropGeometry {
     fun adjustCropRect(
         base: RectEMU,
         handle: HandlePosition,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement
     ): RectEMU
 
@@ -124,8 +124,8 @@ interface ImageCropGeometry {
      */
     fun translateCropRect(
         base: RectEMU,
-        totalDx: Long,
-        totalDy: Long,
+        totalDx: Emu,
+        totalDy: Emu,
         source: SourcePlacement,
         extra: ConvexRegion?
     ): RectEMU

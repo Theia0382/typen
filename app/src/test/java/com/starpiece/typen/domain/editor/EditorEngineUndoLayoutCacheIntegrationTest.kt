@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.PageElement
 import com.starpiece.typen.document.model.PermanentPage
@@ -115,10 +116,10 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         assertThat(afterInsert.outcome).isEqualTo(ExecutionOutcome.Success)
 
         // stale precondition — 변이 콘텐츠("abcd", length 4)가 캐시에 존재함을 명시적으로 봉인.
-        val mutatedLayout = layoutEngine.getLineLayout(afterInsert.document, paragraphId, contentWidthEmu = width)
+        val mutatedLayout = layoutEngine.getLineLayout(afterInsert.document, paragraphId, contentWidthEmu = Emu(width))
         assertThat(mutatedLayout).isNotNull()
         assertThat(mutatedLayout!!.lines[0].endCharOffset).isEqualTo(4)
-        assertThat(mutatedLayout.lines[0].width).isEqualTo(4000L)
+        assertThat(mutatedLayout.lines[0].width.value).isEqualTo(4000L)
 
         // Undo → "abc" 복원 — undo() 가 layoutDocument(snapshot) 호출(무효화 0).
         val afterUndo = engine.execute(
@@ -129,10 +130,10 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         // 렌더 소비 경로 — 복원 콘텐츠("abc", length 3)의 fresh line layout 을 반환해야 한다.
         // pre-fix(lineSpacing-only 키): stale hit → endCharOffset=4 / width=4000 → RED.
         // post-fix(content-hash 키): 자동 miss → endCharOffset=3 / width=3000.
-        val restoredLayout = layoutEngine.getLineLayout(afterUndo.document, paragraphId, contentWidthEmu = width)
+        val restoredLayout = layoutEngine.getLineLayout(afterUndo.document, paragraphId, contentWidthEmu = Emu(width))
         assertThat(restoredLayout).isNotNull()
         assertThat(restoredLayout!!.lines[0].endCharOffset).isEqualTo(3)
-        assertThat(restoredLayout.lines[0].width).isEqualTo(3000L)
+        assertThat(restoredLayout.lines[0].width.value).isEqualTo(3000L)
     }
 
     // =================================================================================
@@ -155,7 +156,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
             afterInsert1.document, afterInsert1.cursor, afterInsert1.selection, EditorCommand.InsertText("e")
         )
         // stale precondition — 캐시에 변이 콘텐츠("abcde", length 5)가 존재.
-        val mutatedLayout = layoutEngine.getLineLayout(afterInsert2.document, paragraphId, contentWidthEmu = width)
+        val mutatedLayout = layoutEngine.getLineLayout(afterInsert2.document, paragraphId, contentWidthEmu = Emu(width))
         assertThat(mutatedLayout!!.lines[0].endCharOffset).isEqualTo(5)
 
         // 2회 Undo — "abcde" → "abcd" → "abc".
@@ -177,10 +178,10 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
         // redo 대상("abcd", 4/4000)이 stale-고착값("abcde", 5/5000)과 다르므로 redo-forward 단언이
         // 독립적으로 falsifiable 하다: pre-fix(lineSpacing-only 키)는 단일 슬롯에 "abcde"(5/5000)를
         // 고착시켜 endCharOffset=5 → RED, post-fix(content-hash 키)는 자동 miss → 4/4000.
-        val redoneLayout = layoutEngine.getLineLayout(afterRedo.document, paragraphId, contentWidthEmu = width)
+        val redoneLayout = layoutEngine.getLineLayout(afterRedo.document, paragraphId, contentWidthEmu = Emu(width))
         assertThat(redoneLayout).isNotNull()
         assertThat(redoneLayout!!.lines[0].endCharOffset).isEqualTo(4)
-        assertThat(redoneLayout.lines[0].width).isEqualTo(4000L)
+        assertThat(redoneLayout.lines[0].width.value).isEqualTo(4000L)
     }
 
     // =================================================================================

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -157,7 +158,7 @@ class PlacementPointResolutionTest : BaseTest() {
 
     private fun page(id: PageId) = PermanentPage(
         id = id,
-        pageSettings = PageSettings(pageSize = PageSize(widthEmu = 4_572_000L, heightEmu = 9_144_000L)),
+        pageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(4_572_000L), heightEmu = Emu(9_144_000L))),
         overlays = emptyList(),
         flow = TextFlow(
             paragraphs = listOf(

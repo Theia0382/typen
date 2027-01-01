@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
@@ -316,14 +317,14 @@ internal class CursorNavigation(
             )
             return null
         }
-        val goalX = goalXInContent ?: location.xInContent
+        val goalX = goalXInContent ?: location.xInContent.value
         val neighbor = layoutEngine().resolveVerticalNeighbor(
             document = document,
             paragraphId = cursor.paragraphId,
             charOffset = cursor.charOffset,
             affinity = cursor.affinity,
             direction = direction,
-            goalXInContent = goalX
+            goalXInContent = Emu(goalX)
         )
         // clamp 갈래(neighbor null, 문서 끝)는 현재 라인의 시작(Up, Downstream 고정) /
         // I-EE8 상한(Down, 그 자리의 압축 affinity)으로 착지한다 — ADR-0108·ADR-0106.

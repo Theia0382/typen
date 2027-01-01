@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeBodyKey
 import com.starpiece.typen.document.StrokeLod
@@ -57,7 +59,7 @@ class StrokeElement(
     override val zOrder: Int,
     val penType: PenType,
     val color: Int,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val body: StrokeBodyKey,
     val lod: StrokeLod
 ) : PageElement {
@@ -110,11 +112,11 @@ class StrokeElement(
      * @param deltaY bounds 에 더할 이동량 (EMU).
      * @return bounds 만 옮긴 [StrokeElement] (이동량 0 이면 this).
      */
-    fun translated(deltaX: Long, deltaY: Long): StrokeElement {
-        if (deltaX == 0L && deltaY == 0L) return this
+    fun translated(deltaX: Emu, deltaY: Emu): StrokeElement {
+        if (deltaX.value == 0L && deltaY.value == 0L) return this
         return StrokeElement(
             id = id,
-            bounds = bounds.offset(deltaX, deltaY),
+            bounds = bounds.offset(deltaX.value, deltaY.value),
             zOrder = zOrder,
             penType = penType,
             color = color,
@@ -158,7 +160,7 @@ class StrokeElement(
             points: List<StrokePoint>,
             penType: PenType,
             color: Int,
-            baseWidth: Float
+            baseWidth: Pt
         ): NewStroke {
             require(points.isNotEmpty()) {
                 "StrokeElement.create: points must not be empty"
@@ -231,10 +233,10 @@ class StrokeElement(
         val widthFactor = when (penType) {
             PenType.PEN, PenType.HIGHLIGHTER -> 1.0
             PenType.PRESSURE_PEN -> max(1.0 + 2.0 * c, 1.0 + 2.0 * StrokeCurveGeometry.CAP_CONTROL_RATIO)
-            PenType.ERASER -> return bounds.expand(h)
+            PenType.ERASER -> return bounds.expand(h.value)
         }
-        val inkMargin = ceil(widthFactor * h).toLong()
-        val pointBounds = bounds.expand(inkMargin)
+        val inkMargin = Emu(ceil(widthFactor * h.value).toLong())
+        val pointBounds = bounds.expand(inkMargin.value)
         val n = lod.size
         if (n == 0) return pointBounds
 
@@ -243,7 +245,7 @@ class StrokeElement(
         val delta = ceil(
             1.01 * max(
                 Px(StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX).toEmu(Px.MIN_DPI).value.toDouble(),
-                StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h
+                StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h.value
             )
         )
         val deltaSquared = delta * delta
@@ -296,7 +298,7 @@ class StrokeElement(
             bottom = maxOf(bottom, ceil(ys[i] + c * spreadY).toLong())
         }
         val curveBox = RectEMU(left, top, right, bottom)
-        return pointBounds.union(curveBox.expand(inkMargin + ArrayStrokeLod.STROKE_TOLERANCE_EMU))
+        return pointBounds.union(curveBox.expand((inkMargin + ArrayStrokeLod.STROKE_TOLERANCE_EMU).value))
     }
 
     /**

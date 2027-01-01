@@ -120,7 +120,7 @@ class HandwritingRenderer : StrokeRenderer {
         val path = BrushPathBuilder.buildPath(
             points = points,
             penType = element.penType,
-            baseWidth = element.baseWidth,
+            baseWidth = element.baseWidth.value,
             strokePathGenerator = strokePathGeneratorFor(mediaContext.dpi),
             reusePath = reusablePath
         ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
@@ -132,7 +132,7 @@ class HandwritingRenderer : StrokeRenderer {
             paint = paint,
             penType = element.penType,
             color = element.color,
-            baseWidth = element.baseWidth,
+            baseWidth = element.baseWidth.value,
             dpi = mediaContext.dpi
         )
         if (!configured) return  // ERASER 분기 — configureLivePaint false → 본 진입점에서 도달 0.

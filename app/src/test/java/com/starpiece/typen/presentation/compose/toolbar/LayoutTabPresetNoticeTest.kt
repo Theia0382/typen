@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,19 +84,19 @@ class LayoutTabPresetNoticeTest : BaseTest() {
     @Test
     fun `T57 pagePresetMarginPreview 이 300mm 정사각+4면100mm host 에서 A4는 폭 축만, A5는 두 축을 접는다`() {
         val host = PageSettings(
-            pageSize = PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L),
-            margins = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L)
+            pageSize = PageSize(widthEmu = Emu(10_800_000L), heightEmu = Emu(10_800_000L)),
+            margins = PageMargins(left = Emu(3_600_000L), top = Emu(3_600_000L), right = Emu(3_600_000L), bottom = Emu(3_600_000L))
         )
 
         val a4 = host.pagePresetMarginPreview(PageSizePreset.A4)
         assertWithMessage("A4 적용 예고 — 폭 축만 좌우 95mm(3,420,000) 로 접힌다")
             .that(a4)
-            .isEqualTo(PageMargins(left = 3_420_000L, top = 3_600_000L, right = 3_420_000L, bottom = 3_600_000L))
+            .isEqualTo(PageMargins(left = Emu(3_420_000L), top = Emu(3_600_000L), right = Emu(3_420_000L), bottom = Emu(3_600_000L)))
 
         val a5 = host.pagePresetMarginPreview(PageSizePreset.A5)
         assertWithMessage("A5 적용 예고 — 두 축 모두(좌우 64mm·상하 95mm) 로 접힌다")
             .that(a5)
-            .isEqualTo(PageMargins(left = 2_304_000L, top = 3_420_000L, right = 2_304_000L, bottom = 3_420_000L))
+            .isEqualTo(PageMargins(left = Emu(2_304_000L), top = Emu(3_420_000L), right = Emu(2_304_000L), bottom = Emu(3_420_000L)))
     }
 
     @Test
@@ -112,14 +113,14 @@ class LayoutTabPresetNoticeTest : BaseTest() {
     @Test
     fun `T57 marginPresetPreview 이 80mm 정사각+여백0 host 에서 NORMAL 은 접히고 NARROW 는 무접힘이다`() {
         val host = PageSettings(
-            pageSize = PageSize(widthEmu = 2_880_000L, heightEmu = 2_880_000L),
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            pageSize = PageSize(widthEmu = Emu(2_880_000L), heightEmu = Emu(2_880_000L)),
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
 
         val normal = host.marginPresetPreview(MarginPreset.NORMAL)
         assertWithMessage("NORMAL 적용 예고 — 두 축 모두 30mm(1,080,000) 로 접힌다")
             .that(normal)
-            .isEqualTo(PageMargins(left = 1_080_000L, top = 1_080_000L, right = 1_080_000L, bottom = 1_080_000L))
+            .isEqualTo(PageMargins(left = Emu(1_080_000L), top = Emu(1_080_000L), right = Emu(1_080_000L), bottom = Emu(1_080_000L)))
 
         assertWithMessage("NARROW(12.7mm) 는 25.4mm ≤ 60mm 라 접히지 않아 예고가 없어야 한다")
             .that(host.marginPresetPreview(MarginPreset.NARROW)).isNull()
@@ -132,32 +133,32 @@ class LayoutTabPresetNoticeTest : BaseTest() {
         assertWithMessage("단일 축(좌우) 문면")
             .that(
                 presetClampNotice(
-                    before = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L),
-                    after = PageMargins(left = 3_420_000L, top = 3_600_000L, right = 3_420_000L, bottom = 3_600_000L)
+                    before = PageMargins(left = Emu(3_600_000L), top = Emu(3_600_000L), right = Emu(3_600_000L), bottom = Emu(3_600_000L)),
+                    after = PageMargins(left = Emu(3_420_000L), top = Emu(3_600_000L), right = Emu(3_420_000L), bottom = Emu(3_600_000L))
                 )
             ).isEqualTo("이 용지에선 좌우 95mm")
 
         assertWithMessage("두 축 상이 문면")
             .that(
                 presetClampNotice(
-                    before = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L),
-                    after = PageMargins(left = 2_304_000L, top = 3_420_000L, right = 2_304_000L, bottom = 3_420_000L)
+                    before = PageMargins(left = Emu(3_600_000L), top = Emu(3_600_000L), right = Emu(3_600_000L), bottom = Emu(3_600_000L)),
+                    after = PageMargins(left = Emu(2_304_000L), top = Emu(3_420_000L), right = Emu(2_304_000L), bottom = Emu(3_420_000L))
                 )
             ).isEqualTo("이 용지에선 상하 95·좌우 64mm")
 
         assertWithMessage("두 축 동일 문면")
             .that(
                 presetClampNotice(
-                    before = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L),
-                    after = PageMargins(left = 1_080_000L, top = 1_080_000L, right = 1_080_000L, bottom = 1_080_000L)
+                    before = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L)),
+                    after = PageMargins(left = Emu(1_080_000L), top = Emu(1_080_000L), right = Emu(1_080_000L), bottom = Emu(1_080_000L))
                 )
             ).isEqualTo("이 용지에선 상하·좌우 30mm")
 
         assertWithMessage("어느 축도 안 바뀌면 null")
             .that(
                 presetClampNotice(
-                    before = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L),
-                    after = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+                    before = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L)),
+                    after = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
                 )
             ).isNull()
     }
@@ -190,8 +191,8 @@ class LayoutTabPresetNoticeTest : BaseTest() {
     @Test
     fun `T57 용지 축 - A4 항목 실클릭 dispatch 의 margins 가 pagePresetMarginPreview 예고와 같다`() {
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L),
-            margins = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L)
+            pageSize = PageSize(widthEmu = Emu(10_800_000L), heightEmu = Emu(10_800_000L)),
+            margins = PageMargins(left = Emu(3_600_000L), top = Emu(3_600_000L), right = Emu(3_600_000L), bottom = Emu(3_600_000L))
         )
         val expected = seed.pagePresetMarginPreview(PageSizePreset.A4)
         assertThat(expected).isNotNull()
@@ -211,8 +212,8 @@ class LayoutTabPresetNoticeTest : BaseTest() {
     @Test
     fun `T57 여백 축 - NORMAL 항목 실클릭 dispatch 의 margins 가 marginPresetPreview 예고와 같다`() {
         val seed = PageSettings(
-            pageSize = PageSize(widthEmu = 2_880_000L, heightEmu = 2_880_000L),
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            pageSize = PageSize(widthEmu = Emu(2_880_000L), heightEmu = Emu(2_880_000L)),
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
         val expected = seed.marginPresetPreview(MarginPreset.NORMAL)
         assertThat(expected).isNotNull()

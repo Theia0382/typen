@@ -16,9 +16,9 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class FormulaLayout(
-    val advance: Long,
-    val ascent: Long,
-    val descent: Long,
+    val advance: Emu,
+    val ascent: Emu,
+    val descent: Emu,
     val items: List<FormulaItem>,
     val key: FormulaLayoutKey,
 ) {
@@ -43,7 +43,7 @@ data class FormulaLayout(
      */
     private fun itemsWellFormed(items: List<FormulaItem>, depth: Int): Boolean = items.all { item ->
         when (item) {
-            is FormulaItem.Glyphs -> item.size > 0
+            is FormulaItem.Glyphs -> item.size.value > 0
             is FormulaItem.Shape -> item.stroke?.let(::strokeWellFormed) ?: true
             is FormulaItem.Group ->
                 depth + 1 <= MAX_GROUP_DEPTH && transformWellFormed(item.transform) && itemsWellFormed(item.items, depth + 1)
@@ -51,7 +51,7 @@ data class FormulaLayout(
     }
 
     private fun strokeWellFormed(stroke: FormulaStroke): Boolean =
-        stroke.thickness >= 0 && stroke.miterLimit.isFinite() && stroke.dash.all { it >= 0 }
+        stroke.thickness.value >= 0 && stroke.miterLimit.isFinite() && stroke.dash.all { it.value >= 0 }
 
     private fun transformWellFormed(transform: FormulaTransform): Boolean =
         transform.sx.isFinite() && transform.ky.isFinite() && transform.kx.isFinite() && transform.sy.isFinite()
@@ -81,7 +81,7 @@ sealed interface FormulaItem {
     @SerialName("glyphs")
     data class Glyphs(
         val font: FormulaFont,
-        val size: Long,
+        val size: Emu,
         val glyphIds: List<Int>,
         val xs: List<Long>,
         val ys: List<Long>,
@@ -162,7 +162,7 @@ sealed interface FormulaGeometry {
     /** 원점이 왼쪽 위인 사각형. */
     @Serializable
     @SerialName("rect")
-    data class Rect(val width: Long, val height: Long) : FormulaGeometry
+    data class Rect(val width: Emu, val height: Emu) : FormulaGeometry
 
     /** 경로. */
     @Serializable
@@ -206,12 +206,12 @@ enum class FormulaFillRule { NON_ZERO, EVEN_ODD }
 @Serializable
 data class FormulaStroke(
     val paint: FormulaPaint,
-    val thickness: Long,
+    val thickness: Emu,
     val cap: LineCap,
     val join: LineJoin,
     val miterLimit: Double,
-    val dash: List<Long>,
-    val dashPhase: Long,
+    val dash: List<Emu>,
+    val dashPhase: Emu,
 )
 
 /**

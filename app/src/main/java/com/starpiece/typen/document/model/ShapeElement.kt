@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.RectEMU
@@ -88,11 +89,11 @@ class ShapeElement(
         // geometry 가 도형의 SSoT 이므로, bounds 는 geometry.calculateBounds() 와
         // RectEMU.EPSILON (1 EMU) 이내로 정합해야 한다.
         val geometryBounds = geometry.calculateBounds()
-        val epsilon = RectEMU.EPSILON
-        if (!(withinEpsilon(bounds.left, geometryBounds.left, epsilon) &&
-                    withinEpsilon(bounds.top, geometryBounds.top, epsilon) &&
-                    withinEpsilon(bounds.right, geometryBounds.right, epsilon) &&
-                    withinEpsilon(bounds.bottom, geometryBounds.bottom, epsilon))
+        val epsilon = Emu(RectEMU.EPSILON)
+        if (!(withinEpsilon(Emu(bounds.left), Emu(geometryBounds.left), epsilon) &&
+                    withinEpsilon(Emu(bounds.top), Emu(geometryBounds.top), epsilon) &&
+                    withinEpsilon(Emu(bounds.right), Emu(geometryBounds.right), epsilon) &&
+                    withinEpsilon(Emu(bounds.bottom), Emu(geometryBounds.bottom), epsilon))
         ) {
             throw DomainInvariantViolation(
                 message = "ShapeElement.bounds must match geometry.calculateBounds() " +
@@ -112,8 +113,8 @@ class ShapeElement(
          * @param epsilon 허용 오차 (EMU)
          * @return 오차 범위 내이면 true
          */
-        private fun withinEpsilon(actual: Long, expected: Long, epsilon: Long): Boolean =
-            kotlin.math.abs(actual - expected) <= epsilon
+        private fun withinEpsilon(actual: Emu, expected: Emu, epsilon: Emu): Boolean =
+            (actual - expected).abs() <= epsilon
     }
 
     /**
@@ -150,7 +151,7 @@ class ShapeElement(
      * @param deltaY offset Y 에 더할 이동량 (EMU).
      * @return offset 이 이동된 새 [ShapeElement].
      */
-    fun translated(deltaX: Long, deltaY: Long): ShapeElement = ShapeElement(
+    fun translated(deltaX: Emu, deltaY: Emu): ShapeElement = ShapeElement(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
@@ -167,7 +168,7 @@ class ShapeElement(
      * 산식은 [com.starpiece.typen.document.LineStyle.shapeOutsetEmu] 가 소유한다 — 종류([shapeType])·base 정점([geometry])·선 스타일
      * 과 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘긴다.
      */
-    fun inkOutsetEmu(): Long = style.lineStyle.shapeOutsetEmu(
+    fun inkOutsetEmu(): Emu = style.lineStyle.shapeOutsetEmu(
         shapeType = shapeType,
         vertices = geometry.vertices,
         scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))

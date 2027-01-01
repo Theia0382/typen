@@ -592,12 +592,12 @@ class ImageRendererImpl(
      */
     private fun rotationHandlePoint(cropRect: RectEMU, offsetEmu: Long, drag: CropRotationDrag?): PointEMU =
         if (drag == null) {
-            HandlePosition.rotationHandlePosition(cropRect, offsetEmu)
+            HandlePosition.rotationHandlePosition(cropRect, Emu(offsetEmu))
         } else {
             HandlePosition.rotationHandleWhileDragging(
                 center = PointEMU(cropRect.centerX, cropRect.centerY),
                 grabHalfHeightEmu = drag.grabHalfHeightEmu,
-                rotationHandleOffsetEmu = offsetEmu
+                rotationHandleOffsetEmu = Emu(offsetEmu)
             )
         }
 

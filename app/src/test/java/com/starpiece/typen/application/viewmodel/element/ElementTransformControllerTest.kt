@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -204,8 +205,8 @@ class ElementTransformControllerTest : BaseTest() {
         // geometry 는 X·Y rebase — offsetX +3000, offsetY +5000.
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
-        assertEquals(3000L, ephemeral!!.transform.offsetX)
-        assertEquals(5000L, ephemeral.transform.offsetY)
+        assertEquals(3000L, ephemeral!!.transform.offsetX.value)
+        assertEquals(5000L, ephemeral.transform.offsetY.value)
     }
 
     @Test
@@ -277,7 +278,7 @@ class ElementTransformControllerTest : BaseTest() {
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
             style = ShapeStyle.DEFAULT,
-            transform = ElementTransform(offsetX = 300L, offsetY = -200L)
+            transform = ElementTransform(offsetX = Emu(300L), offsetY = Emu(-200L))
         )
         documentFlow.value = documentWithOverlays(listOf(moved))
         val controller = newController(backgroundScope)
@@ -310,7 +311,7 @@ class ElementTransformControllerTest : BaseTest() {
         // offsetY 0 으로 clamp 되고, 잉크 left 400 은 페이지 안이라 offsetX 는 누적 그대로다 (닿은 축만 멈춤 · 잉크 경계 판정).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
-        assertEquals(ElementTransform(offsetX = 400, offsetY = 0), ephemeral!!.transform)
+        assertEquals(ElementTransform(offsetX = Emu(400), offsetY = Emu(0)), ephemeral!!.transform)
         assertEquals(ElementTransformMode.MOVING, controller.mode.value)
     }
 
@@ -786,7 +787,7 @@ class ElementTransformControllerTest : BaseTest() {
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         // document 미조회 — 직전 ephemeral(offset 300) 위 100 누적 = 400.
-        assertEquals(400L, ephemeral!!.transform.offsetX)
+        assertEquals(400L, ephemeral!!.transform.offsetX.value)
     }
 
     // ========================================
@@ -1057,7 +1058,7 @@ class ElementTransformControllerTest : BaseTest() {
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
             style = ShapeStyle.DEFAULT,
-            transform = ElementTransform(offsetX = 300L, offsetY = -200L)
+            transform = ElementTransform(offsetX = Emu(300L), offsetY = Emu(-200L))
         )
         documentFlow.value = documentWithOverlays(listOf(moved))
         val controller = newController(backgroundScope)
@@ -1232,10 +1233,10 @@ class ElementTransformControllerTest : BaseTest() {
         controller.finishTransform() // mode=SELECTED, ReplaceOverlay dispatch(mockk no-op), ephemeral=MOVED.
 
         // 실 engine 의 ReplaceOverlay 커밋 모사 — document 가 MOVED 로 갱신.
-        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = 300, offsetY = -200))))
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = Emu(300), offsetY = Emu(-200)))))
         advanceUntilIdle()
         // committed geometry 와 ephemeral 동일 — 무변화 정합 sanity.
-        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX)
+        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX?.value)
 
         // Undo 모사 — document 가 조작 직전(IDENTITY)으로 되돌아감.
         documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
@@ -1259,11 +1260,11 @@ class ElementTransformControllerTest : BaseTest() {
         controller.move(300, -200)   // mode=MOVING, ephemeral offset 300.
 
         // 변환 활성 중 document 가 외부 변경되어도 관찰자는 skip (live preview 무간섭).
-        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = -999, offsetY = 0), origin = 1_000_000L)))
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = Emu(-999), offsetY = Emu(0)), origin = 1_000_000L)))
         advanceUntilIdle()
 
         // mode=MOVING → 관찰자 skip → ephemeral(offset 300) 유지.
-        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX)
+        assertEquals(300L, controller.selectedElement.value?.transform?.offsetX?.value)
         assertEquals(ElementTransformMode.MOVING, controller.mode.value)
     }
 

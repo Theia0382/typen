@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -90,7 +91,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-1 one big rotated corner drag reaches the wall and follows the pointer y`() = runTest {
         val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)
         val start = base.displayBoundsEmu()
-        val shape = base.translated(6_600_000L - start.right, 300_000L - start.top)
+        val shape = base.translated(Emu(6_600_000L - start.right), Emu(300_000L - start.top))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -393,7 +394,7 @@ class ElementWallSlideGuardTest : BaseTest() {
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
         style = ShapeStyle.DEFAULT,
-        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY, rotation = rotation)
+        transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY), rotation = rotation)
     )
 
     private fun documentWith(overlays: List<PageElement>): Document {

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.ImageLod
 import com.starpiece.typen.document.MediaBodyKey
@@ -118,7 +119,7 @@ class ImageElement(
      * @param deltaY offset Y 에 더할 이동량 (EMU).
      * @return offset 이 이동된 새 [ImageElement].
      */
-    fun translated(deltaX: Long, deltaY: Long): ImageElement = ImageElement(
+    fun translated(deltaX: Emu, deltaY: Emu): ImageElement = ImageElement(
         id = id,
         bounds = bounds,
         zOrder = zOrder,
@@ -136,11 +137,12 @@ class ImageElement(
      * 테두리는 창 사각형에 그려지므로 직각 모서리([LineStyle.RIGHT_ANGLE_MITER_RATIO])의 닫힌 경로로
      * [LineStyle.outsetEmu] 에 넘긴다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
      */
-    fun inkOutsetEmu(): Long = style.border?.let { border ->
-        border.outsetEmu(
+    fun inkOutsetEmu(): Emu {
+        val border = style.border ?: return Emu.ZERO
+        return border.outsetEmu(
             cornerMiterRatio = LineStyle.RIGHT_ANGLE_MITER_RATIO,
             open = false,
             scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
         )
-    } ?: 0L
+    }
 }

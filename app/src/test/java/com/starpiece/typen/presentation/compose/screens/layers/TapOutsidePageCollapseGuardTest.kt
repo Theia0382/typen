@@ -231,6 +231,6 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
         assertThat(onTapDispatchedCalls).isEqualTo(1)
         assertThat(onTapOutsidePageCalls).isEqualTo(0)
-        assertThat(pageWidthEmu).isEqualTo(2_286_000L)
+        assertThat(pageWidthEmu.value).isEqualTo(2_286_000L)
     }
 }

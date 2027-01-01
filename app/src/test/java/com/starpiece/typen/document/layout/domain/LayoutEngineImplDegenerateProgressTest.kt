@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
 import com.starpiece.typen.document.model.EphemeralPage
@@ -117,28 +118,28 @@ class LayoutEngineImplDegenerateProgressTest {
     private class NoProgressLineBreaker(private val brokenLineHeight: Long) : ILineBreaker {
         override fun calculateLineLayout(
             paragraph: Paragraph,
-            contentWidthEmu: Long
+            contentWidthEmu: Emu
         ): ParagraphLineLayout = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = listOf(
                 LineInfo(
                     lineIndex = 0,
                     segments = emptyList(),
-                    lineHeight = brokenLineHeight,
-                    baselineOffset = (brokenLineHeight * 0.8).toLong(),
-                    width = 0,
+                    lineHeight = Emu(brokenLineHeight),
+                    baselineOffset = Emu((brokenLineHeight * 0.8).toLong()),
+                    width = Emu(0),
                     endCharOffset = 0 // 결함 — 진행 없음
                 ),
                 LineInfo(
                     lineIndex = 1,
                     segments = emptyList(),
-                    lineHeight = brokenLineHeight,
-                    baselineOffset = (brokenLineHeight * 0.8).toLong(),
-                    width = 0,
+                    lineHeight = Emu(brokenLineHeight),
+                    baselineOffset = Emu((brokenLineHeight * 0.8).toLong()),
+                    width = Emu(0),
                     endCharOffset = paragraph.runs.sumOf { it.text.length }
                 )
             ),
-            totalHeight = brokenLineHeight * 2
+            totalHeight = Emu(brokenLineHeight * 2)
         )
     }
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -215,11 +216,11 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
         // baked offset≠0 — 세션 1 이 실제로 δ 를 offset 에 baking 했다(무의미 픽스처 방지).
         assertTrue(
             "E1 baked offset≠0 (δ baking 미발생). offset=(${e1.transform.offsetX},${e1.transform.offsetY})",
-            e1.transform.offsetX != 0L || e1.transform.offsetY != 0L
+            e1.transform.offsetX.value != 0L || e1.transform.offsetY.value != 0L
         )
         assertTrue(
             "E2 baked offset≠0. offset=(${e2.transform.offsetX},${e2.transform.offsetY})",
-            e2.transform.offsetX != 0L || e2.transform.offsetY != 0L
+            e2.transform.offsetX.value != 0L || e2.transform.offsetY.value != 0L
         )
 
         val bodyE0 = committedBody(e0)
@@ -262,7 +263,7 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
             body = e1.body,
             mimeType = e1.mimeType,
             lod = e1.lod,
-            transform = e1.transform.copy(offsetX = 0L, offsetY = 0L),
+            transform = e1.transform.copy(offsetX = Emu(0L), offsetY = Emu(0L)),
             style = e1.style
         )
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.model.ShapeElement
@@ -211,8 +212,8 @@ class ImageResizeAnchorGuardTest : BaseTest() {
 
         // (AC2) 잡은 핸들(BOTTOM_RIGHT)의 반대편 정점 = 로컬 topLeft 의 화면 좌표 불변.
         val anchor = PointEMU(base.bounds.left, base.bounds.top)
-        val screenBefore = base.transform.apply(anchor, base.bounds.centerX, base.bounds.centerY)
-        val screenAfter = resized.transform.apply(anchor, resized.bounds.centerX, resized.bounds.centerY)
+        val screenBefore = base.transform.apply(anchor, Emu(base.bounds.centerX), Emu(base.bounds.centerY))
+        val screenAfter = resized.transform.apply(anchor, Emu(resized.bounds.centerX), Emu(resized.bounds.centerY))
         assertEquals("anchor 화면 X 불변", screenBefore.x.toDouble(), screenAfter.x.toDouble(), 2.0)
         assertEquals("anchor 화면 Y 불변", screenBefore.y.toDouble(), screenAfter.y.toDouble(), 2.0)
 
@@ -246,8 +247,8 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         val anchor = PointEMU(0, 0) // topLeft — BOTTOM_RIGHT 의 반대편 정점.
         val beforeBounds = base.geometry.calculateBounds()
         val afterBounds = resized.geometry.calculateBounds()
-        val screenBefore = base.transform.apply(anchor, beforeBounds.centerX, beforeBounds.centerY)
-        val screenAfter = resized.transform.apply(anchor, afterBounds.centerX, afterBounds.centerY)
+        val screenBefore = base.transform.apply(anchor, Emu(beforeBounds.centerX), Emu(beforeBounds.centerY))
+        val screenAfter = resized.transform.apply(anchor, Emu(afterBounds.centerX), Emu(afterBounds.centerY))
 
         assertEquals("shape anchor 화면 X 불변", screenBefore.x.toDouble(), screenAfter.x.toDouble(), 2.0)
         assertEquals("shape anchor 화면 Y 불변", screenBefore.y.toDouble(), screenAfter.y.toDouble(), 2.0)
@@ -307,8 +308,8 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
         assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
         // 비회전이라 중심-이동 보상 없음 → offset 무변.
-        assertEquals(0L, resized.transform.offsetX)
-        assertEquals(0L, resized.transform.offsetY)
+        assertEquals(0L, resized.transform.offsetX.value)
+        assertEquals(0L, resized.transform.offsetY.value)
     }
 
     @Test
@@ -335,8 +336,8 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
         assertEquals(90f, resized.transform.rotation, 1e-4f)
         // δ 가 grab M=R·S(scale 2) 선형부로 산출됨을 offset 리터럴로 봉인 (scale 1 이면 δ=(100,−100)).
-        assertEquals("δ.x 는 M=R·S(scale2) 산출 == 150", 150.0, resized.transform.offsetX.toDouble(), 3.0)
-        assertEquals("δ.y == −50", -50.0, resized.transform.offsetY.toDouble(), 3.0)
+        assertEquals("δ.x 는 M=R·S(scale2) 산출 == 150", 150.0, resized.transform.offsetX.value.toDouble(), 3.0)
+        assertEquals("δ.y == −50", -50.0, resized.transform.offsetY.value.toDouble(), 3.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────

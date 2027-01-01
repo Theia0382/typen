@@ -15,5 +15,5 @@ package com.starpiece.typen.document
 data class CaretPosition(
     val pageId: PageId,
     val rect: RectEMU,
-    val baselineOffsetEmu: Long
+    val baselineOffsetEmu: Emu
 )

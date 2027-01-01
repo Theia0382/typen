@@ -91,7 +91,7 @@ internal fun captureDocumentColorSnapshot(
         val topLeft = toViewportPx(inputCoordinateResolver, document, viewport, PointEMU(0, 0), mediaContext, transformState, pivot.x, pivot.y)
         val bottomRight = toViewportPx(
             inputCoordinateResolver, document, viewport,
-            PointEMU(pageSize.widthEmu, pageSize.heightEmu), mediaContext, transformState, pivot.x, pivot.y
+            PointEMU(pageSize.widthEmu.value, pageSize.heightEmu.value), mediaContext, transformState, pivot.x, pivot.y
         )
         if (topLeft == null || bottomRight == null) return@mapNotNull null
         val inner = IntRect(

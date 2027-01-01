@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.residency
 
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.BodyKey
 import com.starpiece.typen.document.BodyResidency
@@ -338,7 +339,7 @@ class ResidencyControllerTest {
         zOrder = 0,
         penType = PenType.PEN,
         color = 0,
-        baseWidth = 2f,
+        baseWidth = Pt(2f),
         body = key,
         lod = ArrayStrokeLod.of(BODY),
     )

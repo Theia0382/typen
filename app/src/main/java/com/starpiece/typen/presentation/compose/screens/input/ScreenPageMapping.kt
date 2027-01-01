@@ -133,7 +133,7 @@ internal class ScreenPageMapping(
         return isPageLocalOutsideSpan(
             localEmu = axis.cross(local.x, local.y),
             spanEmu = documentProvider().findPage(hit.pageId)?.pageSettings?.pageSize
-                ?.let { axis.cross(it.widthEmu, it.heightEmu) } ?: return false
+                ?.let { axis.cross(it.widthEmu.value, it.heightEmu.value) } ?: return false
         )
     }
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.BodyStore
@@ -298,7 +299,7 @@ class ElementClipboardControllerTest : BaseTest() {
             zOrder = StackingTier.HANDWRITING.zOrder,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
-            baseWidth = 2f,
+            baseWidth = Pt(2f),
             body = BodyKey.newStroke(), // 저장소에 없는 원본
             lod = stroke("lod-source", 10_000L to 10_000L, 20_000L to 20_000L).lod
         )

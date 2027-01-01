@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.model.ShapeElement
@@ -56,7 +58,7 @@ class ElementRebuilderTest : BaseTest() {
         val shape = squareShape()
         val moved = shapeRebuilder.rebuildMoved(shape, 300, -200)
 
-        assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
+        assertEquals(ElementTransform(offsetX = Emu(300), offsetY = Emu(-200)), moved.transform)
         assertEquals(shape.geometry, moved.geometry)
         assertEquals(shape.style, moved.style)
         assertEquals(shape.shapeType, moved.shapeType)
@@ -149,7 +151,7 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(90f, resized.transform.rotation)
         assertTrue(
             "회전보정 offset 결합 기대",
-            resized.transform.offsetX != 0L || resized.transform.offsetY != 0L
+            resized.transform.offsetX.value != 0L || resized.transform.offsetY.value != 0L
         )
     }
 
@@ -162,7 +164,7 @@ class ElementRebuilderTest : BaseTest() {
         val image = squareImage()
         val moved = imageRebuilder.rebuildMoved(image, 300, -200)
 
-        assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
+        assertEquals(ElementTransform(offsetX = Emu(300), offsetY = Emu(-200)), moved.transform)
         assertEquals(image.bounds, moved.bounds)
         assertEquals(image.body.raw, moved.body.raw)
         assertSame(image.body, moved.body)
@@ -202,7 +204,7 @@ class ElementRebuilderTest : BaseTest() {
         val image = borderedImage()
         val moved = imageRebuilder.rebuildMoved(image, 300, -200)
 
-        assertEquals(ElementTransform(offsetX = 300, offsetY = -200), moved.transform)
+        assertEquals(ElementTransform(offsetX = Emu(300), offsetY = Emu(-200)), moved.transform)
         assertEquals(image.style, moved.style)
     }
 
@@ -256,7 +258,7 @@ class ElementRebuilderTest : BaseTest() {
 
         val rotated = shapeRebuilder.rebuildRotated(shape, 75f)
 
-        assertEquals(ElementTransform(offsetX = 400, offsetY = 0, rotation = 75f), rotated.transform)
+        assertEquals(ElementTransform(offsetX = Emu(400), offsetY = Emu(0), rotation = 75f), rotated.transform)
         assertEquals(shape.bounds, rotated.bounds)
         assertEquals(shape.geometry, rotated.geometry)
     }
@@ -387,7 +389,7 @@ class ElementRebuilderTest : BaseTest() {
         assertEquals(transform.inverseApplyWithBounds(point, bounds), actual)
 
         // F 중심 경로와 실제로 상이(bounds 중심 pivot 활성 — false-green 차단).
-        assertNotEquals(transform.inverseApply(point, 500, 500), actual)
+        assertNotEquals(transform.inverseApply(point, Emu(500), Emu(500)), actual)
     }
 
     @Test
@@ -426,7 +428,7 @@ class ElementRebuilderTest : BaseTest() {
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
-            transform = ElementTransform(offsetX = 30, offsetY = -40),
+            transform = ElementTransform(offsetX = Emu(30), offsetY = Emu(-40)),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
         )
         assertEquals(PointEMU(430, 360), imageRebuilder.rotationCenter(image))
@@ -484,7 +486,7 @@ class ElementRebuilderTest : BaseTest() {
         style = ImageStyle(
             border = LineStyle(
                 color = 0xFFFF0000.toInt(),
-                width = 4.0f,
+                width = Pt(4.0f),
                 dashPattern = LineDash.DASH
             )
         )

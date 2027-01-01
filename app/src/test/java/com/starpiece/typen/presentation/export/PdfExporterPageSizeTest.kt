@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.model.FlowRange
@@ -130,7 +131,7 @@ class PdfExporterPageSizeTest {
     @Test
     fun ephemeralPageWithA5ParentPageSettingsYields420By595Points() {
         val a5Settings = PageSettings(
-            pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+            pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L))
         )
         val page = EphemeralPage(
             id = PageId.generate(),
@@ -177,7 +178,7 @@ class PdfExporterPageSizeTest {
         val flow = TextFlow(paragraphs = listOf(paragraph))
         return PermanentPage(
             id = PageId.generate(),
-            pageSettings = PageSettings(pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu)),
+            pageSettings = PageSettings(pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu))),
             overlays = emptyList(),
             flow = flow,
             ephemeralPageIds = emptyList()

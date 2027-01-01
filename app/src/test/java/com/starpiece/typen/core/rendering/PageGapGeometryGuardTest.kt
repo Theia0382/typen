@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -220,7 +221,7 @@ class PageGapGeometryGuardTest : BaseTest() {
             PermanentPage(
                 id = PageId.generate(),
                 pageSettings = PageSettings(
-                    pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+                    pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)),
                     margins = PageMargins.DEFAULT_40MM
                 ),
                 overlays = emptyList(),

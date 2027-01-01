@@ -65,7 +65,7 @@ class StrokeElementCreateTest {
 
         assertThat(element.penType).isEqualTo(PenType.PRESSURE_PEN)
         assertThat(element.color).isEqualTo(color)
-        assertThat(element.baseWidth).isEqualTo(baseWidth)
+        assertThat(element.baseWidth.value).isEqualTo(baseWidth)
     }
 
     @Test

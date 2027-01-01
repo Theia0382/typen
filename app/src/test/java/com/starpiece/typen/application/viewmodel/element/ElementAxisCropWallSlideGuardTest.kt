@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -245,7 +246,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
             var rule: WallSlide? = null
             for (p in pts) {
                 rule = wallSlideBeforeMoveLimit(p.x, p.y, reference, A4, boundsAt, previous)
-                val shown = DefaultElementPagePlacement().wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                val shown = DefaultElementPagePlacement().wallSlideDelta(Emu(p.x), Emu(p.y), reference, A4, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
                 if (shown.delta != rule.delta) stat.limited++
                 stat.frames++
                 previous = shown
@@ -325,7 +326,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + p.x, grab.y + p.y))
         val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
-        return DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
+        return DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, Emu(lc.x - lg.x), Emu(lc.y - lg.y), source)
     }
 
     /** 변위 ([dx], [dy]) 의 crop 후보 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect` → `cropFor` → `rebuildCropped`). */
@@ -334,7 +335,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + dx, grab.y + dy))
         val source = DefaultImageCropGeometry().sourcePlacement(image.bounds, image.style.crop)
-        val rect = DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, source)
+        val rect = DefaultImageCropGeometry().adjustCropRect(image.bounds, handle, Emu(lc.x - lg.x), Emu(lc.y - lg.y), source)
         return rebuilder.rebuildCropped(image, rect, DefaultImageCropGeometry().cropFor(rect, source))
     }
 

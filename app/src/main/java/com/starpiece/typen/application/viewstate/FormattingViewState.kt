@@ -35,7 +35,7 @@ data class FormattingViewState(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float? = TextFormat.DEFAULT_FONT_SIZE,
+    val fontSize: Float? = TextFormat.DEFAULT_FONT_SIZE.value,
     val color: Int? = TextFormat.DOCUMENT_DEFAULT.color,
     val customStartColor: Int = TextFormat.DOCUMENT_DEFAULT.color,
     val currentAlignment: TextAlignment? = TextAlignment.LEFT,

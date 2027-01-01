@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FormulaFontIdentity
 import com.starpiece.typen.document.model.Run
 import com.starpiece.typen.document.TextMeasurement
@@ -39,7 +40,7 @@ internal class FormulaBoxMeasurer(
         return FormulaBox(
             advance = measurement.measureTextWidth(format, piece.placeholderText()),
             ascent = ascent,
-            descent = (measurement.getTextHeight(format) - ascent).coerceAtLeast(0L),
+            descent = (measurement.getTextHeight(format) - ascent).coerceAtLeast(Emu.ZERO),
             layout = null,
         )
     }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -96,7 +97,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
             rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(
@@ -158,7 +159,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
             rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(
@@ -193,7 +194,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
             rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(
@@ -225,7 +226,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
             rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
 
         host(

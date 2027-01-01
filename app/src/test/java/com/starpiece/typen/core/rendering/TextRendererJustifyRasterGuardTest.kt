@@ -84,7 +84,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         val paragraph = page.flow.paragraphs.single()
         val engine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = engine.computeContentArea(page.pageSettings).width
-        val layout = engine.getLineLayout(document, paragraph.id, contentWidthEmu)
+        val layout = engine.getLineLayout(document, paragraph.id, Emu(contentWidthEmu))
         assertWithMessage("문단의 줄 레이아웃이 없다").that(layout).isNotNull()
         assertWithMessage("전제 — 비말단 줄이 있어야 한다").that(layout!!.lines.size).isAtLeast(3)
 

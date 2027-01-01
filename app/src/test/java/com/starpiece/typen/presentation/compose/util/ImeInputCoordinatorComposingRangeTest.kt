@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.util
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.typen.application.viewmodel.EditorViewModel
@@ -76,7 +77,7 @@ class ImeInputCoordinatorComposingRangeTest {
             stubCaretPosition = CaretPosition(
                 pageId = built.permanentPageIds.first(),
                 rect = RectEMU(left = 0L, top = 0L, right = 0L, bottom = 0L),
-                baselineOffsetEmu = 0L
+                baselineOffsetEmu = Emu(0L)
             )
         }
         viewModel = EditorViewModel(

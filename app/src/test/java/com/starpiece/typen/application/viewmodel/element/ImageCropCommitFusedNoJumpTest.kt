@@ -335,7 +335,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 헤드라인 teeth 가 미착지하므로(evidence 갭), 반드시 teeth 뒤에 corroborate 한다.
             assertTrue(
                 "δ baking 미발생(offset=0) — 픽스처가 δ≠0 을 유도하지 못함. offset=(${lastPreview.transform.offsetX},${lastPreview.transform.offsetY})",
-                lastPreview.transform.offsetX != 0L || lastPreview.transform.offsetY != 0L
+                lastPreview.transform.offsetX.value != 0L || lastPreview.transform.offsetY.value != 0L
             )
         }
 

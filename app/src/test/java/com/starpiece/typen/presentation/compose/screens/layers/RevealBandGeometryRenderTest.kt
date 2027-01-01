@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -103,8 +105,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
     private val unusedShapeRenderer = mockk<ShapeRenderer>(relaxed = true)
 
     private fun pageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     private fun paragraph(text: String): Paragraph = Paragraph(
@@ -352,7 +354,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S2 RECTANGLE 도형은 shapeRenderer 위임으로 강조 스타일 사본이 그려진다`() {
         val shape = rectangleShape(
             RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L),
-            lineStyle = LineStyle(width = 2f, dashPattern = LineDash.DASH)
+            lineStyle = LineStyle(width = Pt(2f), dashPattern = LineDash.DASH)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
@@ -377,7 +379,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         // 스타일 사본의 폭은 원본(2pt) 그대로다. 여유 6pt 는 위 verify 의 4번째 인자로 렌더러에
         // 전달되고, 그려진 두께(2 + 6 = 8pt)는 실 렌더러로 도는 L-A0·L-A1 과
         // ShapeRendererImplStrokeWidthMarginTest 가 검증한다. dashPattern 은 강조에서 SOLID 강제.
-        assertThat(captured.style.lineStyle.width).isEqualTo(2f)
+        assertThat(captured.style.lineStyle.width.value).isEqualTo(2f)
         assertThat(captured.style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(captured.style.fillStyle.type).isEqualTo(FillType.SOLID)
         // 손계산: factor 1 → 알파 76(0x4C) 그대로 — 선·채움 색은 peakArgb 자체, fillStyle.alpha 는 76
@@ -504,7 +506,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
      */
     @Test
     fun `L-A1 실 렌더러로 그려지는 ARROW 강조 화살촉은 원본 선 폭 기준 길이를 갖는다`() {
-        val shape = arrowShape(lineStyle = LineStyle(width = 2f))
+        val shape = arrowShape(lineStyle = LineStyle(width = Pt(2f)))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -535,7 +537,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     /** L-A0 대조 — 같은 기하의 LINE 은 화살촉이 없어 drawPath 1 회, 두께는 L-A1 과 동일 8px. */
     @Test
     fun `L-A0 대조 — 같은 기하 LINE 은 drawPath 1 회 두께 8`() {
-        val shape = arrowShape(lineStyle = LineStyle(width = 2f), shapeType = ShapeType.LINE)
+        val shape = arrowShape(lineStyle = LineStyle(width = Pt(2f)), shapeType = ShapeType.LINE)
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -591,7 +593,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S8b page 왼쪽 밖으로 이동한 도형은 음수 이동 그대로 렌더러에 위임된다`() {
         val shape = rectangleShape(
             RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L),
-            transform = ElementTransform(offsetX = -254_000L)
+            transform = ElementTransform(offsetX = Emu(-254_000L))
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
@@ -603,7 +605,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
         verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
         verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
-        assertThat(elementSlot.captured.transform.offsetX).isEqualTo(-254_000L)
+        assertThat(elementSlot.captured.transform.offsetX.value).isEqualTo(-254_000L)
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 

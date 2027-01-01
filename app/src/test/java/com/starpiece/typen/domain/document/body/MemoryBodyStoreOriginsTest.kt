@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.document.body
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -114,7 +115,7 @@ class MemoryBodyStoreOriginsTest {
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,
-            baseWidth = 2f,
+            baseWidth = Pt(2f),
             body = strokeKey,
             lod = ArrayStrokeLod.of(strokeBody),
         )

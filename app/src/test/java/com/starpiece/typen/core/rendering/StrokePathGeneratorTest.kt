@@ -542,8 +542,8 @@ class StrokePathGeneratorTest : BaseTest() {
 
         // 예상 halfWidth (BrushProfile SSoT)
         val profile = PenType.PRESSURE_PEN.profile
-        val expectedWidthPt = profile.calculateWidth(baseWidth, pressure)
-        val expectedWidthPx = Pt(expectedWidthPt).toPx(testDpi).value
+        val expectedWidthPt = profile.calculateWidth(Pt(baseWidth), pressure)
+        val expectedWidthPx = Pt(expectedWidthPt.value).toPx(testDpi).value
         val expectedHalfWidth = expectedWidthPx / 2f
 
         // Act
@@ -591,8 +591,8 @@ class StrokePathGeneratorTest : BaseTest() {
                     (left[i].y - right[i].y).let { it * it }
             )
 
-            val expectedWidthPt = profile.calculateWidth(baseWidth, pressureValues[i])
-            val expectedWidthPx = Pt(expectedWidthPt).toPx(testDpi).value
+            val expectedWidthPt = profile.calculateWidth(Pt(baseWidth), pressureValues[i])
+            val expectedWidthPx = Pt(expectedWidthPt.value).toPx(testDpi).value
 
             assertWithMessage("Width at index $i (pressure=${pressureValues[i]}) should match BrushProfile")
                 .that(actualWidth).isWithin(expectedWidthPx * 0.15f).of(expectedWidthPx)

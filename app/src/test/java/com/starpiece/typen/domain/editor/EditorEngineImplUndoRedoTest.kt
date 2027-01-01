@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.CaretPosition
@@ -258,7 +259,7 @@ class EditorEngineImplUndoRedoTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = builder.permanentPageIds.first(),
             rect = RectEMU(0, 0, 0, 0),
-            baselineOffsetEmu = 0L
+            baselineOffsetEmu = Emu(0L)
         )
         val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
         val selection0 = Selection.collapsed(cursor0)

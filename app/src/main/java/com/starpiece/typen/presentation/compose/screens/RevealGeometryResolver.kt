@@ -182,7 +182,7 @@ private fun resolveCollapsedParagraphSpanFallback(
     val contentArea = layoutEngine.computeContentArea(page.pageSettings)
 
     val measured = layoutEngine.measureRunsWidth(area.removedRuns)
-    val width = if (measured <= 0L) contentArea.width else minOf(measured, contentArea.width)
+    val width = if (measured.value <= 0L) contentArea.width else minOf(measured.value, contentArea.width)
 
     val rawLeft = caret.rect.left
     val rawRight = (rawLeft + width).coerceAtMost(contentArea.right)

@@ -106,7 +106,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private val dpi = Px.DEFAULT_DPI
 
     /** A4 세로 높이(EMU) — P1 아래 변 · page-local 높이. fixture 리터럴(누적 산출점 미유도). */
-    private val a4HeightEmu = PageSize.A4.heightEmu
+    private val a4HeightEmu = PageSize.A4.heightEmu.value
 
     /**
      * P2 원점 Y(content-global EMU) — A4 높이 + 이웃한 page 사이 간격 1.5mm(54,000 EMU). P1/P2 band 경계는 간격
@@ -196,9 +196,9 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val relocated = result.document.findPage(page2.id)!!.let { page ->
             (page as PermanentPage).overlays.first { it.id == shape.id } as ShapeElement
         }
-        val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
-        val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
-        val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
+        val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY.value
+        val effectiveTop = relocated.bounds.top + relocated.transform.offsetY.value
+        val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY.value
         // 종착 center content-global Y = 10,200,000 + toEmu(200px); P2-local = 그 값 - P2 원점(A4 높이 + 간격).
         val expectedGlobalCenterY = 10_200_000L + Px(200f).toEmu(dpi).value
         val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
@@ -394,9 +394,9 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val relocated = result.document.findPage(page2.id)!!.let { page ->
             (page as PermanentPage).overlays.first { it.id == image.id } as ImageElement
         }
-        val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY
-        val effectiveTop = relocated.bounds.top + relocated.transform.offsetY
-        val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY
+        val effectiveCenterY = relocated.bounds.centerY + relocated.transform.offsetY.value
+        val effectiveTop = relocated.bounds.top + relocated.transform.offsetY.value
+        val effectiveBottom = relocated.bounds.bottom + relocated.transform.offsetY.value
         val expectedGlobalCenterY = 10_200_000L + Px(200f).toEmu(dpi).value
         val expectedP2LocalCenterY = expectedGlobalCenterY - p2OriginYEmu
         assertThat(abs(effectiveCenterY - expectedP2LocalCenterY)).isAtMost(geomTolEmu)
@@ -629,7 +629,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = PageSize.A4,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen.v3
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
@@ -209,7 +211,7 @@ class TypenV3ContainerTest {
         val a1 = pageA.overlays.filterIsInstance<StrokeElement>().first { it.id.raw == "a1" }
         val moved = Document(
             id = v2Document.id,
-            pages = listOf(page(pageA, pageA.overlays.map { if (it === a1) a1.translated(500L, -700L) else it }), v2Document.pages[1]),
+            pages = listOf(page(pageA, pageA.overlays.map { if (it === a1) a1.translated(Emu(500L), Emu(-700L)) else it }), v2Document.pages[1]),
             metadata = v2Document.metadata,
         )
         val after = temp.newFile("after.typen")
@@ -356,7 +358,7 @@ class TypenV3ContainerTest {
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
             val key = BodyKey.newStroke()
             store.pin(key, body)
-            return StrokeElement(ElementId(id), bounds, 2, pen, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
+            return StrokeElement(ElementId(id), bounds, 2, pen, 0xFF000000.toInt(), Pt(3f), key, ArrayStrokeLod.of(body))
         }
         val photo = BodyKey.newMedia(MediaFormat.JPEG).also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val icon = BodyKey.newMedia(MediaFormat.PNG).also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
@@ -377,7 +379,7 @@ class TypenV3ContainerTest {
         ImageElement(ElementId(id), RectEMU(0, 0, 1_000, 1_000), 1, key, mime, ImageLod.Undecodable)
 
     private fun stroke(id: String, key: com.starpiece.typen.document.StrokeBodyKey, body: StrokeBody, pen: PenType) =
-        StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, 2f, key, ArrayStrokeLod.of(body))
+        StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, Pt(2f), key, ArrayStrokeLod.of(body))
 
     private fun boundsOf(points: List<StrokePoint>) =
         RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)

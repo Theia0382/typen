@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -83,12 +84,12 @@ class MmFieldSelectionNoTruncationGuardTest : BaseTest() {
 
     /** 좌측 여백만 12.7 mm, 나머지 3면 40 mm 인 사용자 정의 여백으로 호스팅하고 "좌측" 칸에 focus 를 준다. */
     private fun focusFractionalMarginField(): SemanticsNodeInteraction {
-        val seed = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        val seed = PageMargins(left = Emu(457_200L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         composeRule.setContent {
             TypenTheme {
                 LayoutTab(
                     currentPageSettings = PageSettings(margins = seed),
-                    onPageSettingsChanged = { committed += it.margins.left },
+                    onPageSettingsChanged = { committed += it.margins.left.value },
                     selectedMarginPreset = MarginPreset.CUSTOM,
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp),
@@ -101,12 +102,12 @@ class MmFieldSelectionNoTruncationGuardTest : BaseTest() {
 
     /** 폭 215.9 mm · 높이 279.4 mm 인 사용자 지정 용지로 호스팅하고 "폭" 칸에 focus 를 준다. */
     private fun focusFractionalWidthField(): SemanticsNodeInteraction {
-        val seed = PageSettings(pageSize = PageSize(widthEmu = 7_772_400L, heightEmu = 10_058_400L))
+        val seed = PageSettings(pageSize = PageSize(widthEmu = Emu(7_772_400L), heightEmu = Emu(10_058_400L)))
         composeRule.setContent {
             TypenTheme {
                 LayoutTab(
                     currentPageSettings = seed,
-                    onPageSettingsChanged = { committed += it.pageSize.widthEmu },
+                    onPageSettingsChanged = { committed += it.pageSize.widthEmu.value },
                     selectedPageSizePreset = PageSizePreset.CUSTOM,
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp),

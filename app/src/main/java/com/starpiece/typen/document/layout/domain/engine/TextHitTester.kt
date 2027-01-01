@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -123,12 +124,12 @@ internal class TextHitTester(
         val page = document.pages.firstOrNull { it.id == pageId } ?: return null
 
         // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트가 한다).
-        //    hitTestInLineLayout 의 xInContent · yInParagraph 는 Long 이라
-        // PointEMU.x/y(Long) - RectEMU.left/top(Long) 결과를 narrow 없이 넘긴다.
+        //    hitTestInLineLayout 의 xInContent · yInParagraph 는 EMU 라
+        // PointEMU.x/y - RectEMU.left/top 결과를 narrow 없이 넘긴다.
         val contentArea = metrics.computeContentArea(page.pageSettings)
-        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
-        // contentArea.width(Long) 를 narrow 없이 넘긴다.
-        val contentWidthEmu = contentArea.width
+        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
+        // contentArea.width 를 narrow 없이 넘긴다.
+        val contentWidthEmu = Emu(contentArea.width)
 
         // 3. 표시 슬라이스 질의 — 렌더 / hit-test / caret 공유 SSoT (ADR-0036). PermanentPage /
         // EphemeralPage 분기의 fit 경계 vs flowRange 산출은 computePageTextSlice 가 전담한다.
@@ -151,8 +152,8 @@ internal class TextHitTester(
         }
 
         // contentArea-local 좌표 (paragraph 위치 산출 기준)
-        val xInContent = pointPageLocal.x - contentArea.left
-        val yInContent = pointPageLocal.y - contentArea.top
+        val xInContent = Emu(pointPageLocal.x - contentArea.left)
+        val yInContent = Emu(pointPageLocal.y - contentArea.top)
 
         // 5. entries 순회 + Y hit 검출 (paragraph-level)
         for (entry in slice.entries) {
@@ -195,7 +196,7 @@ internal class TextHitTester(
         return hitTestInLineLayout(
             lineLayout = lastLineLayout,
             xInContent = xInContent,
-            yInParagraph = (lastEntry.partialHeight - 1).coerceAtLeast(0),
+            yInParagraph = (lastEntry.partialHeight - Emu(1L)).coerceAtLeast(Emu.ZERO),
             paragraph = lastParagraph,
             paragraphIndex = lastEntry.paraIndex,
             lineRangeStart = lastEntry.visibleLines.first,
@@ -246,32 +247,32 @@ internal class TextHitTester(
         slice: PageTextSlice,
         ownerParagraphs: List<Paragraph>,
         contentArea: RectEMU,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): RectEMU? {
         val visibleEntries = slice.entries.filter { !it.visibleLines.isEmpty() }
         if (visibleEntries.isEmpty()) return null
 
-        var minTopYInContent = Long.MAX_VALUE
-        var maxBottomYInContent = Long.MIN_VALUE
-        var minLineLeft = Long.MAX_VALUE
-        var maxLineRight = Long.MIN_VALUE
+        var minTopYInContent = Emu(Long.MAX_VALUE)
+        var maxBottomYInContent = Emu(Long.MIN_VALUE)
+        var minLineLeft = Emu(Long.MAX_VALUE)
+        var maxLineRight = Emu(Long.MIN_VALUE)
         for (entry in visibleEntries) {
-            minTopYInContent = minOf(minTopYInContent, entry.topYInContent)
-            maxBottomYInContent = maxOf(maxBottomYInContent, entry.topYInContent + entry.partialHeight)
+            minTopYInContent = Emu.min(minTopYInContent, entry.topYInContent)
+            maxBottomYInContent = Emu.max(maxBottomYInContent, entry.topYInContent + entry.partialHeight)
             val paragraph = ownerParagraphs[entry.paraIndex]
             val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentWidthEmu)
             for (lineIndex in entry.visibleLines) {
                 val line = lineLayout.lines[lineIndex]
-                minLineLeft = minOf(minLineLeft, line.startX)
-                maxLineRight = maxOf(maxLineRight, line.startX + line.visualWidth)
+                minLineLeft = Emu.min(minLineLeft, line.startX)
+                maxLineRight = Emu.max(maxLineRight, line.startX + line.visualWidth)
             }
         }
 
         return RectEMU(
-            left = contentArea.left + minLineLeft,
-            top = contentArea.top + minTopYInContent,
-            right = contentArea.left + maxLineRight,
-            bottom = contentArea.top + maxBottomYInContent
+            left = contentArea.left + minLineLeft.value,
+            top = contentArea.top + minTopYInContent.value,
+            right = contentArea.left + maxLineRight.value,
+            bottom = contentArea.top + maxBottomYInContent.value
         )
     }
 
@@ -319,8 +320,8 @@ internal class TextHitTester(
      */
     private fun hitTestInLineLayout(
         lineLayout: ParagraphLineLayout,
-        xInContent: Long,
-        yInParagraph: Long,
+        xInContent: Emu,
+        yInParagraph: Emu,
         paragraph: Paragraph,
         paragraphIndex: Int,
         lineRangeStart: Int,
@@ -333,7 +334,7 @@ internal class TextHitTester(
         // viewport 의 첫 line ([lineRangeStart]) 부터 0 누적으로 시작 — paragraph 절대
         // 시작점 기준이 아닌 viewport 부분 표시 기준.
         var hitLineIndex = lineRangeEnd  // default — viewport 마지막 line (fallthrough)
-        var accumulatedLineY = 0L
+        var accumulatedLineY = Emu.ZERO
         for (lineIdxCandidate in lineRangeStart..lineRangeEnd) {
             val candidateLine = lineLayout.lines[lineIdxCandidate]
             if (yInParagraph < accumulatedLineY + candidateLine.lineHeight) {

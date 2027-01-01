@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -114,7 +115,7 @@ class ScreenPageMappingTest : BaseTest() {
         val pages = ids.map<PageId, Page> { id ->
             PermanentPage(
                 id = id,
-                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)),
+                pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))),
                 overlays = emptyList(),
                 flow = flow,
                 ephemeralPageIds = emptyList()

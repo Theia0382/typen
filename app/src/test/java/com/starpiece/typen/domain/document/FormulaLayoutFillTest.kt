@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.document
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.FormulaLayoutFill
 import com.starpiece.typen.document.FormulaDiagnostic
@@ -125,9 +126,9 @@ class FormulaLayoutFillTest {
 
     private companion object {
         fun layout(source: String, size: Int, fontDigest: String) = FormulaLayout(
-            advance = 1_000,
-            ascent = 500,
-            descent = 100,
+            advance = Emu(1_000),
+            ascent = Emu(500),
+            descent = Emu(100),
             items = emptyList(),
             key = FormulaLayoutKey(FormulaPiece.sourceDigest(source), FormulaDisplay.INLINE, size, fontDigest, "typst 0.15.1"),
         )

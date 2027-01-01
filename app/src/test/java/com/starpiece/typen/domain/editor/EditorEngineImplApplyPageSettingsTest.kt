@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -79,7 +80,7 @@ class EditorEngineImplApplyPageSettingsTest {
         val selection = Selection.collapsed(cursor)
         val targetPageId = builder.permanentPageIds.first()
         val newPageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
+            pageSize = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)),
             margins = PageMargins.DEFAULT_40MM
         )
 
@@ -439,7 +440,7 @@ class EditorEngineImplApplyPageSettingsTest {
             document, cursor, Selection.collapsed(cursor),
             EditorCommand.ApplyPageSettings(
                 pageId,
-                PageSettings(PageSize.A4, PageMargins(top = 720_000L, right = 720_000L, bottom = 720_000L, left = 720_000L))
+                PageSettings(PageSize.A4, PageMargins(top = Emu(720_000L), right = Emu(720_000L), bottom = Emu(720_000L), left = Emu(720_000L)))
             )
         )
 

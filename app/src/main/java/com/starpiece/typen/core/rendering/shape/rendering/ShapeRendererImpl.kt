@@ -710,7 +710,7 @@ class ShapeRendererImpl : ShapeRenderer {
         )
 
         // 화살표 머리 길이 (Points -> Pixel)
-        val arrowLength = Pt(lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER).toPx(dpi).value
+        val arrowLength = Pt(lineStyle.width.value * ARROW_HEAD_LENGTH_MULTIPLIER).toPx(dpi).value
 
         // 화살표 머리 Path (V자 모양)
         val arrowPath = Path().apply {

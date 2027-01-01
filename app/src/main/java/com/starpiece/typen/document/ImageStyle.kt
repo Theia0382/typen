@@ -32,7 +32,7 @@ data class ImageStyle(
         copy(border = (border ?: LineStyle()).copy(color = color))
 
     /** 테두리 두께(Points) 변경 — 테두리 없음 상태면 기본 LineStyle 로 활성 후 적용. */
-    fun withBorderWidth(width: Float): ImageStyle =
+    fun withBorderWidth(width: Pt): ImageStyle =
         copy(border = (border ?: LineStyle()).copy(width = width))
 
     /** 테두리 패턴 변경 — 테두리 없음 상태면 기본 LineStyle 로 활성 후 적용. */
@@ -109,10 +109,10 @@ data class ImageCrop(
          * source 의 짧은 변은 crop rect 의 짧은 변보다 짧지 않다 — 그래서 `CONTRACT_TOLERANCE_EMU ÷ crop rect 짧은 변` 이 이미지
          * 크기와 무관하게 그 잡음을 덮는다(1 인치 crop rect 면 약 2.2e-6). 크기가 0 이하면(퇴화) 고정 몫만 쓴다.
          */
-        fun contractTolerance(cropRectWidthEmu: Long, cropRectHeightEmu: Long): Float {
-            val shortSide = minOf(cropRectWidthEmu, cropRectHeightEmu)
-            if (shortSide <= 0L) return CONTRACT_TOLERANCE
-            return (CONTRACT_TOLERANCE + CONTRACT_TOLERANCE_EMU / shortSide).toFloat()
+        fun contractTolerance(cropRectWidthEmu: Emu, cropRectHeightEmu: Emu): Float {
+            val shortSide = Emu.min(cropRectWidthEmu, cropRectHeightEmu)
+            if (shortSide.value <= 0L) return CONTRACT_TOLERANCE
+            return (CONTRACT_TOLERANCE + CONTRACT_TOLERANCE_EMU / shortSide.value).toFloat()
         }
 
         /**

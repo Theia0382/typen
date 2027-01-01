@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
@@ -288,7 +289,7 @@ class ShapeViewModelTest : BaseTest() {
  every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
  // Act — 두께 8.0 의 distinct style 적용.
- val newStyle = ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ val newStyle = ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  shapeViewModel.updateSelectedStyle(newStyle)
 
  // Assert — 단일 ReplaceOverlay dispatch + style 교체 element 필드 검증.
@@ -322,7 +323,7 @@ class ShapeViewModelTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(shape))
 
  // Act — 선택 없이 style 변경 시도.
- shapeViewModel.updateSelectedStyle(ShapeStyle(lineStyle = LineStyle(width = 8.0f)))
+ shapeViewModel.updateSelectedStyle(ShapeStyle(lineStyle = LineStyle(width = Pt(8.0f))))
 
  // Assert — ReplaceOverlay dispatch 0.
  verify(exactly = 0) {
@@ -354,7 +355,7 @@ class ShapeViewModelTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(shape))
 
  val nonexistentId = ElementId.generate()
- val userStyle = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+ val userStyle = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(12.0f)))
 
  // Act
  // 1. 미존재 id selectShape — select no-op, 백업도 0 이어야 함.
@@ -410,7 +411,7 @@ class ShapeViewModelTest : BaseTest() {
 
  // Act 2 — 내용 상이 style.
  shapeViewModel.updateSelectedStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert 2 — 가드 통과 → 단일 dispatch.
@@ -422,7 +423,7 @@ class ShapeViewModelTest : BaseTest() {
  //   replace 가 핸들 캐시(selectedShapeElement)를 동기 갱신했으므로 가드가 신값 기준으로
  //   재차 차단해야 한다 — 캐시 동기 갱신 회귀 시 이 단언이 RED.
  shapeViewModel.updateSelectedStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert 3 — dispatch 1 유지 (추가 dispatch 0).
@@ -451,7 +452,7 @@ class ShapeViewModelTest : BaseTest() {
 
  // Act — 예외 없이 조용히 무시되어야 함.
  shapeViewModel.updateSelectedStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert — dispatch 0.
@@ -478,14 +479,14 @@ class ShapeViewModelTest : BaseTest() {
  val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.setStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(12.0f)))
  )
  val styleBefore = shapeViewModel.currentStyle.value
  shapeViewModel.selectShape(shape.id)
 
  // Act — 내용 상이 style 로 선택 element 편집.
  shapeViewModel.updateSelectedStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
 
  // Assert — 다음-그리기 스타일 무접촉.
@@ -506,13 +507,13 @@ class ShapeViewModelTest : BaseTest() {
  // Arrange — 선택 전 사용자 스타일 S0 설정.
  val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
  documentFlow.value = documentWithOverlays(listOf(shape))
- val s0 = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = 12.0f))
+ val s0 = ShapeStyle(lineStyle = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(12.0f)))
  shapeViewModel.setStyle(s0)
  shapeViewModel.selectShape(shape.id)
 
  // Act — 선택 element 편집 후 deselect.
  shapeViewModel.updateSelectedStyle(
- ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = 8.0f))
+ ShapeStyle(lineStyle = LineStyle(color = 0xFFFF0000.toInt(), width = Pt(8.0f)))
  )
  shapeViewModel.deselectShape()
 

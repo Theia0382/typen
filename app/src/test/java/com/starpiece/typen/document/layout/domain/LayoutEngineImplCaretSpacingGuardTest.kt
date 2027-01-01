@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.LayoutCacheConfig
@@ -49,7 +50,7 @@ class LayoutEngineImplCaretSpacingGuardTest {
         val p0 = LayoutEngineV2Fixtures.paragraph(text = "P0")
         val p1 = LayoutEngineV2Fixtures.paragraph(
             text = "P1",
-            format = ParagraphFormat(spaceBefore = 25_000L)
+            format = ParagraphFormat(spaceBefore = Emu(25_000L))
         )
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p0, p1))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))

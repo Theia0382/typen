@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.model.Document
@@ -79,7 +80,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
         val lineLayout = layoutEngine.getLineLayout(
             document = document,
             paragraphId = paragraph.id,
-            contentWidthEmu = contentWidthEmu
+            contentWidthEmu = Emu(contentWidthEmu)
         )
         assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
             .that(lineLayout).isNotNull()
@@ -120,7 +121,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
         val parentParagraphLayout = layoutEngine.getLineLayout(
             document = document,
             paragraphId = parent.flow.paragraphs[pP].id,
-            contentWidthEmu = contentWidthEmu
+            contentWidthEmu = Emu(contentWidthEmu)
         )
         assertWithMessage("paraIndex=$pP 의 line layout 이 null 을 반환했다")
             .that(parentParagraphLayout).isNotNull()
@@ -137,7 +138,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
             val betweenLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = parent.flow.paragraphs[betweenIndex].id,
-                contentWidthEmu = contentWidthEmu
+                contentWidthEmu = Emu(contentWidthEmu)
             )
             assertWithMessage("paraIndex=$betweenIndex 의 line layout 이 null 을 반환했다")
                 .that(betweenLayout).isNotNull()

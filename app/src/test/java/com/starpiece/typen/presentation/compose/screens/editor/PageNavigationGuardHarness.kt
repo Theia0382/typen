@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.document.model.domain.formula.UnavailableFormulaTypesetter
 import com.starpiece.typen.viewport.TransformState
@@ -162,10 +163,10 @@ internal object PageNavigationGuardHarness {
 
     private val pageSettings = PageSettings(
         pageSize = PageSize(
-            widthEmu = PAGE_WIDTH_PX.toLong() * EMU_PER_PX,
-            heightEmu = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
+            widthEmu = Emu(PAGE_WIDTH_PX.toLong() * EMU_PER_PX),
+            heightEmu = Emu(PAGE_HEIGHT_PX.toLong() * EMU_PER_PX)
         ),
-        margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+        margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
     )
 
     private val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
@@ -287,7 +288,7 @@ internal object PageNavigationGuardHarness {
      * fixture 전용. 균일 높이 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
      */
     private fun pageSettingsWithHeight(heightPx: Float): PageSettings = pageSettings.copy(
-        pageSize = pageSettings.pageSize.copy(heightEmu = heightPx.toLong() * EMU_PER_PX)
+        pageSize = pageSettings.pageSize.copy(heightEmu = Emu(heightPx.toLong() * EMU_PER_PX))
     )
 
     private fun pageWithHeight(heightPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(
@@ -316,7 +317,7 @@ internal object PageNavigationGuardHarness {
      * 균일 여백(0) 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
      */
     private fun pageSettingsWithBottomMargin(bottomMarginPx: Float): PageSettings = pageSettings.copy(
-        margins = pageSettings.margins.copy(bottom = bottomMarginPx.toLong() * EMU_PER_PX)
+        margins = pageSettings.margins.copy(bottom = Emu(bottomMarginPx.toLong() * EMU_PER_PX))
     )
 
     private fun pageWithBottomMargin(bottomMarginPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(

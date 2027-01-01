@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.testing
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.ElementPagePlacement
@@ -24,4 +25,4 @@ fun wallSlideBeforeMoveLimit(
     page: RectEMU,
     boundsAt: (Long, Long) -> RectEMU,
     previous: WallSlide?
-): WallSlide = DefaultElementPagePlacement().wallSlideRule(dx, dy, reference, page, boundsAt, previous)
+): WallSlide = DefaultElementPagePlacement().wallSlideRule(Emu(dx), Emu(dy), reference, page, { x, y -> boundsAt(x.value, y.value) }, previous)

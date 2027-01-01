@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -308,7 +309,7 @@ class TypenV2RoundtripTest : BaseTest() {
  assertThat(restoredStroke.zOrder).isEqualTo(1)
  assertThat(restoredStroke.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(restoredStroke.color).isEqualTo(0xFF112233.toInt())
- assertThat(restoredStroke.baseWidth).isEqualTo(2.5f)
+ assertThat(restoredStroke.baseWidth.value).isEqualTo(2.5f)
  assertThat(restoredStroke.absolutePoints).hasSize(3)
  assertThat(restoredStroke.absolutePoints[1].pressure).isEqualTo(0.7f)
 
@@ -705,8 +706,8 @@ class TypenV2RoundtripTest : BaseTest() {
  ),
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform(
- offsetX = 50_000L,
- offsetY = 75_000L,
+ offsetX = Emu(50_000L),
+ offsetY = Emu(75_000L),
  rotation = 0f,
  scaleX = 1f,
  scaleY = 1f
@@ -751,8 +752,8 @@ class TypenV2RoundtripTest : BaseTest() {
  assertThat(restoredShape.geometry.vertices[2].y).isEqualTo(2_300_000L)
 
  // ElementTransform Long 필드 round-trip
- assertThat(restoredShape.transform.offsetX).isEqualTo(50_000L)
- assertThat(restoredShape.transform.offsetY).isEqualTo(75_000L)
+ assertThat(restoredShape.transform.offsetX.value).isEqualTo(50_000L)
+ assertThat(restoredShape.transform.offsetY.value).isEqualTo(75_000L)
  }
 
  // ============================================================

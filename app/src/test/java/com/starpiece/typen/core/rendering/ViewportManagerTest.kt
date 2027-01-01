@@ -162,7 +162,7 @@ class ViewportManagerTest : BaseTest() {
     fun `pageOriginContentPx returns max width centered origin and cumulative top per page`() {
         val document = buildDocumentOfSizes(
             PageSize.A4, // A4 세로(문서 최대 폭)
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로
         )
         val dpi = Px.DEFAULT_DPI
 
@@ -1981,7 +1981,7 @@ class ViewportManagerTest : BaseTest() {
             left = 0L,
             top = Px(1850f).toEmu(Px.DEFAULT_DPI).value,
             right = 0L,
-            bottom = pageHeightEmu
+            bottom = pageHeightEmu.value
         )
 
         val result = viewportManager.computeBringIntoViewTransform(
@@ -2454,7 +2454,7 @@ class ViewportManagerTest : BaseTest() {
 
     /** 160 dpi 정수 px 치수의 [PageSize] — 1 px = 5,715 EMU. */
     private fun pxPageSize(widthPx: Int, heightPx: Int): PageSize =
-        PageSize(widthEmu = widthPx * 5_715L, heightEmu = heightPx * 5_715L)
+        PageSize(widthEmu = Emu(widthPx * 5_715L), heightEmu = Emu(heightPx * 5_715L))
 
     /**
      * A4 portrait 단일 PermanentPage Document 빌드 helper.
@@ -2560,8 +2560,8 @@ class ViewportManagerTest : BaseTest() {
     /** [A4 세로, A4 가로, A5 세로] 이종 폭 3페이지 fixture — 원점 X 등가 leg 전용. */
     private fun buildHeterogeneousWidthThreePageDocument(): Document = buildDocumentOfSizes(
         PageSize.A4, // A4 세로
-        PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
-        PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+        PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // A4 가로
+        PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로
     )
 
     /** [sizes] 순서대로 40mm 여백 PermanentPage 를 갖는 문서 — 이종 폭 원점 leg 공용 fixture. */

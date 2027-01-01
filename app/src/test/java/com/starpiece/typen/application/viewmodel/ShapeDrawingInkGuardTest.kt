@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.Page
@@ -72,7 +73,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
 
     @Test
     fun `G12-1 drawing end point stops the thick outline at the wall`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
 
         shapeViewModel.updateDrawing(PointEMU(7_560_000L, 2_000_000L))
@@ -83,7 +84,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
     /** 아래쪽 벽 — 끝점 y 가 페이지 높이 10,692,000 에서 돌출 50,800 안쪽(10,641,200)에서 멈추고 x 는 그대로다. */
     @Test
     fun `G12-1 drawing end point stops the thick outline at the bottom wall`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
 
         shapeViewModel.updateDrawing(PointEMU(2_000_000L, 10_692_000L))
@@ -94,7 +95,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
     /** 왼쪽 · 위쪽 벽 — 페이지 원점 모서리(0, 0)로 끈 끝점은 두 축 모두 돌출 50,800 안쪽에서 멈춘다. */
     @Test
     fun `G12-1 drawing end point stops the thick outline at the top-left corner`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
 
         shapeViewModel.updateDrawing(PointEMU(0L, 0L))
@@ -104,7 +105,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
 
     @Test
     fun `G12-1 control — zero width outline end point reaches the page edge`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 0f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(0f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
 
         shapeViewModel.updateDrawing(PointEMU(7_560_000L, 2_000_000L))
@@ -119,7 +120,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
     /** 시작점 x 10,000 은 8pt 돌출 50,800 안쪽 — 확정 시 잉크가 왼쪽 벽에 닿도록 +40,800 평행 이동 → 표시 left 50,800. */
     @Test
     fun `G12-2 committing a shape started inside the ink margin moves it inside the page`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         val captured = slot<EditorCommand.AddOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
@@ -132,7 +133,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
 
     @Test
     fun `G12-2 control — a shape started well inside is committed where it was drawn`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         val captured = slot<EditorCommand.AddOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
 
@@ -157,7 +158,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
      */
     @Test
     fun `drawing end point past the page is blocked on the right with the drawn ink bounds`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
 
         shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
@@ -171,7 +172,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
 
     @Test
     fun `drawing end point back inside clears the block`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
         shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
         assertNotNull(shapeViewModel.drawingBoundaryBlock.value)
@@ -183,7 +184,7 @@ class ShapeDrawingInkGuardTest : BaseTest() {
 
     @Test
     fun `committing or cancelling the drawing clears the block`() = runTest {
-        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        shapeViewModel.setStyle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
         shapeViewModel.startDrawing(pageId, PointEMU(1_000_000L, 1_000_000L))
         shapeViewModel.updateDrawing(PointEMU(8_000_000L, 2_000_000L))
         assertNotNull(shapeViewModel.drawingBoundaryBlock.value)

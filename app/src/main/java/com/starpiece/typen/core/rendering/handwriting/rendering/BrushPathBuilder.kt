@@ -170,10 +170,10 @@ object BrushPathBuilder {
             // PEN / HIGHLIGHTER — Catmull-Rom center path → Style.STROKE + ROUND cap.
             paint.style = Paint.Style.STROKE
             val effectiveWidth = profile.calculateWidth(
-                baseWidth = baseWidth,
+                baseWidth = Pt(baseWidth),
                 pressure = 0f
             )
-            paint.strokeWidth = Pt(effectiveWidth).toPx(dpi).value
+            paint.strokeWidth = effectiveWidth.toPx(dpi).value
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
             paint.alpha = profile.alpha

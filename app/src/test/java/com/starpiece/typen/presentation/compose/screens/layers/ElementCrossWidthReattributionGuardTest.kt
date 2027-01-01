@@ -266,7 +266,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = pageSize,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

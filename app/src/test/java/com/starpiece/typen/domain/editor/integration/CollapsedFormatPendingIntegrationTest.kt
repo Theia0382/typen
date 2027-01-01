@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.TextFormat
@@ -491,7 +492,7 @@ class CollapsedFormatPendingIntegrationTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = builder.permanentPageIds.first(),
             rect = RectEMU(left = 0, top = 0, right = 100, bottom = 200),
-            baselineOffsetEmu = 100
+            baselineOffsetEmu = Emu(100)
         )
 
         val overrideFormat = TextFormat(bold = true)

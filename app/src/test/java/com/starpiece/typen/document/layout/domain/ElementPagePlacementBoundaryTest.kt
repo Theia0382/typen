@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PageSides
 import com.starpiece.typen.document.PointEMU
@@ -105,8 +106,8 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `wallSlide blocked - 허용되는 변위면 막힘이 없다`() {
-        val result = DefaultElementPagePlacement().wallSlideDelta(300_000L, 200_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
-            diagonalRight(x, y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(300_000L), Emu(200_000L), diagonalRight(0L, 0L), synthetic, { x, y ->
+            diagonalRight(x.value, y.value)
         })
 
         assertThat(result.mode).isEqualTo(WallSlideMode.FREE)
@@ -116,8 +117,8 @@ class ElementPagePlacementBoundaryTest {
     /** 기울어진 벽 — 포인터 (1,000,000, 600,000) 의 후보 right = 2,600,000 > 2,000,000: 오른쪽 변만. */
     @Test
     fun `wallSlide blocked - 기울어진 벽을 따라 미끄러지는 동안 넘는 변이 막힌다`() {
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
-            diagonalRight(x, y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(600_000L), diagonalRight(0L, 0L), synthetic, { x, y ->
+            diagonalRight(x.value, y.value)
         })
 
         assertThat(result.mode).isEqualTo(WallSlideMode.REDUCE_X)
@@ -128,8 +129,8 @@ class ElementPagePlacementBoundaryTest {
     @Test
     fun `wallSlide blocked - 모서리에서 멈추면 두 변이 막힌다`() {
         val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page, { x, y ->
-            diagonalRight(x, y, bottom = 200_000L + y)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_000_000L), Emu(900_000L), diagonalRight(0L, 0L, 200_000L), page, { x, y ->
+            diagonalRight(x.value, y.value, bottom = 200_000L + y.value)
         })
 
         assertThat(result.mode).isEqualTo(WallSlideMode.CORNER)
@@ -151,7 +152,7 @@ class ElementPagePlacementBoundaryTest {
             PointEMU(500_000L, 700_000L), WallSlideMode.HOLD, WallSlideAxis.X, 3, PointEMU(500_000L, 700_000L), PageSides.NONE
         )
 
-        val result = DefaultElementPagePlacement().wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous)
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(1_500_000L), Emu(1_700_000L), reference, synthetic, { dx, dy -> boundsAt(dx.value, dy.value) }, previous)
 
         assertThat(result.primary).isEqualTo(3)
         assertThat(result.blocked).isEqualTo(sides(right = true))
@@ -161,7 +162,7 @@ class ElementPagePlacementBoundaryTest {
     @Test
     fun `wallSlide blocked - 이력 없는 HOLD 에도 넘는 변이 막힌다`() {
         val reference = RectEMU(1_000_000L, 100_000L, 1_500_000L, 200_000L)
-        val result = DefaultElementPagePlacement().wallSlideDelta(500_000L, 300_000L, reference, synthetic, { _, _ ->
+        val result = DefaultElementPagePlacement().wallSlideDelta(Emu(500_000L), Emu(300_000L), reference, synthetic, { _, _ ->
             RectEMU(1_500_000L, 100_000L, 2_500_000L, 200_000L)
         })
 
@@ -178,8 +179,8 @@ class ElementPagePlacementBoundaryTest {
     fun `wallSlide blocked - grab 시점에 밖이던 element 는 그 바깥 자리까지 막힘이 아니다`() {
         val boundsAt = { x: Long, y: Long -> RectEMU(6_000_000L + x, 1_000_000L + y, 8_000_000L + x, 2_000_000L + y) }
 
-        val inside = DefaultElementPagePlacement().wallSlideDelta(-200_000L, 0L, boundsAt(0L, 0L), a4, boundsAt)
-        val over = DefaultElementPagePlacement().wallSlideDelta(100_000L, 0L, boundsAt(0L, 0L), a4, boundsAt)
+        val inside = DefaultElementPagePlacement().wallSlideDelta(Emu(-200_000L), Emu(0L), boundsAt(0L, 0L), a4, { dx, dy -> boundsAt(dx.value, dy.value) })
+        val over = DefaultElementPagePlacement().wallSlideDelta(Emu(100_000L), Emu(0L), boundsAt(0L, 0L), a4, { dx, dy -> boundsAt(dx.value, dy.value) })
 
         assertThat(inside.blocked).isEqualTo(PageSides.NONE)
         assertThat(over.blocked).isEqualTo(sides(right = true))
@@ -205,7 +206,7 @@ class ElementPagePlacementBoundaryTest {
     @Test
     fun `drawingEndpoint - 페이지 밖 끝점은 돌출량 안쪽에 멈추고 넘은 변이 막힌다`() {
         // 두 단계: 페이지로 (7 560 000, 5 000 000) 에 자르고, 돌출 20 000 안쪽 사각형 [20 000, 7 540 000] 으로 다시 자른다.
-        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { 20_000L }
+        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { Emu(20_000L) }
 
         assertThat(result.point).isEqualTo(PointEMU(7_540_000L, 5_000_000L))
         assertThat(result.blocked).isEqualTo(sides(right = true))
@@ -213,7 +214,7 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `drawingEndpoint - 돌출량이 0 이어도 페이지 밖 포인터는 막힌다`() {
-        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { 0L }
+        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { Emu(0L) }
 
         assertThat(result.point).isEqualTo(PointEMU(7_560_000L, 5_000_000L))
         assertThat(result.blocked).isEqualTo(sides(right = true))
@@ -221,7 +222,7 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `drawingEndpoint - 돌출량 안쪽이면 항등이고 막힘이 없다`() {
-        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(3_000_000L, 3_000_000L), a4) { 20_000L }
+        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(3_000_000L, 3_000_000L), a4) { Emu(20_000L) }
 
         assertThat(result.point).isEqualTo(PointEMU(3_000_000L, 3_000_000L))
         assertThat(result.blocked).isEqualTo(PageSides.NONE)
@@ -229,7 +230,7 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `drawingEndpoint - 페이지 안이어도 변에서 돌출 거리 안이면 막힌다`() {
-        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(7_550_000L, 3_000_000L), a4) { 20_000L }
+        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(7_550_000L, 3_000_000L), a4) { Emu(20_000L) }
 
         assertThat(result.point).isEqualTo(PointEMU(7_540_000L, 3_000_000L))
         assertThat(result.blocked).isEqualTo(sides(right = true))
@@ -237,7 +238,7 @@ class ElementPagePlacementBoundaryTest {
 
     @Test
     fun `drawingEndpoint - 문서 위 밖 끝점은 위 변이 막힌다`() {
-        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(1_000_000L, -2_000_000L), a4) { 20_000L }
+        val result = DefaultElementPagePlacement().drawingEndpoint(PointEMU(1_000_000L, -2_000_000L), a4) { Emu(20_000L) }
 
         assertThat(result.point).isEqualTo(PointEMU(1_000_000L, 20_000L))
         assertThat(result.blocked).isEqualTo(sides(top = true))
@@ -247,7 +248,7 @@ class ElementPagePlacementBoundaryTest {
     fun `drawingEndpoint - 돌출량은 페이지로 자른 끝점으로 잰다`() {
         val received = mutableListOf<PointEMU>()
 
-        DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { p -> received += p; 20_000L }
+        DefaultElementPagePlacement().drawingEndpoint(PointEMU(8_000_000L, 5_000_000L), a4) { p -> received += p; Emu(20_000L) }
 
         assertThat(received).containsExactly(PointEMU(7_560_000L, 5_000_000L))
     }

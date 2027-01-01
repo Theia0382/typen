@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -158,8 +159,8 @@ class RevealGlowFillPathTest : BaseTest() {
     private val page = PermanentPage(
         id = pageId,
         pageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+            margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
         ),
         overlays = emptyList(),
         flow = TextFlow(
@@ -255,7 +256,7 @@ class RevealGlowFillPathTest : BaseTest() {
         val before = glowWith(stroke, cache)
 
         // (254,000, 127,000) EMU = (20, 10) px 옮김 — bounds 만 옮기고 원본 키 · LOD 는 그대로다.
-        val after = glowWith(stroke.translated(254_000L, 127_000L), cache)
+        val after = glowWith(stroke.translated(Emu(254_000L), Emu(127_000L)), cache)
 
         assertThat(after.fillPath).isSameInstanceAs(before.fillPath)
         assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(30f, 10f))
@@ -277,7 +278,7 @@ class RevealGlowFillPathTest : BaseTest() {
         val cache = RevealGlowPathCache()
         val stroke = penStrokeAtTen()
         glowWith(stroke, cache)
-        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke.translated(254_000L, 127_000L))))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke.translated(Emu(254_000L), Emu(127_000L)))))
         val items = buildRevealDrawItems(listOf(band), viewports, dpi, TestBodies.store, cache)
 
         val bitmap = Bitmap.createBitmap(160, 40, Bitmap.Config.ARGB_8888)

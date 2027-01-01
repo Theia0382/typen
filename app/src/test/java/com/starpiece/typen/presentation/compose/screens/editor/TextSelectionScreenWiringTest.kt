@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,8 +106,8 @@ class TextSelectionScreenWiringTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
-                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+                pageSize = PageSize(widthEmu = Emu(2_286_000L), heightEmu = Emu(5_143_500L)),
+                margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
             ),
             overlays = listOf(shape),
             flow = TextFlow(listOf(paragraph)),

@@ -75,9 +75,9 @@ data class PenConfig(
     fun withPenType(newType: PenType): PenConfig {
         return copy(
             penType = newType,
-            baseWidth = newType.getDefaultWidth(),
-            minWidth = newType.getDefaultMinWidth(),
-            maxWidth = newType.getDefaultMaxWidth()
+            baseWidth = newType.getDefaultWidth().value,
+            minWidth = newType.getDefaultMinWidth().value,
+            maxWidth = newType.getDefaultMaxWidth().value
         )
     }
 
@@ -107,9 +107,9 @@ data class PenConfig(
             return PenConfig(
                 penType = type,
                 color = 0xFF000000.toInt(),
-                baseWidth = type.getDefaultWidth(),
-                minWidth = type.getDefaultMinWidth(),
-                maxWidth = type.getDefaultMaxWidth()
+                baseWidth = type.getDefaultWidth().value,
+                minWidth = type.getDefaultMinWidth().value,
+                maxWidth = type.getDefaultMaxWidth().value
             )
         }
 
@@ -126,9 +126,9 @@ data class PenConfig(
             return PenConfig(
                 penType = type,
                 color = color,
-                baseWidth = type.getDefaultWidth(),
-                minWidth = type.getDefaultMinWidth(),
-                maxWidth = type.getDefaultMaxWidth()
+                baseWidth = type.getDefaultWidth().value,
+                minWidth = type.getDefaultMinWidth().value,
+                maxWidth = type.getDefaultMaxWidth().value
             )
         }
 
@@ -145,9 +145,9 @@ data class PenConfig(
             return PenConfig(
                 penType = type,
                 color = color,
-                baseWidth = type.getDefaultWidth(),
-                minWidth = type.getDefaultMinWidth(),
-                maxWidth = type.getDefaultMaxWidth()
+                baseWidth = type.getDefaultWidth().value,
+                minWidth = type.getDefaultMinWidth().value,
+                maxWidth = type.getDefaultMaxWidth().value
             )
         }
 
@@ -165,9 +165,9 @@ data class PenConfig(
             return PenConfig(
                 penType = type,
                 color = 0xFF000000.toInt(),  // 색상 미사용, 검정으로 고정
-                baseWidth = type.getDefaultWidth(),
-                minWidth = type.getDefaultMinWidth(),
-                maxWidth = type.getDefaultMaxWidth()
+                baseWidth = type.getDefaultWidth().value,
+                minWidth = type.getDefaultMinWidth().value,
+                maxWidth = type.getDefaultMaxWidth().value
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -109,12 +110,12 @@ class LayoutEngineImplHitTestIntegrationTest {
      * - contentArea : (1_000_000, 1_000_000) ~ (7_000_000, 11_000_000)
      */
     private fun standardPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 8_000_000L, heightEmu = 12_000_000L),
+        pageSize = PageSize(widthEmu = Emu(8_000_000L), heightEmu = Emu(12_000_000L)),
         margins = PageMargins(
-            top = 1_000_000L,
-            right = 1_000_000L,
-            bottom = 1_000_000L,
-            left = 1_000_000L
+            top = Emu(1_000_000L),
+            right = Emu(1_000_000L),
+            bottom = Emu(1_000_000L),
+            left = Emu(1_000_000L)
         )
     )
 
@@ -122,8 +123,8 @@ class LayoutEngineImplHitTestIntegrationTest {
      * minimal margins PageSettings — bounds 검사 단순화용 (margins = 0 → contentArea = pageSize).
      */
     private fun zeroMarginPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // =============================================================
@@ -603,7 +604,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun getLineLayout(
             document: Document,
             paragraphId: ParagraphId,
-            contentWidthEmu: Long
+            contentWidthEmu: Emu
         ): ParagraphLineLayout? = null
 
         // 시각 라인 질의 2종은 interface default body 가 없는 완전 본문 abstract 라 (책임 H,
@@ -622,7 +623,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             charOffset: Int,
             affinity: com.starpiece.typen.document.CursorAffinity,
             direction: com.starpiece.typen.document.layout.VerticalDirection,
-            goalXInContent: Long
+            goalXInContent: Emu
         ): com.starpiece.typen.document.layout.VisualLineNeighbor? = null
 
         override fun invalidateAllCaches() {

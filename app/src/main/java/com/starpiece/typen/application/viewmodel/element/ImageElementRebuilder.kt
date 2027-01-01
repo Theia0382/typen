@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -33,7 +34,7 @@ import com.starpiece.typen.document.HandlePosition
 class ImageElementRebuilder : ElementRebuilder<ImageElement> {
 
     override fun rebuildMoved(element: ImageElement, deltaX: Long, deltaY: Long): ImageElement =
-        element.translated(deltaX, deltaY)
+        element.translated(Emu(deltaX), Emu(deltaY))
 
     override fun rebuildResized(
         grabSnapshot: ImageElement,
@@ -100,8 +101,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // 불변으로 두므로 offset 만 가산하면 충분하며, offset 을 누락하면 한 번이라도 이동된
         // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
         return PointEMU(
-            element.bounds.centerX + element.transform.offsetX,
-            element.bounds.centerY + element.transform.offsetY
+            element.bounds.centerX + element.transform.offsetX.value,
+            element.bounds.centerY + element.transform.offsetY.value
         )
     }
 
@@ -171,7 +172,7 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
     ): RectEMU {
         // 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
         // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
-        val localDelta = transform.inverseRotateDelta(deltaX, deltaY)
+        val localDelta = transform.inverseRotateDelta(Emu(deltaX), Emu(deltaY))
         val localDeltaX = localDelta.x
         val localDeltaY = localDelta.y
 

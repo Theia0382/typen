@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -98,7 +99,7 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
     private fun layoutEngineFor(page: PermanentPage): StubLayoutEngine = StubLayoutEngine().apply {
         stubSelectionBounds = listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
         // caret 다리 판별력 — non-null 이어야 CursorLayer 가 마운트된다.
-        stubCaretPosition = CaretPosition(pageId = page.id, rect = caretRect, baselineOffsetEmu = 0L)
+        stubCaretPosition = CaretPosition(pageId = page.id, rect = caretRect, baselineOffsetEmu = Emu(0L))
     }
 
     @Test

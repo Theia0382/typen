@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -75,7 +76,7 @@ class FormulaTapRoutingTest : BaseTest() {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = PageId.generate(),
-            pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)),
+            pageSettings = PageSettings(pageSize = PageSize.A5, margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))),
             overlays = emptyList(),
             flow = base.flow,
             ephemeralPageIds = emptyList()

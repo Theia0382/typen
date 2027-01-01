@@ -27,8 +27,8 @@ import kotlin.math.round
  */
 @Serializable
 data class ElementTransform(
-    val offsetX: Long = 0L,
-    val offsetY: Long = 0L,
+    val offsetX: Emu = Emu.ZERO,
+    val offsetY: Emu = Emu.ZERO,
     val rotation: Float = 0f,
     val scaleX: Float = 1f,
     val scaleY: Float = 1f
@@ -39,7 +39,7 @@ data class ElementTransform(
      * @return 이동, 회전, 스케일 모두 기본값이면 true
      */
     fun isIdentity(): Boolean =
-        offsetX == 0L && offsetY == 0L && rotation == 0f && scaleX == 1f && scaleY == 1f
+        offsetX.value == 0L && offsetY.value == 0L && rotation == 0f && scaleX == 1f && scaleY == 1f
 
     /**
      * 점에 변환 적용
@@ -59,26 +59,26 @@ data class ElementTransform(
      * @param pivotY 회전/스케일 중심 Y (EMU). element.bounds.centerY 권장
      * @return 변환된 점
      */
-    fun apply(point: PointEMU, pivotX: Long, pivotY: Long): PointEMU {
-        // offsetX/Y / pivotX/Y / point.x/y 모두 Long — 산술 결과 Long 자연 처리.
-        // (scaleX/Y / rotation Float 보존 — 회전·스케일 산술은 Double 경유 후 .toLong() 환원.)
+    fun apply(point: PointEMU, pivotX: Emu, pivotY: Emu): PointEMU {
+        // offsetX/Y / pivotX/Y 의 정수 EMU 와 point.x/y(Long) 로 정수 산술을 하고, 회전·스케일 산술은
+        // Float · Double 경유 후 .toLong() 으로 되돌린다.
         // 1. Scale (중심 기준)
-        var x = ((point.x - pivotX) * scaleX + pivotX).toLong()
-        var y = ((point.y - pivotY) * scaleY + pivotY).toLong()
+        var x = ((point.x - pivotX.value) * scaleX + pivotX.value).toLong()
+        var y = ((point.y - pivotY.value) * scaleY + pivotY.value).toLong()
 
         // 2. Rotate (중심 기준)
         if (rotation != 0f) {
             val rad = Math.toRadians(rotation.toDouble())
             val cosR = cos(rad)
             val sinR = sin(rad)
-            val dx = x - pivotX
-            val dy = y - pivotY
-            x = (dx * cosR - dy * sinR + pivotX).toLong()
-            y = (dx * sinR + dy * cosR + pivotY).toLong()
+            val dx = x - pivotX.value
+            val dy = y - pivotY.value
+            x = (dx * cosR - dy * sinR + pivotX.value).toLong()
+            y = (dx * sinR + dy * cosR + pivotY.value).toLong()
         }
 
         // 3. Translate
-        return PointEMU(x + offsetX, y + offsetY)
+        return PointEMU(x + offsetX.value, y + offsetY.value)
     }
 
     /**
@@ -95,16 +95,16 @@ data class ElementTransform(
      * @param pivotY 회전/스케일 중심 Y (EMU)
      * @return 역변환된 점
      */
-    fun inverseApply(point: PointEMU, pivotX: Long, pivotY: Long): PointEMU {
+    fun inverseApply(point: PointEMU, pivotX: Emu, pivotY: Emu): PointEMU {
         if (isIdentity()) return point
 
-        val cx = pivotX.toDouble()
-        val cy = pivotY.toDouble()
+        val cx = pivotX.value.toDouble()
+        val cy = pivotY.value.toDouble()
 
         // 역순: 1. offset 역변환
-        // point.x/y / offsetX/Y 모두 Long — Long 산술 후 .toDouble().
-        var invX = (point.x - offsetX).toDouble()
-        var invY = (point.y - offsetY).toDouble()
+        // point.x/y 와 offsetX/Y 의 정수 EMU 로 Long 산술 후 .toDouble().
+        var invX = (point.x - offsetX.value).toDouble()
+        var invY = (point.y - offsetY.value).toDouble()
 
         // 2. rotation 역변환 (피벗 = geometry 중심)
         if (rotation != 0f) {
@@ -153,8 +153,7 @@ data class ElementTransform(
      */
     fun inverseApplyWithBounds(point: PointEMU, bounds: RectEMU): PointEMU {
         if (isIdentity()) return point
-        // RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Long) 동형 호출.
-        return inverseApply(point, bounds.centerX, bounds.centerY)
+        return inverseApply(point, Emu(bounds.centerX), Emu(bounds.centerY))
     }
 
     /**
@@ -170,14 +169,14 @@ data class ElementTransform(
      * @param deltaY 화면 Y delta (EMU).
      * @return 로컬 geometry 공간의 delta (EMU).
      */
-    fun inverseRotateDelta(deltaX: Long, deltaY: Long): PointEMU {
-        if (rotation == 0f) return PointEMU(deltaX, deltaY)
+    fun inverseRotateDelta(deltaX: Emu, deltaY: Emu): PointEMU {
+        if (rotation == 0f) return PointEMU(deltaX.value, deltaY.value)
         val rad = -Math.toRadians(rotation.toDouble())
         val cosR = cos(rad)
         val sinR = sin(rad)
         return PointEMU(
-            (deltaX * cosR - deltaY * sinR).toLong(),
-            (deltaX * sinR + deltaY * cosR).toLong()
+            (deltaX.value * cosR - deltaY.value * sinR).toLong(),
+            (deltaX.value * sinR + deltaY.value * cosR).toLong()
         )
     }
 
@@ -244,7 +243,7 @@ data class ElementTransform(
     fun compensatedForCenterShift(oldCenter: PointEMU, newCenter: PointEMU): ElementTransform {
         val comp = linearDelta(PointEMU(newCenter.x - oldCenter.x, newCenter.y - oldCenter.y))
         return if (comp.x != 0L || comp.y != 0L) {
-            copy(offsetX = offsetX + comp.x, offsetY = offsetY + comp.y)
+            copy(offsetX = offsetX + Emu(comp.x), offsetY = offsetY + Emu(comp.y))
         } else {
             this
         }
@@ -284,8 +283,8 @@ data class ElementTransform(
      * @return 변환된 4꼭짓점, 둘레 순서(topLeft → topRight → bottomRight → bottomLeft).
      */
     fun transformedCorners(bounds: RectEMU): List<PointEMU> {
-        val pivotX = bounds.centerX
-        val pivotY = bounds.centerY
+        val pivotX = Emu(bounds.centerX)
+        val pivotY = Emu(bounds.centerY)
         return listOf(bounds.topLeft, bounds.topRight, bounds.bottomRight, bounds.bottomLeft)
             .map { apply(it, pivotX, pivotY) }
     }

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokePointSource
 import com.starpiece.typen.document.FormulaFontIdentity
 import com.starpiece.typen.document.PointEMU
@@ -121,7 +122,7 @@ class LayoutEngineImpl(
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphId,
-        contentWidthEmu: Long
+        contentWidthEmu: Emu
     ): ParagraphLineLayout? = metrics.getLineLayout(document, paragraphId, contentWidthEmu)
 
     override fun computePageTextSlice(document: Document, pageId: PageId): PageTextSlice? =
@@ -174,7 +175,7 @@ class LayoutEngineImpl(
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor? =
         caret.resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)
 
@@ -187,5 +188,5 @@ class LayoutEngineImpl(
     ): List<SelectionFragment> =
         selection.resolveSelectionBounds(document, startParagraphId, startCharOffset, endParagraphId, endCharOffset)
 
-    override fun measureRunsWidth(runs: List<Run>): Long = lineX.measureRunsWidth(runs)
+    override fun measureRunsWidth(runs: List<Run>): Emu = lineX.measureRunsWidth(runs)
 }

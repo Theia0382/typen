@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
@@ -102,7 +103,7 @@ class PageRectClampTest : BaseTest() {
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L),
+                pageSize = PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)),
                 margins = PageMargins.DEFAULT_40MM
             ),
             overlays = emptyList(),

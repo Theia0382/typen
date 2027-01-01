@@ -132,8 +132,8 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         val dx = (m11 - 1.0) * dcxEmu + m12 * dcyEmu
         val dy = m21 * dcxEmu + (m22 - 1.0) * dcyEmu
         return ElementTransform(
-            offsetX = Math.round(dx),
-            offsetY = Math.round(dy),
+            offsetX = Emu(Math.round(dx)),
+            offsetY = Emu(Math.round(dy)),
             rotation = rotationDeg,
             scaleX = scaleXf,
             scaleY = scaleYf

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -57,8 +58,8 @@ class LayoutEngineImplVerticalNeighborTest {
     )
 
     private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // ==================== ⓐ 문단 안 다음/이전 라인 (goal X 가 대상 라인 폭 미만) ====================
@@ -76,13 +77,13 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val down = engine.resolveVerticalNeighbor(
-            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, Emu(1_000L)
         )!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
 
         val up = engine.resolveVerticalNeighbor(
-            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L
+            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Up, Emu(1_000L)
         )!!
         assertThat(up.lineIndex).isEqualTo(0)
         assertThat(up.charOffset).isEqualTo(1)
@@ -105,7 +106,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L
+            document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, Emu(10_000L)
         )!!
 
         assertThat(neighbor.lineIndex).isEqualTo(1)
@@ -143,7 +144,7 @@ class LayoutEngineImplVerticalNeighborTest {
         // 마지막 가시 line(line 1)으로 전진한다. goalX 는 line 1 width(2,000) 이상으로 둬 상한
         // (lineEndCaretOffset(1) = 4)에 정확히 닿게 한다.
         val neighbor = engine.resolveVerticalNeighbor(
-            document, paragraph.id, 4, CursorAffinity.Downstream, VerticalDirection.Up, 10_000L
+            document, paragraph.id, 4, CursorAffinity.Downstream, VerticalDirection.Up, Emu(10_000L)
         )!!
 
         assertThat(neighbor.charOffset).isEqualTo(4)
@@ -177,7 +178,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(parentPermanent, ephemeralPage))
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, paragraph.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, 500L
+            document, paragraph.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, Emu(500L)
         )!!
 
         assertThat(neighbor.lineIndex).isEqualTo(2)
@@ -195,7 +196,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, para.id, 12, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L
+            document, para.id, 12, CursorAffinity.Downstream, VerticalDirection.Down, Emu(10_000L)
         )!!
 
         assertThat(neighbor.lineIndex).isEqualTo(2)
@@ -212,7 +213,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L
+            document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, Emu(10_000L)
         )!!
 
         assertThat(neighbor.lineIndex).isEqualTo(1)
@@ -225,7 +226,7 @@ class LayoutEngineImplVerticalNeighborTest {
     fun `c - paragraph boundary with spacing advances to the next paragraph's first line unaffected by spacing`() {
         val breaker = RegistryLineBreaker()
         val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
-        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = 20_000L))
+        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = Emu(20_000L)))
         breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
         breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
         val page = LayoutEngineV2Fixtures.permanentPage(
@@ -235,7 +236,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, p1.id, 2, CursorAffinity.Downstream, VerticalDirection.Down, 2_000L
+            document, p1.id, 2, CursorAffinity.Downstream, VerticalDirection.Down, Emu(2_000L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p2.id)
@@ -244,7 +245,7 @@ class LayoutEngineImplVerticalNeighborTest {
 
         // Up 대칭 — spacing 은 여전히 Y 산식에 무관, 같은 픽스처에서 p2 offset 2 Up → p1 line 0.
         val up = engine.resolveVerticalNeighbor(
-            document, p2.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, 2_000L
+            document, p2.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, Emu(2_000L)
         )!!
 
         assertThat(up.paragraphId).isEqualTo(p1.id)
@@ -277,7 +278,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, p2.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, 2_500L
+            document, p2.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, Emu(2_500L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p1.id)
@@ -301,7 +302,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, nonEmpty.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 500L
+            document, nonEmpty.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, Emu(500L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(empty.id)
@@ -310,7 +311,7 @@ class LayoutEngineImplVerticalNeighborTest {
         // Up 대칭 — empty 에서 Up 하면 nonEmpty (4 char, W = 1,000 EMU/글자) 로 진입. goalX
         // 1,500 → floor(1,500 / 1,000) = 1.
         val up = engine.resolveVerticalNeighbor(
-            document, empty.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, 1_500L
+            document, empty.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, Emu(1_500L)
         )!!
 
         assertThat(up.paragraphId).isEqualTo(nonEmpty.id)
@@ -330,10 +331,10 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         assertThat(
-            engine.resolveVerticalNeighbor(document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
+            engine.resolveVerticalNeighbor(document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L))
         ).isNull()
         assertThat(
-            engine.resolveVerticalNeighbor(document, para.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, 0L)
+            engine.resolveVerticalNeighbor(document, para.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, Emu(0L))
         ).isNull()
     }
 
@@ -358,8 +359,8 @@ class LayoutEngineImplVerticalNeighborTest {
         )
         val page2 = LayoutEngineV2Fixtures.permanentPage(
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 2_000_000L, heightEmu = 400_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 500_000L)
+                pageSize = PageSize(widthEmu = Emu(2_000_000L), heightEmu = Emu(400_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(500_000L))
             ),
             paragraphs = listOf(p2)
         )
@@ -367,7 +368,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val neighbor = engine.resolveVerticalNeighbor(
-            document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 7_000L
+            document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, Emu(7_000L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p2.id)
@@ -387,7 +388,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val child = fixture.child
 
         val down = engine.resolveVerticalNeighbor(
-            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, Emu(1_000L)
         )!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
@@ -395,7 +396,7 @@ class LayoutEngineImplVerticalNeighborTest {
             .isEqualTo(child.id)
 
         val up = engine.resolveVerticalNeighbor(
-            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L
+            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, Emu(1_000L)
         )!!
         assertThat(up.lineIndex).isEqualTo(1)
         assertThat(up.charOffset).isEqualTo(5)
@@ -437,7 +438,7 @@ class LayoutEngineImplVerticalNeighborTest {
             7,
             CursorAffinity.Downstream,
             VerticalDirection.Down,
-            3_000L
+            Emu(3_000L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
@@ -464,7 +465,7 @@ class LayoutEngineImplVerticalNeighborTest {
 
         for (goalX in 0L..6_000L step 1_000L) {
             val neighbor = fixture.engineB.resolveVerticalNeighbor(
-                fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, goalX
+                fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, Emu(goalX)
             )!!
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
@@ -482,11 +483,11 @@ class LayoutEngineImplVerticalNeighborTest {
         // 무보정 경계 — 역매핑 자체가 이미 lastChild 의 raw 구간 [7, MAX) 안이면 보정이
         // 개입하지 않는다 (기존 ⓗ AC3(b) 대조군과 같은 축).
         val atSeven = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 7_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, Emu(7_000L)
         )!!
         assertThat(atSeven.charOffset).isEqualTo(7)
         val atEight = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 8_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, Emu(8_000L)
         )!!
         assertThat(atEight.charOffset).isEqualTo(8)
     }
@@ -504,7 +505,7 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+            fixture.document, fixture.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
@@ -532,7 +533,7 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 3_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, Emu(3_000L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
@@ -565,7 +566,7 @@ class LayoutEngineImplVerticalNeighborTest {
 
         for (goalX in 0L..6_000L step 1_000L) {
             val neighbor = fixture.engineB.resolveVerticalNeighbor(
-                fixture.document, trailingParagraph.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, goalX
+                fixture.document, trailingParagraph.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, Emu(goalX)
             )!!
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
@@ -595,7 +596,7 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p2.id, 3, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+            fixture.document, fixture.p2.id, 3, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L)
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
@@ -619,7 +620,7 @@ class LayoutEngineImplVerticalNeighborTest {
 
         assertThrows(IllegalStateException::class.java) {
             engine.resolveVerticalNeighbor(
-                document, ParagraphId.generate(), 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+                document, ParagraphId.generate(), 0, CursorAffinity.Downstream, VerticalDirection.Down, Emu(0L)
             )
         }
     }
@@ -646,14 +647,14 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         val up = engine.resolveVerticalNeighbor(
-            document, p3.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, 2_500L
+            document, p3.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, Emu(2_500L)
         )!!
         assertThat(up.paragraphId).isEqualTo(p1.id)
         assertThat(up.lineIndex).isEqualTo(0)
         assertThat(up.charOffset).isEqualTo(2)
 
         val down = engine.resolveVerticalNeighbor(
-            document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 3_500L
+            document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, Emu(3_500L)
         )!!
         assertThat(down.paragraphId).isEqualTo(p3.id)
         assertThat(down.lineIndex).isEqualTo(0)

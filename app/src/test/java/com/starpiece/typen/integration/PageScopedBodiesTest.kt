@@ -1,5 +1,6 @@
 package com.starpiece.typen.integration
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
@@ -184,7 +185,7 @@ class PageScopedBodiesTest {
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
         val key = BodyKey.newStroke()
         bodies.pin(key, body)
-        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, 3f, key, ArrayStrokeLod.of(body))
+        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0, Pt(3f), key, ArrayStrokeLod.of(body))
     }
 
     private fun page(base: PermanentPage, overlays: List<PageElement>) =

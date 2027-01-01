@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.util
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -51,7 +52,7 @@ class CanvasTransformHelperElementMatrixTest : BaseTest() {
     fun `offset · 회전 · 비균일 scale 을 함께 건 변환에서 두 표현이 같은 점으로 보낸다`() {
         assertSameMapping(
             "offset · 30° · scale (1.5, 0.75)",
-            ElementTransform(offsetX = 91_440L, offsetY = -45_720L, rotation = 30f, scaleX = 1.5f, scaleY = 0.75f),
+            ElementTransform(offsetX = Emu(91_440L), offsetY = Emu(-45_720L), rotation = 30f, scaleX = 1.5f, scaleY = 0.75f),
             RectEMU(914_400L, 457_200L, 2_743_200L, 1_828_800L)
         )
     }

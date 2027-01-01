@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.image.rendering
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -190,7 +191,7 @@ class ImageRendererImplCropClipTest : BaseTest() {
         val borderRects = mutableListOf<RectF>()
         val canvas = recordingCanvas(srcRects, borderRects)
 
-        val border = LineStyle(color = 0xFF0000FF.toInt(), width = 1f)
+        val border = LineStyle(color = 0xFF0000FF.toInt(), width = Pt(1f))
         renderer.render(canvas, imageElement(crop = crop, border = border), mediaContext(160f))
 
         // crop src = crop rect 가 덮는 부분 비트맵(독립 리터럴).

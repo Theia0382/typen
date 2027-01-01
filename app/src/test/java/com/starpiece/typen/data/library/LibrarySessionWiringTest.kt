@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.library
 
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
 import com.starpiece.typen.files.FileManager
@@ -700,7 +701,7 @@ class LibrarySessionWiringTest : BaseTest() {
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
         val key = BodyKey.newStroke()
         bodies.pin(key, body)
-        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), 3f, key, ArrayStrokeLod.of(body))
+        return StrokeElement(ElementId(id), bounds, 2, PenType.PEN, 0xFF000000.toInt(), Pt(3f), key, ArrayStrokeLod.of(body))
     }
 
     private fun newStroke(bodies: BodyStore, id: String, points: List<StrokePoint>) = strokeOf(bodies, id, points)

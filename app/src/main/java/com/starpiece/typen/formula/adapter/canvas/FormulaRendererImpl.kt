@@ -52,7 +52,11 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
     private inner class Pass(val canvas: Canvas, val runColor: Int, val dpi: Float) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+        /** 점 좌표 성분(EMU)의 매체 px. */
         fun px(emu: Long): Float = Emu(emu).toPx(dpi).value
+
+        /** 길이의 매체 px. */
+        fun px(length: Emu): Float = length.toPx(dpi).value
 
         fun color(p: FormulaPaint): Int = when (p) {
             FormulaPaint.RunColor -> runColor
@@ -164,9 +168,9 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
          * 수식 엔진은 개수가 홀수인 패턴(`dash: (1pt, 2pt, 3pt)` · `(0pt,)`)도 그대로 넘긴다 — SVG · PDF 처럼 목록을 두 번
          * 이어 짝수로 만든다. [DashPathEffect] 는 짝수 개(2 개 이상)의 간격만 받는다 — 하나뿐이면 생성자가 예외를 던진다.
          */
-        fun dashIntervals(dash: List<Long>, dpi: Float): FloatArray? {
+        fun dashIntervals(dash: List<Emu>, dpi: Float): FloatArray? {
             if (dash.isEmpty()) return null
-            val once = FloatArray(dash.size) { Emu(dash[it]).toPx(dpi).value }
+            val once = FloatArray(dash.size) { dash[it].toPx(dpi).value }
             return if (once.size % 2 == 0) once else once + once
         }
     }

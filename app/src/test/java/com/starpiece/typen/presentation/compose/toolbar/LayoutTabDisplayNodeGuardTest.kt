@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,8 +99,8 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
      */
     @Test
     fun `T58 CUSTOM 용지+여백 host 에서 mm 접미사 노드가 0건이고 섹션 라벨이 mm 단위를 표기한다`() {
-        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
-        val nonPresetMargins = PageMargins(left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L)
+        val nonPresetPageSize = PageSize(widthEmu = Emu(6_000_000L), heightEmu = Emu(8_000_000L))
+        val nonPresetMargins = PageMargins(left = Emu(720_000L), top = Emu(720_000L), right = Emu(720_000L), bottom = Emu(720_000L))
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize, margins = nonPresetMargins))
 
         // 대조(양성 컨트롤) — CUSTOM 필드 자체는 노출된다(mm 접미사 제거는 라벨·suffix 만 건드린다).
@@ -152,8 +153,8 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
     @Test
     fun `T59 D20 host 용지 메뉴에서 A4-A5 고지가 예고=발행 문면과 일치한다`() {
         val squareLoadedPageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L),
-            margins = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L)
+            pageSize = PageSize(widthEmu = Emu(10_800_000L), heightEmu = Emu(10_800_000L)),
+            margins = PageMargins(left = Emu(3_600_000L), top = Emu(3_600_000L), right = Emu(3_600_000L), bottom = Emu(3_600_000L))
         )
         hostLayoutTab(squareLoadedPageSettings)
         openPageSizeMenu()
@@ -210,8 +211,8 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
     @Test
     fun `T59 D15 host 여백 메뉴에서 NORMAL 고지가 두 축 동일 문면과 일치하고 NARROW 는 고지가 없다`() {
         val tinyLoadedPageSettings = PageSettings(
-            pageSize = PageSize(widthEmu = 2_880_000L, heightEmu = 2_880_000L),
-            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            pageSize = PageSize(widthEmu = Emu(2_880_000L), heightEmu = Emu(2_880_000L)),
+            margins = PageMargins(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L))
         )
         hostLayoutTab(tinyLoadedPageSettings)
         openMarginMenu()

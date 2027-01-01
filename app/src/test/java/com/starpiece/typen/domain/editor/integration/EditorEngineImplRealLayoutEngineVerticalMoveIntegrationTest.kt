@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.integration
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.PageMargins
@@ -84,8 +85,8 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         heightEmu: Long = 400_000L,
         widthEmu: Long = 400_000L
     ): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(widthEmu), heightEmu = Emu(heightEmu)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /** 길이 [length] 의 결정론적 텍스트 (A..Z 순환). */
@@ -205,7 +206,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     fun `T-V3 a - Down across a paragraph boundary with spacing lands at the same column`() {
         val breaker = RegistryLineBreaker()
         val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
-        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = 20_000L))
+        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = Emu(20_000L)))
         breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
         breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1, p2))

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageMargins
@@ -39,7 +40,7 @@ class PageSizeToRectEMUTest {
     fun `toRectEMU reflects the stored extent regardless of width-height relationship`() {
         // width > height 인 Custom PageSize 에도 그대로 반영된다 — 실효 치수 그대로다,
         // 별도 방향 개념이 없다.
-        val custom = PageSize(widthEmu = 20_000_000L, heightEmu = 5_000_000L)
+        val custom = PageSize(widthEmu = Emu(20_000_000L), heightEmu = Emu(5_000_000L))
 
         val rect = custom.toRectEMU()
 
@@ -48,7 +49,7 @@ class PageSizeToRectEMUTest {
 
     @Test
     fun `wide A4 toRectEMU returns effective extent matching independent literal`() {
-        val wideA4 = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)
+        val wideA4 = PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L))
 
         val rect = wideA4.toRectEMU()
 
@@ -74,7 +75,7 @@ class PageSizeToRectEMUTest {
 
     @Test
     fun `wide A4 with DEFAULT_40MM pageBounds contains contentArea`() {
-        assertPageBoundsContainsContentArea(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        assertPageBoundsContainsContentArea(PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
     }
 
     private fun assertPageBoundsContainsContentArea(pageSize: PageSize) {

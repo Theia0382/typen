@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.CursorAffinity
@@ -38,7 +39,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
 
         // 부모 마지막 line(line 1, offset [4,8)) 에서 Down → 자식 line(line 2) 진입.
         val down = engine.resolveVerticalNeighbor(
-            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, Emu(1_000L)
         )!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
@@ -48,7 +49,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
 
         // 자식 첫(유일) line 에서 Up → 부모 line 1 복귀.
         val up = engine.resolveVerticalNeighbor(
-            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L
+            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, Emu(1_000L)
         )!!
         assertThat(up.lineIndex).isEqualTo(1)
         assertThat(up.charOffset).isEqualTo(5)
@@ -59,7 +60,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
         // Upstream 기점 — 정규화가 소유 PermanentPage 격자를 한 번 더 조회하지만 그 폭은 이미
         // warm 캐시에 있는 값이라 line layout 산출은 0 회다(경계 offset 4 = line 0 의 끝).
         val fromUpstream = engine.resolveVerticalNeighbor(
-            laidOut, para.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, 1_000L
+            laidOut, para.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, Emu(1_000L)
         )!!
         assertThat(fromUpstream.lineIndex).isEqualTo(1)
         assertThat(fromUpstream.charOffset).isEqualTo(5)
@@ -88,7 +89,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
             7,
             CursorAffinity.Downstream,
             VerticalDirection.Down,
-            3_000L
+            Emu(3_000L)
         )!!
         assertThat(warm.charOffset).isEqualTo(7)
         val warmCount = counter.callCount
@@ -100,7 +101,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
             7,
             CursorAffinity.Downstream,
             VerticalDirection.Down,
-            3_000L
+            Emu(3_000L)
         )!!
         assertThat(repeat.charOffset).isEqualTo(7)
 

@@ -169,7 +169,7 @@ class HandleRenderer {
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
-            val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)
+            val handles = HandlePosition.boundsHandlePositions(bounds, Emu(chrome.rotationHandleOffsetEmu), includeEdgeMidpoints)
             for ((_, point) in handles) {
                 renderHandleCircle(
                     canvas,

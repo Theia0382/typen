@@ -70,6 +70,23 @@ value class Emu(val value: Long) {
 
     operator fun compareTo(other: Emu): Int = value.compareTo(other.value)
 
+    /** 절댓값 — `Long` 절댓값과 같다([Long.MIN_VALUE] 는 그대로). */
+    fun abs(): Emu = Emu(kotlin.math.abs(value))
+
+    /**
+     * [minimum] 이상으로 올린 값 — `Long.coerceAtLeast` 와 같다.
+     *
+     * [Emu] 는 `Comparable` 이 아니어서 제네릭 `coerceAtLeast` 를 쓸 수 없다 — `Comparable` 로 만들면 그 제네릭 판이 값을 감싼다.
+     */
+    fun coerceAtLeast(minimum: Emu): Emu = Emu(value.coerceAtLeast(minimum.value))
+
+    /**
+     * [minimum] ~ [maximum] 안으로 넣은 값 — `Long.coerceIn` 과 같다.
+     *
+     * @throws IllegalArgumentException maximum 이 minimum 보다 작은 경우
+     */
+    fun coerceIn(minimum: Emu, maximum: Emu): Emu = Emu(value.coerceIn(minimum.value, maximum.value))
+
     companion object {
         /**
          * 1 inch = 914,400 EMU (ISO/IEC 29500 표준 정의) — inch 기반 EMU 산출의 정본.
@@ -89,6 +106,12 @@ value class Emu(val value: Long) {
 
         /** 0 EMU. */
         val ZERO: Emu = Emu(0L)
+
+        /** 둘 중 작은 값 — `minOf(Long, Long)` 과 같다. [Emu] 는 `Comparable` 이 아니어서 제네릭 `minOf` 대신 이 함수를 쓴다. */
+        fun min(a: Emu, b: Emu): Emu = Emu(kotlin.math.min(a.value, b.value))
+
+        /** 둘 중 큰 값 — `maxOf(Long, Long)` 과 같다. [Emu] 는 `Comparable` 이 아니어서 제네릭 `maxOf` 대신 이 함수를 쓴다. */
+        fun max(a: Emu, b: Emu): Emu = Emu(kotlin.math.max(a.value, b.value))
 
         /**
          * 부호 있는 포인트를 가장 가까운 EMU 로 반올림한다 — 정확히 .5 는 0 에서 먼 쪽(대칭)으로 간다.
@@ -252,10 +275,29 @@ value class Pt(val value: Float) {
      */
     fun toTextSizePx(dpi: Float): Px = Px(value * (dpi / PER_INCH))
 
+    /** `Float` 나눗셈 — 반폭(굵기 ÷ 2) 같은 포인트 길이의 몫. */
+    operator fun div(divisor: Float): Pt = Pt(value / divisor)
+
     companion object {
         /** 1 inch = 72 points (Adobe/DTP 표준). */
         const val PER_INCH: Float = 72f
     }
+}
+
+/**
+ * 있을 수도 없을 수도 있는 [Emu] — 프레임 경로에서 `Emu?` 대신 쓴다.
+ *
+ * 없음은 [None](객체 하나를 공유), 있음은 [Some] 이고, 갈래는 포괄 갈래 없는 `when` 으로 가른다. [Some] 은 부를 때마다 객체를
+ * 하나 만든다 — `Emu?` 의 감싸기(`box-impl`)와 할당 수가 같고, 이 타입이 할당을 없애지는 않는다. 할당이 문제가 되는 자리에서는
+ * 없음을 따로 가르는 꼴로 고친다.
+ */
+sealed interface OptionalEmu {
+
+    /** 값 없음. */
+    data object None : OptionalEmu
+
+    /** [value] 가 있다. */
+    data class Some(val value: Emu) : OptionalEmu
 }
 
 /*

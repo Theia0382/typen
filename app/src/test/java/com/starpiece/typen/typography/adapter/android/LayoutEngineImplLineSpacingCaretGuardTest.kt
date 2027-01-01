@@ -1,5 +1,6 @@
 package com.starpiece.typen.typography.adapter.android
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageMargins
@@ -36,8 +37,8 @@ class LayoutEngineImplLineSpacingCaretGuardTest {
             pages = listOf(
                 LayoutEngineV2Fixtures.permanentPage(
                     pageSettings = PageSettings(
-                        pageSize = PageSize(widthEmu = 12_000L, heightEmu = 800_000L),
-                        margins = PageMargins(top = 2_000L, right = 1_000L, bottom = 0L, left = 1_000L)
+                        pageSize = PageSize(widthEmu = Emu(12_000L), heightEmu = Emu(800_000L)),
+                        margins = PageMargins(top = Emu(2_000L), right = Emu(1_000L), bottom = Emu(0L), left = Emu(1_000L))
                     ),
                     paragraphs = paragraphs.toList()
                 )
@@ -60,7 +61,7 @@ class LayoutEngineImplLineSpacingCaretGuardTest {
         assertThat(caret.rect.top).isEqualTo(52_000L)
         assertThat(caret.rect.bottom).isEqualTo(102_000L)
         // baseline 은 caret top 기준 40,000(글자 baseline)
-        assertThat(caret.baselineOffsetEmu).isEqualTo(40_000L)
+        assertThat(caret.baselineOffsetEmu.value).isEqualTo(40_000L)
     }
 
     @Test

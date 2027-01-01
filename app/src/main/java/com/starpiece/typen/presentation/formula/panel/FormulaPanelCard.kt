@@ -322,9 +322,9 @@ internal data class PreviewSize(val widthPx: Float, val ascentPx: Float, val des
 
 /** [layout] 의 EMU 크기를 미리보기 [dpi] 의 px 로 — 환산은 [Emu.toPx] 하나. */
 internal fun previewSize(layout: FormulaLayout, dpi: Float) = PreviewSize(
-    widthPx = Emu(layout.advance).toPx(dpi).value,
-    ascentPx = Emu(layout.ascent).toPx(dpi).value,
-    descentPx = Emu(layout.descent).toPx(dpi).value,
+    widthPx = layout.advance.toPx(dpi).value,
+    ascentPx = layout.ascent.toPx(dpi).value,
+    descentPx = layout.descent.toPx(dpi).value,
 )
 
 /**

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.CaretPosition
@@ -55,7 +56,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = com.starpiece.typen.document.PageId.generate(),
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
     }
 
@@ -75,7 +76,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(
@@ -114,7 +115,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(
@@ -153,7 +154,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(
@@ -191,7 +192,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(
@@ -283,7 +284,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(
@@ -316,7 +317,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
             rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
-            baselineOffsetEmu = 0
+            baselineOffsetEmu = Emu(0)
         )
 
         val result = engine.execute(

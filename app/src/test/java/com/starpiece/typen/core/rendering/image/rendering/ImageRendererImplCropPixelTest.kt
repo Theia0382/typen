@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.image.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -224,7 +225,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     fun `미리보기 — 끄는 동안 회전 핸들은 grab 반지름 자리이고 element 회전을 따라 돈다`() {
         // crop rect 를 90° 돌린 element(회전 90) — grab 반높이 40 px + 오프셋 40 px = 반지름 80 의 로컬 자리 (80, 0) 이 element
         // 변환으로 시계 방향 90° → 중심 (80, 80) 의 오른쪽 (160, 80).
-        val drag = CropRotationDrag(grabHalfHeightEmu = 228_600L)
+        val drag = CropRotationDrag(grabHalfHeightEmu = Emu(228_600L))
         val bitmap = preview(element(cropRect, ImageCrop(0.25f, 0.25f, 0.75f, 0.75f), rotation = 90f), solidBitmap(Color.RED), drag)
 
         assertRgb("돈 자리", bitmap, 160, 80, 255, 255, 255)

@@ -49,8 +49,8 @@ data class TextFormat(
      *
      * @return 포인트 단위 폰트 크기 (예: 11.0 pt)
      */
-    fun getFontSizeInPoints(): Float {
-        return fontSize / 2.0f
+    fun getFontSizeInPoints(): Pt {
+        return Pt(fontSize / 2.0f)
     }
 
     /**
@@ -62,6 +62,30 @@ data class TextFormat(
     fun placeholderFormat(): TextFormat = TextFormat(fontSize = fontSize)
 
     companion object {
+        // 글자 크기 프리셋 · 범위 · 변환 — MS Word 스타일 프리셋(8pt ~ 72pt), 포인트 ↔ half-points(ISO/IEC 29500 .docx)
+
+        /**
+         * 기본 폰트 크기 (12pt)
+         *
+         * 새 문서 또는 기본 서식의 폰트 크기입니다. [DOCUMENT_DEFAULT] 가 초기화 때 읽으므로 그보다 앞에 선언한다.
+         */
+        val DEFAULT_FONT_SIZE: Pt = Pt(12f)
+
+        /**
+         * 최소 허용 폰트 크기 (1pt)
+         *
+         * 이 값 미만의 폰트 크기는 유효하지 않습니다.
+         */
+        val MIN_FONT_SIZE: Pt = Pt(1f)
+
+        /**
+         * 최대 허용 폰트 크기 (96pt)
+         *
+         * 이 값 초과의 폰트 크기는 유효하지 않습니다.
+         * MS Word의 일반적인 최대값과 동일합니다.
+         */
+        val MAX_FONT_SIZE: Pt = Pt(96f)
+
         /**
          * 문서 기본 문자 서식 SSoT — 12pt (TextFormat.DEFAULT_FONT_SIZE). bare TextFormat() 폴백 금지.
          */
@@ -73,46 +97,32 @@ data class TextFormat(
          * @param points 폰트 크기 (pt 단위)
          * @return 새로운 TextFormat 객체
          */
-        fun withFontSizeInPoints(points: Float): TextFormat {
-            return TextFormat(fontSize = (points * 2).toInt())
+        fun withFontSizeInPoints(points: Pt): TextFormat {
+            return TextFormat(fontSize = (points.value * 2).toInt())
         }
 
-        // 글자 크기 프리셋 · 범위 · 변환 — MS Word 스타일 프리셋(8pt ~ 72pt), 포인트 ↔ half-points(ISO/IEC 29500 .docx)
-
-        /**
-         * 표준 폰트 크기 프리셋 (MS Word 스타일)
+        /*
+         * 표준 폰트 크기 프리셋 (MS Word 스타일) — 15개 표준 크기의 포인트 수, 오름차순.
          *
-         * 15개 표준 크기를 포인트 단위로 제공합니다.
-         * UI의 폰트 크기 선택 드롭다운에 표시됩니다.
+         * 원시 배열로 담고 [fontSizePreset] 으로 한 칸씩 [Pt] 로 내준다 — `List<Pt>` 는 원소마다 값 타입을 감싼다.
          */
-        val fontSizePresets: List<Float> = listOf(
+        private val fontSizePresets: FloatArray = floatArrayOf(
             8f, 9f, 10f, 11f, 12f,   // 작은 크기
             14f, 16f, 18f, 20f,      // 중간 크기
             24f, 28f, 32f, 36f,      // 큰 크기
             48f, 72f                 // 제목/헤드라인
         )
 
-        /**
-         * 기본 폰트 크기 (12pt)
-         *
-         * 새 문서 또는 기본 서식의 폰트 크기입니다.
-         */
-        const val DEFAULT_FONT_SIZE: Float = 12f
+        /** 표준 폰트 크기 프리셋의 수 — UI 의 폰트 크기 선택 드롭다운이 [fontSizePreset] 과 함께 쓴다. */
+        val fontSizePresetCount: Int get() = fontSizePresets.size
 
         /**
-         * 최소 허용 폰트 크기 (1pt)
+         * [index] 번째 표준 폰트 크기 프리셋 (MS Word 스타일, 오름차순).
          *
-         * 이 값 미만의 폰트 크기는 유효하지 않습니다.
+         * @param index 0 ~ [fontSizePresetCount] − 1
+         * @throws IndexOutOfBoundsException index 가 범위 밖인 경우
          */
-        const val MIN_FONT_SIZE: Float = 1f
-
-        /**
-         * 최대 허용 폰트 크기 (96pt)
-         *
-         * 이 값 초과의 폰트 크기는 유효하지 않습니다.
-         * MS Word의 일반적인 최대값과 동일합니다.
-         */
-        const val MAX_FONT_SIZE: Float = 96f
+        fun fontSizePreset(index: Int): Pt = Pt(fontSizePresets[index])
 
         /**
          * 포인트를 half-points로 변환
@@ -120,10 +130,10 @@ data class TextFormat(
          * .docx 표준 (ISO/IEC 29500)에서 fontSize는 half-points 단위입니다.
          * 저장 시 호출됩니다.
          *
-         * @param pt 포인트 값 (예: 12f)
+         * @param pt 포인트 값 (예: 12pt)
          * @return half-points 값 (예: 24)
          */
-        fun fontSizeToHalfPoints(pt: Float): Int = (pt * 2).toInt()
+        fun fontSizeToHalfPoints(pt: Pt): Int = (pt.value * 2).toInt()
 
         /**
          * half-points를 포인트로 변환
@@ -131,9 +141,9 @@ data class TextFormat(
          * .docx 파일 로딩 시 호출됩니다.
          *
          * @param halfPoints half-points 값 (예: 24)
-         * @return 포인트 값 (예: 12f)
+         * @return 포인트 값 (예: 12pt)
          */
-        fun fontSizeFromHalfPoints(halfPoints: Int): Float = halfPoints / 2f
+        fun fontSizeFromHalfPoints(halfPoints: Int): Pt = Pt(halfPoints / 2f)
 
         /**
          * 가장 가까운 프리셋 찾기
@@ -144,7 +154,8 @@ data class TextFormat(
          * @param pt 포인트 값
          * @return 가장 가까운 프리셋 값
          */
-        fun findNearestFontSize(pt: Float): Float = fontSizePresets.minByOrNull { abs(it - pt) } ?: DEFAULT_FONT_SIZE
+        fun findNearestFontSize(pt: Pt): Pt =
+            Pt(fontSizePresets.minByOrNull { abs(it - pt.value) } ?: DEFAULT_FONT_SIZE.value)
 
         /**
          * 폰트 크기 유효성 검증
@@ -154,7 +165,7 @@ data class TextFormat(
          * @param pt 포인트 값
          * @return 유효하면 true
          */
-        fun isValidFontSize(pt: Float): Boolean = pt in MIN_FONT_SIZE..MAX_FONT_SIZE
+        fun isValidFontSize(pt: Pt): Boolean = pt.value in MIN_FONT_SIZE.value..MAX_FONT_SIZE.value
 
         /**
          * 폰트 크기 값 클램핑
@@ -164,7 +175,7 @@ data class TextFormat(
          * @param pt 포인트 값
          * @return MIN과 MAX_FONT_SIZE 사이로 제한된 값
          */
-        fun clampFontSize(pt: Float): Float = pt.coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        fun clampFontSize(pt: Pt): Pt = Pt(pt.value.coerceIn(MIN_FONT_SIZE.value, MAX_FONT_SIZE.value))
     }
 }
 
@@ -197,12 +208,12 @@ data class TextFormat(
 @Serializable
 data class ParagraphFormat(
     val alignment: TextAlignment = TextAlignment.LEFT,
-    val leftIndent: Long = 0L, // EMU 단위
-    val rightIndent: Long = 0L, // EMU 단위
-    val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기)
+    val leftIndent: Emu = Emu.ZERO,
+    val rightIndent: Emu = Emu.ZERO,
+    val firstLineIndent: Emu = Emu.ZERO, // 음수 가능: 내어쓰기
     val lineSpacing: Float = ParagraphFormat.DEFAULT_LINE_SPACING, // 배수 (1.0 = 단일 간격)
-    val spaceBefore: Long = 0L, // EMU 단위
-    val spaceAfter: Long = 0L // EMU 단위
+    val spaceBefore: Emu = Emu.ZERO,
+    val spaceAfter: Emu = Emu.ZERO
 ) {
 
     companion object {

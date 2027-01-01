@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
@@ -49,9 +50,9 @@ class PanBoundaryClampGuardTest : BaseTest() {
     private val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
     private val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-    private val square1500 = PageSize(widthEmu = 54_000_000L, heightEmu = 54_000_000L) // 15000×15000 px
-    private val a4Portrait = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L) // 2100×2970 px
-    private val a5Landscape = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L) // 2100×1480 px
+    private val square1500 = PageSize(widthEmu = Emu(54_000_000L), heightEmu = Emu(54_000_000L)) // 15000×15000 px
+    private val a4Portrait = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)) // 2100×2970 px
+    private val a5Landscape = PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(5_328_000L)) // 2100×1480 px
 
     /**
      * 주축 끝단 — 상하, 1,500mm 정사각 1장, 배율 0.25, offsetY 20000 요청 → 15000 − 750 = 14250

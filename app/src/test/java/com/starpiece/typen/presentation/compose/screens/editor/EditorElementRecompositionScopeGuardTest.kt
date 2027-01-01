@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -307,7 +308,7 @@ class EditorElementRecompositionScopeGuardTest : BaseTest() {
         val layersWindowStart = contentLayersCount()
         val emitted = mutableListOf<CropRotationDrag>()
         for (step in 1..K) {
-            val next = CropRotationDrag(grabHalfHeightEmu = 457_200L + step * 1_000L)
+            val next = CropRotationDrag(grabHalfHeightEmu = Emu(457_200L + step * 1_000L))
             drag.value = next
             emitted += next
             composeTestRule.waitForIdle()

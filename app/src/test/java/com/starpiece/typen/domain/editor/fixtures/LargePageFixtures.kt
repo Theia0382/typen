@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor.fixtures
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.document.PageSize
@@ -18,7 +19,7 @@ internal object LargePageFixtures {
      * 1,000,000 EMU 로 문단 20 개까지 단일 PermanentPage fit 영역 안.
      */
     fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(1_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 }

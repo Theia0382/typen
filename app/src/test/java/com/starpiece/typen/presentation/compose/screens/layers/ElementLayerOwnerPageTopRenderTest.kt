@@ -122,7 +122,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * 9.448819(= 1880.3150). 누적 loop 재유도 없이 단일 page 높이 변환([Emu.toPx])에 간격 리터럴을
      * 더해 산출한다.
      */
-    private val ownerP2TopPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value + 9.448819f
+    private val ownerP2TopPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value + 9.448819f
 
     /**
      * owner page(문서 두 번째 page, A5)의 원점 X 독립 리터럴 — [ownerOnPage2Doc] fixture
@@ -618,7 +618,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

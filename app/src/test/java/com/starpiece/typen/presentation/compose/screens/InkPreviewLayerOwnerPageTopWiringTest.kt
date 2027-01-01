@@ -127,7 +127,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val viewportSize = IntSize(viewportWidthPx, viewportHeightPx)
         val transformState = delegate.computeInitialTransform(document, viewportSize, dpi)
         val pivot = ViewportPivot.center(viewportSize)
-        val page0HeightPx = Emu(PageSize.A5.heightEmu).toPx(dpi).value
+        val page0HeightPx = Emu(PageSize.A5.heightEmu.value).toPx(dpi).value
         val (screenX, screenY) = transformState.contentToScreen(
             contentX = 100f,
             contentY = page0HeightPx + 100f,
@@ -324,7 +324,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,
@@ -363,7 +363,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = emptyList(),
             flow = base.flow,

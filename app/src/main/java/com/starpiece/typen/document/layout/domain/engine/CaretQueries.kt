@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain.engine
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.EphemeralPage
@@ -126,11 +127,11 @@ internal class CaretQueries(
         val safeCharOffset = charOffset.coerceAtLeast(0)
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
-        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
-        // contentArea.width(Long) 를 narrow 없이 넘긴다.
+        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
+        // contentArea.width 를 narrow 없이 넘긴다.
         var displayPage = location.displayPage
         var contentArea = metrics.computeContentArea(displayPage.pageSettings)
-        var lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
+        var lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
 
         // 격자 불일치 방어(ADR-0107). 정규화 격자(소유 PermanentPage)와 이 렌더 격자(표시
         // 페이지)가 I-EP2 전제대로 일치하면 이 조건은 절대 참이 되지 않는다
@@ -148,7 +149,7 @@ internal class CaretQueries(
                 ?: return null
             displayPage = location.displayPage
             contentArea = metrics.computeContentArea(displayPage.pageSettings)
-            lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
+            lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
         }
 
         // Step 3 — line index 결정 (경계 offset 은 effectiveAffinity 가 앞/다음 라인을 가른다)
@@ -219,14 +220,14 @@ internal class CaretQueries(
 
         // Step 8 — caret RectEMU 빌드 (Page-local EMU). caret 은 글자 높이 — 줄 간격으로 늘어난
         // 공간(leading, 줄 박스 위쪽)을 건너뛴 자리에서 줄 박스 아래 끝까지.
-        val caretLeft = contentArea.left + xOffsetEmu
-        val lineTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
-        val caretTop = lineTop + targetLine.leading
+        val caretLeft = contentArea.left + xOffsetEmu.value
+        val lineTop = contentArea.top + (paragraphTopInDisplay + lineTopOffsetInViewport).value
+        val caretTop = lineTop + targetLine.leading.value
         val caretRect = RectEMU(
             left = caretLeft,
             top = caretTop,
-            right = caretLeft + CARET_WIDTH_EMU,
-            bottom = lineTop + targetLine.lineHeight
+            right = caretLeft + CARET_WIDTH_EMU.value,
+            bottom = lineTop + targetLine.lineHeight.value
         )
 
         return CaretPosition(
@@ -253,7 +254,7 @@ internal class CaretQueries(
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
         val safeCharOffset = charOffset.coerceAtLeast(0)
         var contentArea = metrics.computeContentArea(location.displayPage.pageSettings)
-        var lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
+        var lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
 
         // 격자 불일치 방어(resolveCaretPosition 과 같은 논증 — ADR-0107 4항).
         if (location.effectiveAffinity == CursorAffinity.Upstream &&
@@ -267,7 +268,7 @@ internal class CaretQueries(
             location = locator.findParagraphLocation(document, paragraphId, charOffset, CursorAffinity.Downstream)
                 ?: return null
             contentArea = metrics.computeContentArea(location.displayPage.pageSettings)
-            lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
+            lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
         }
 
         val lineIndex = lineLayout.resolveLineIndex(safeCharOffset, location.effectiveAffinity)
@@ -318,7 +319,7 @@ internal class CaretQueries(
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor? {
         val location = locator.findParagraphLocation(document, paragraphId, charOffset, affinity)
             ?: error(
@@ -330,7 +331,7 @@ internal class CaretQueries(
         val paraIndex = location.paraIndexInPermanentPage
         val contentArea = metrics.computeContentArea(displayPage.pageSettings)
         val paragraph = location.containingPermanentPage.flow.paragraphs[paraIndex]
-        val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
+        val lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
         val lineIndex = lineLayout.resolveLineIndex(charOffset.coerceAtLeast(0), location.effectiveAffinity)
 
         val slice = metrics.computePageTextSlice(document, displayPage.id)
@@ -393,7 +394,7 @@ internal class CaretQueries(
                     "${candidate.ownerPermanentPageId.raw})"
             )
         val targetParagraph = targetOwner.flow.paragraphs[candidate.paraIndex]
-        val targetLayout = metrics.getOrComputeLineLayout(targetParagraph, candidate.contentArea.width)
+        val targetLayout = metrics.getOrComputeLineLayout(targetParagraph, Emu(candidate.contentArea.width))
         val targetLine = targetLayout.lines[candidate.lineIndex]
         // 줄 끝 판정은 그 줄이 화면에 끝나는 X(시작 X + 시각 폭)로 한다 — 정렬 · 양쪽 정렬 줄도 같은 시각 열.
         val resolvedCharOffset = if (goalXInContent >= targetLine.startX + targetLine.visualWidth) {
@@ -585,11 +586,11 @@ internal class CaretQueries(
         lineLayout: ParagraphLineLayout,
         viewportLineStart: Int,
         targetLineIndex: Int
-    ): Long {
-        if (lineLayout.lines.isEmpty()) return 0L
+    ): Emu {
+        if (lineLayout.lines.isEmpty()) return Emu.ZERO
         val safeStart = viewportLineStart.coerceIn(0, lineLayout.lines.lastIndex)
         val safeTarget = targetLineIndex.coerceIn(safeStart, lineLayout.lines.lastIndex)
-        var accumulatedY = 0L
+        var accumulatedY = Emu.ZERO
         for (idx in safeStart until safeTarget) {
             accumulatedY += lineLayout.lines[idx].lineHeight
         }
@@ -623,4 +624,4 @@ private data class VerticalLineCandidate(
 /**
  * caret rectangle 폭 — 1 EMU. 화면에 보이지 않는 위치 marker 이며 caret 그리기는 Renderer 의 몫이다.
  */
-private const val CARET_WIDTH_EMU: Int = 1
+private val CARET_WIDTH_EMU: Emu = Emu(1L)

@@ -1,5 +1,6 @@
 package com.starpiece.typen.document.layout.domain
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -101,8 +102,8 @@ class LayoutEngineImplCursorQueryTest {
 
     /** 매우 큰 PageSettings — 모든 paragraph 가 fit. margins = 0 으로 contentArea = pageSize 전체. */
     private fun largePageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     /**
@@ -110,8 +111,8 @@ class LayoutEngineImplCursorQueryTest {
      * MockMultiLineBreaker(4 lines, 50_000 EMU 각) 의 paragraph 를 분할.
      */
     private fun smallPageSettings(): PageSettings = PageSettings(
-        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
-        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        pageSize = PageSize(widthEmu = Emu(10_000_000L), heightEmu = Emu(100_000L)),
+        margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
     )
 
     // =============================================================
@@ -692,8 +693,8 @@ class LayoutEngineImplCursorQueryTest {
         breaker.register(paragraph, segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(1, 4)))
         val page = LayoutEngineV2Fixtures.permanentPage(
             pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 500L, heightEmu = 400_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                pageSize = PageSize(widthEmu = Emu(500L), heightEmu = Emu(400_000L)),
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             paragraphs = listOf(paragraph)
         )
@@ -730,7 +731,7 @@ class LayoutEngineImplCursorQueryTest {
         val width = engine.measureRunsWidth(listOf(runWith("Hello"), runWith("!!")))
 
         // MockTextMeasurement — 1 char = 1,000 EMU → "Hello"(5) + "!!"(2) = 7,000.
-        assertThat(width).isEqualTo(7_000L)
+        assertThat(width.value).isEqualTo(7_000L)
     }
 
     @Test
@@ -739,6 +740,6 @@ class LayoutEngineImplCursorQueryTest {
 
         val width = engine.measureRunsWidth(emptyList())
 
-        assertThat(width).isEqualTo(0L)
+        assertThat(width.value).isEqualTo(0L)
     }
 }

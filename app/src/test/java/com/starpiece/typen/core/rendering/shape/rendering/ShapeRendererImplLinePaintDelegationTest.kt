@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -92,7 +93,7 @@ class ShapeRendererImplLinePaintDelegationTest : BaseTest() {
         }
 
         val element = rectShape(
-            LineStyle(color = 0xFF336699.toInt(), width = 2f, dashPattern = LineDash.DASH)
+            LineStyle(color = 0xFF336699.toInt(), width = Pt(2f), dashPattern = LineDash.DASH)
         )
 
         renderer.render(canvas, element, mediaContext(dpi = 160f))

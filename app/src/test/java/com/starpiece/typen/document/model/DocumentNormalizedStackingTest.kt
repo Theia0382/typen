@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.model
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -192,8 +194,8 @@ class DocumentNormalizedStackingTest {
             zOrder = 5,
             shapeType = ShapeType.RECTANGLE,
             geometry = shapeGeometry,
-            style = ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = 4.0f)),
-            transform = ElementTransform(offsetX = 1_000L, offsetY = 2_000L, rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
+            style = ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = Pt(4.0f))),
+            transform = ElementTransform(offsetX = Emu(1_000L), offsetY = Emu(2_000L), rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
         )
         val image = testImage(
             id = ElementId("I"),
@@ -201,9 +203,9 @@ class DocumentNormalizedStackingTest {
             zOrder = 3,
             media = testMedia("media/img-keep.jpg"),
             mimeType = "image/jpeg",
-            transform = ElementTransform(offsetX = -500L, rotation = 90f),
+            transform = ElementTransform(offsetX = Emu(-500L), rotation = 90f),
             style = ImageStyle(
-                border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f),
+                border = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(3.0f)),
                 crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
             )
         )
@@ -223,10 +225,10 @@ class DocumentNormalizedStackingTest {
             ShapeGeometry(vertices = listOf(PointEMU(10_000, 20_000), PointEMU(90_000, 80_000)))
         )
         assertThat(restoredShape.style).isEqualTo(
-            ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = 4.0f))
+            ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = Pt(4.0f)))
         )
         assertThat(restoredShape.transform).isEqualTo(
-            ElementTransform(offsetX = 1_000L, offsetY = 2_000L, rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
+            ElementTransform(offsetX = Emu(1_000L), offsetY = Emu(2_000L), rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
         )
 
         assertThat(restoredImage).isNotSameInstanceAs(image)
@@ -235,10 +237,10 @@ class DocumentNormalizedStackingTest {
         assertThat(restoredImage.body.raw).isEqualTo("media/img-keep.jpg")
         assertThat(restoredImage.body).isSameInstanceAs(image.body)
         assertThat(restoredImage.mimeType).isEqualTo("image/jpeg")
-        assertThat(restoredImage.transform).isEqualTo(ElementTransform(offsetX = -500L, rotation = 90f))
+        assertThat(restoredImage.transform).isEqualTo(ElementTransform(offsetX = Emu(-500L), rotation = 90f))
         assertThat(restoredImage.style).isEqualTo(
             ImageStyle(
-                border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f),
+                border = LineStyle(color = 0xFF00FF00.toInt(), width = Pt(3.0f)),
                 crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
             )
         )

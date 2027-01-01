@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
@@ -80,8 +81,8 @@ class PageOriginPlacementGuardTest : BaseTest() {
     fun heterogeneousWidthDocument_pipelineTranslatesEachPageByOriginXAndY() {
         val document = buildDocument(
             PageSize.A4, // A4 세로 (page0)
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로 (page1)
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로 (page2)
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)), // A4 가로 (page1)
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)) // A5 세로 (page2)
         )
 
         val translateCalls = recordPipelineTranslateCalls(document)
@@ -145,7 +146,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
      */
     @Test
     fun pageLocalEmuToScreenPx_addsPageOriginXInPixelDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
 
         val screenAtZero = viewportManager.pageLocalEmuToScreenPx(
@@ -185,9 +186,9 @@ class PageOriginPlacementGuardTest : BaseTest() {
      */
     @Test
     fun screenPixelToOwnerPageLocalEMU_subtractsPageOriginXInEmuDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
-        val page0WidthEmu = PageSize.A4.widthEmu
+        val page0WidthEmu = PageSize.A4.widthEmu.value
 
         val hitAtLeft = viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
@@ -243,7 +244,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
      */
     @Test
     fun pageLocalToContentGlobalEMU_addsPageOriginXInEmuDomain() {
-        val document = buildDocument(PageSize.A4, PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val document = buildDocument(PageSize.A4, PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)))
         val page0Id = document.pages[0].id
 
         val globalAtZero = viewportManager.pageLocalToContentGlobalEMU(document, page0Id, PointEMU(0L, 0L), dpi)

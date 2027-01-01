@@ -31,7 +31,7 @@ package com.starpiece.typen.document
 data class ParagraphLineLayout(
     val paragraphId: String,
     val lines: List<LineInfo>,
-    val totalHeight: Long
+    val totalHeight: Emu
 ) {
     /** 총 줄 수 */
     val lineCount: Int get() = lines.size
@@ -212,8 +212,8 @@ data class ParagraphLineLayout(
      * @param lineIndex 줄 인덱스 (0-based)
      * @return Y 오프셋 (EMU)
      */
-    fun getLineTopOffset(lineIndex: Int): Long {
-        var y = 0L
+    fun getLineTopOffset(lineIndex: Int): Emu {
+        var y = Emu.ZERO
         for (i in 0 until lineIndex.coerceIn(0, lines.size)) {
             y += lines[i].lineHeight
         }
@@ -275,20 +275,20 @@ data class ParagraphLineLayout(
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
-    val lineHeight: Long,
-    val baselineOffset: Long,
-    val width: Long,
+    val lineHeight: Emu,
+    val baselineOffset: Emu,
+    val width: Emu,
     val endCharOffset: Int,
-    val leading: Long = 0L,
-    val startX: Long = 0L,
-    val justifyGap: Long = 0L,
+    val leading: Emu = Emu.ZERO,
+    val startX: Emu = Emu.ZERO,
+    val justifyGap: Emu = Emu.ZERO,
     val justifyUnitStarts: List<Int> = emptyList()
 ) {
     /**
      * 줄이 화면에 차지하는 폭 (EMU) — [width] + [justifyGap] × 간격 수. 양쪽 정렬 비말단 줄이면
      * 가용 폭과 같다(간격의 정수 나눗셈 나머지만큼 작을 수 있다).
      */
-    val visualWidth: Long get() = width + justifyGap * justifyUnitStarts.size
+    val visualWidth: Emu get() = width + justifyGap * justifyUnitStarts.size
 }
 
 /**
@@ -318,7 +318,7 @@ data class LineSegment(
     val runText: String,
     val startOffset: Int,
     val endOffset: Int,
-    val widthEMU: Long,
+    val widthEMU: Emu,
     val formula: FormulaBox? = null,
     val formulaPiece: FormulaPiece? = null
 ) {

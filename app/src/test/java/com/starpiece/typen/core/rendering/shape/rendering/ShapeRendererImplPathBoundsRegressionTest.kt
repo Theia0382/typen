@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.RectF
@@ -232,7 +233,7 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         val base = rectShape(id, 0, 0, 914_400, 914_400, transform = ElementTransform.IDENTITY)
         val moved = rectShape(
             id, 0, 0, 914_400, 914_400,
-            transform = ElementTransform(offsetX = 500_000L, offsetY = 300_000L)
+            transform = ElementTransform(offsetX = Emu(500_000L), offsetY = Emu(300_000L))
         )
         val rotated = rectShape(
             id, 0, 0, 914_400, 914_400,

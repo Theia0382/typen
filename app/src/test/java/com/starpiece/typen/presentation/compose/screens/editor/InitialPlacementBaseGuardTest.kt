@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.runtime.CompositionLocalProvider
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.viewport.PageFlowAxis
@@ -109,7 +110,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize.A4,
-                margins = PageMargins(left = 914_400L, top = 914_400L, right = 914_400L, bottom = 914_400L)
+                margins = PageMargins(left = Emu(914_400L), top = Emu(914_400L), right = Emu(914_400L), bottom = Emu(914_400L))
             ),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),

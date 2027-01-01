@@ -97,7 +97,7 @@ enum class FillType {
 @Serializable
 data class LineStyle(
     val color: Int = DEFAULT_BLACK,
-    val width: Float = 2.0f,
+    val width: Pt = Pt(2.0f),
     val dashPattern: LineDash = LineDash.SOLID,
     val capStyle: LineCap = LineCap.ROUND,
     val joinStyle: LineJoin = LineJoin.ROUND
@@ -196,9 +196,9 @@ data class LineStyle(
      * @param scale 선 폭에 곱해지는 레거시 배율 (`max(|scaleX|, |scaleY|)`).
      * @return 돌출량 (EMU). 두께가 0 이하·NaN 이면 0.
      */
-    fun outsetEmu(cornerMiterRatio: Double, open: Boolean, scale: Float): Long {
-        if (!(width > 0f)) return 0L
-        val half = Pt(width).toEmuExact() / 2.0
+    fun outsetEmu(cornerMiterRatio: Double, open: Boolean, scale: Float): Emu {
+        if (!(width.value > 0f)) return Emu.ZERO
+        val half = width.toEmuExact() / 2.0
         val capRatio =
             if (capStyle == LineCap.SQUARE && (open || dashPattern != LineDash.SOLID)) {
                 SQUARE_CAP_RATIO
@@ -207,7 +207,7 @@ data class LineStyle(
             }
         val joinRatio =
             if (joinStyle == LineJoin.MITER && cornerMiterRatio <= MITER_LIMIT) cornerMiterRatio else 1.0
-        return ceil(half * max(capRatio, joinRatio) * abs(scale).toDouble()).toLong()
+        return Emu(ceil(half * max(capRatio, joinRatio) * abs(scale).toDouble()).toLong())
     }
 
     /**
@@ -226,7 +226,7 @@ data class LineStyle(
      * @param scale 레거시 배율 (`max(|scaleX|, |scaleY|)`).
      * @return 돌출량 (EMU).
      */
-    fun shapeOutsetEmu(shapeType: ShapeType, vertices: List<PointEMU>, scale: Float): Long {
+    fun shapeOutsetEmu(shapeType: ShapeType, vertices: List<PointEMU>, scale: Float): Emu {
         val cornerRatio = when (shapeType) {
             ShapeType.RECTANGLE, ShapeType.TEXT_BOX -> RIGHT_ANGLE_MITER_RATIO
             ShapeType.ELLIPSE, ShapeType.LINE, ShapeType.ARROW -> 1.0
@@ -290,7 +290,7 @@ data class ShapeStyle(
      * @param width 새 선 두께 (Points)
      * @return 선 두께가 변경된 새 ShapeStyle
      */
-    fun withLineWidth(width: Float): ShapeStyle =
+    fun withLineWidth(width: Pt): ShapeStyle =
         copy(lineStyle = lineStyle.copy(width = width))
 
     /**

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
@@ -62,8 +63,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun computeCumulativeContentWidthPx_pickMaxAcrossDissimilarWidths_notFirstPage() {
         val document = buildDocument(
-            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L), // A5 세로
-            PageSize(widthEmu = 7_772_400L, heightEmu = 10_058_400L) // LETTER 세로
+            PageSize(widthEmu = Emu(5_328_000L), heightEmu = Emu(7_560_000L)), // A5 세로
+            PageSize(widthEmu = Emu(7_772_400L), heightEmu = Emu(10_058_400L)) // LETTER 세로
         )
 
         val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
@@ -84,8 +85,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun cumulativeWidthAndHeight_andPageOriginContentPx_matchEffectiveDimensions() {
         val document = buildDocument(
-            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide
+            PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)), // A4 세로
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // A4 wide
         )
 
         val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
@@ -116,8 +117,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
     @Test
     fun screenPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
         val document = buildDocument(
-            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로 (page1)
-            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide (page2)
+            PageSize(widthEmu = Emu(7_560_000L), heightEmu = Emu(10_692_000L)), // A4 세로 (page1)
+            PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // A4 wide (page2)
         )
         val page1Id = document.pages[0].id
         val page2Id = document.pages[1].id

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.formula
 
+import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -609,9 +610,9 @@ class FormulaPanelViewModelTest {
 
         /** 요청마다 다른 수기 결과 — 소스 · 표시 형식 · 크기를 키에 싣는다. */
         fun layoutFor(request: FormulaRequest) = FormulaLayout(
-            advance = request.fontSizeHalfPoints * 1_000L,
-            ascent = 500,
-            descent = 100,
+            advance = Emu(request.fontSizeHalfPoints * 1_000L),
+            ascent = Emu(500),
+            descent = Emu(100),
             items = emptyList(),
             key = FormulaLayoutKey(request.source, request.display, request.fontSizeHalfPoints, "f", "typst 0.15.1"),
         )

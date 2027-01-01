@@ -95,10 +95,10 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private val dpi = Px.DEFAULT_DPI
 
     /** 첫 page(A4) 세로 band 높이(px) — owner=page0 기준 band-crossing 경계. */
-    private val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
+    private val page0HeightPx = Emu(PageSize.A4.heightEmu.value).toPx(dpi).value
 
     /** 둘째 page 원점 Y(px) — A4 높이 + page 사이 간격 1.5 mm(54,000 EMU). */
-    private val page1TopPx = Emu(PageSize.A4.heightEmu + 54_000L).toPx(dpi).value
+    private val page1TopPx = Emu((PageSize.A4.heightEmu + Emu(54_000L)).value).toPx(dpi).value
 
     /** grab seed 점프 tolerance(EMU) — 프레임별 [Px.toEmu] 버림 + 왕복 오차 상당. */
     private val tol = 24_000L
@@ -350,7 +350,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = size,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

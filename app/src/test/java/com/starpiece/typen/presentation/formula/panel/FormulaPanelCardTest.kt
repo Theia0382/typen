@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.formula.panel
 
+import com.starpiece.typen.document.Emu
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -65,9 +66,9 @@ class FormulaPanelCardTest : BaseTest() {
     }
 
     private val layout = FormulaLayout(
-        advance = 457_200, // 0.5 inch
-        ascent = 182_880,
-        descent = 45_720,
+        advance = Emu(457_200), // 0.5 inch
+        ascent = Emu(182_880),
+        descent = Emu(45_720),
         items = emptyList(),
         key = FormulaLayoutKey("d", FormulaDisplay.INLINE, 22, "f", "typst 0.15.1"),
     )

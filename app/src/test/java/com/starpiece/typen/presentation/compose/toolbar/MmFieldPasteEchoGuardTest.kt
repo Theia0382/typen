@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Emu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.inputmethod.EditorInfo
@@ -72,7 +73,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
 
     /** 여백 4면이 모두 40 mm(1,440,000 EMU)인 사용자 정의 여백으로 LAYOUT 탭만 호스팅한다. */
     private fun hostLayoutTab() {
-        val seed = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        val seed = PageMargins(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(1_440_000L), bottom = Emu(1_440_000L))
         composeRule.setContent {
             TypenTheme {
                 LayoutTab(
@@ -143,7 +144,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         composeRule.waitForIdle()
         val afterCommit = committed.drop(baseline).map { it.left }
         assertWithMessage("완료가 붙여넣은 25 mm(900,000 EMU) 한 건으로 확정되지 않았다 — 실제=$afterCommit")
-            .that(afterCommit).containsExactly(900_000L)
+            .that(afterCommit.map { it.value }).containsExactly(900_000L)
     }
 
     @Test
@@ -160,7 +161,7 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         composeRule.waitForIdle()
         val afterCommit = committed.drop(baseline).map { it.left }
         assertWithMessage("완료가 붙여넣은 25 mm(900,000 EMU) 한 건으로 확정되지 않았다 — 실제=$afterCommit")
-            .that(afterCommit).containsExactly(900_000L)
+            .that(afterCommit.map { it.value }).containsExactly(900_000L)
     }
 
     @Test
@@ -178,6 +179,6 @@ class MmFieldPasteEchoGuardTest : BaseTest() {
         val afterCommit = committed.drop(baseline).map { it.left }
         assertWithMessage(
             "되울림이 붙여넣기를 지우고 편집해 둔 3 mm 를 확정했거나 확정이 없다 — 기대 900,000 EMU(25 mm), 실제=$afterCommit"
-        ).that(afterCommit).containsExactly(900_000L)
+        ).that(afterCommit.map { it.value }).containsExactly(900_000L)
     }
 }

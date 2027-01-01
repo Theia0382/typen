@@ -1,5 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -429,9 +431,9 @@ class ElementTransformControllerCropTest : BaseTest() {
 
     @Test
     fun `crop 결과 — id∕zOrder∕referenceKey∕mimeType∕transform∕border 보존 (R1)`() = runTest {
-        val transform = ElementTransform(offsetX = 12_000L, offsetY = -3_000L, rotation = 30f)
+        val transform = ElementTransform(offsetX = Emu(12_000L), offsetY = Emu(-3_000L), rotation = 30f)
         // 비-null border — crop 편집이 border 를 떨구는 회귀(예: ImageStyle(crop=..) 오사용)를 포착.
-        val border = LineStyle().copy(color = 0xFF2266EE.toInt(), width = 3.5f)
+        val border = LineStyle().copy(color = 0xFF2266EE.toInt(), width = Pt(3.5f))
         val image = testImage(
             id = ElementId.generate(),
             bounds = RectEMU(0L, 0L, 1_000_000L, 1_000_000L),
@@ -460,12 +462,12 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 떨구지 않음을 봉인한다(δ 값 정확성 자체는 세 제약 crop 가드가 담당). offset 은 δ baking 으로
         // base 와 달라진다(비-항등 M·crop rect 중심 이동 → δ≠0).
         assertEquals(
-            transform.copy(offsetX = 0L, offsetY = 0L),
-            ephemeral.transform.copy(offsetX = 0L, offsetY = 0L)
+            transform.copy(offsetX = Emu(0L), offsetY = Emu(0L)),
+            ephemeral.transform.copy(offsetX = Emu(0L), offsetY = Emu(0L))
         )
         assertNotEquals(
-            PointEMU(transform.offsetX, transform.offsetY),
-            PointEMU(ephemeral.transform.offsetX, ephemeral.transform.offsetY)
+            PointEMU(transform.offsetX.value, transform.offsetY.value),
+            PointEMU(ephemeral.transform.offsetX.value, ephemeral.transform.offsetY.value)
         )
         // crop 은 실제로 반영되어야 함 (bounds 축소 + crop 분율 설정).
         assertNotEquals(image.bounds, ephemeral.bounds)

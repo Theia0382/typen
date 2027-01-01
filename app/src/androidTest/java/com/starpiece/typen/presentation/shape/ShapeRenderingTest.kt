@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.shape
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -146,7 +147,7 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_rectangle_noFill_drawsStrokeOnly() {
         // Given: RECTANGLE without fill (default: FillType.NONE)
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
             vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
@@ -186,7 +187,7 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_line_drawsStroke() {
         // Given: Horizontal LINE
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(4.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.LINE,
             vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
@@ -267,7 +268,7 @@ class ShapeRenderingTest {
     @Test
     fun renderShapeElement_arrow_drawsLineAndHead() {
         // Given: Horizontal ARROW
-        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(3.0f)
+        val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(3.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.ARROW,
             vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
@@ -390,7 +391,7 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT
             .withFillColor(Color.RED)
             .withLineColor(Color.BLACK)
-            .withLineWidth(3.0f)
+            .withLineWidth(Pt(3.0f))
         val start = PointEMU(100000, 100000)
         val end = PointEMU(400000, 400000)
 

@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -162,7 +163,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         touch { down(Offset(150f, 150f)); moveTo(Offset(190f, 150f)); moveTo(Offset(230f, 150f)) }
         // 취소 전 — 첫 선택과 이동이 진행 중이다.
         assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.MOVING)
-        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = Emu(1_016_000L)))
 
         touch { cancel() }
 
@@ -178,7 +179,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
         touch { down(0, Offset(150f, 150f)); moveTo(0, Offset(190f, 150f)); moveTo(0, Offset(230f, 150f)) }
         assertThat(h.shapes.mode.value).isEqualTo(ElementTransformMode.MOVING)
-        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat(h.shapes.selectedElement.value?.transform).isEqualTo(ElementTransform(offsetX = Emu(1_016_000L)))
         assertThat(transforms).isEmpty()
 
         touch { down(1, Offset(350f, 300f)); moveTo(1, Offset(380f, 300f)) }
@@ -200,7 +201,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
         assertThat(h.overlayCommits).hasSize(1)
         val committed = h.overlayCommits.single() as EditorCommand.ReplaceOverlay
-        assertThat((committed.element as ShapeElement).transform).isEqualTo(ElementTransform(offsetX = 1_016_000L))
+        assertThat((committed.element as ShapeElement).transform).isEqualTo(ElementTransform(offsetX = Emu(1_016_000L)))
     }
 
     // ========================================================================
@@ -461,7 +462,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
             id = pageId,
             pageSettings = PageSettings(
                 pageSize = PageSize.A5,
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = Emu(0L), right = Emu(0L), bottom = Emu(0L), left = Emu(0L))
             ),
             overlays = overlays,
             flow = base.flow,

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.LineInfo
 import com.starpiece.typen.document.LineSegment
 import com.starpiece.typen.document.ParagraphLineLayout
@@ -85,11 +86,11 @@ class TextRendererImplRasterPoolDpiTest : BaseTest() {
         val line = LineInfo(
             lineIndex = 0,
             segments = listOf(segment),
-            lineHeight = 360_000L,
-            baselineOffset = 288_000L,
-            width = 152_400L,
+            lineHeight = Emu(360_000L),
+            baselineOffset = Emu(288_000L),
+            width = Emu(152_400L),
             endCharOffset = run.text.length
         )
-        return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = listOf(line), totalHeight = 360_000L)
+        return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = listOf(line), totalHeight = Emu(360_000L))
     }
 }

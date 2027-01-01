@@ -78,7 +78,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     @Test
     fun `screenPixelToContentGlobalEMU stays continuous across page boundary`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
-        val page0HeightPx = Emu(PageSize.A4.heightEmu).toPx(dpi).value
+        val page0HeightPx = PageSize.A4.heightEmu.toPx(dpi).value
         val delta = 500f
         val cx = 300f
         val below = page0HeightPx - delta
@@ -203,7 +203,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
         )
 
         // 동일 page-local Y 라도 두 번째 page 는 첫 page 전체 높이(A4) + 간격 54,000 EMU 만큼 아래.
-        val firstPageEmu = Px(Emu(PageSize.A4.heightEmu).toPx(dpi).value).toEmu(dpi).value
+        val firstPageEmu = Px(PageSize.A4.heightEmu.toPx(dpi).value).toEmu(dpi).value
         val originDelta = onPage1.y - onPage0.y
         assertThat(originDelta).isGreaterThan(0L)
         assertThat(kotlin.math.abs(originDelta - (firstPageEmu + 54_000L))).isAtMost(6000L)
@@ -219,7 +219,7 @@ class ContentGlobalEmuConversionTest : BaseTest() {
     @Test
     fun `screenPixelToContentGlobalEMU does not clamp X beyond page width`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
-        val pageWidthEmu = PageSize.A4.widthEmu
+        val pageWidthEmu = PageSize.A4.widthEmu.value
         val pageWidthPx = Emu(pageWidthEmu).toPx(dpi).value
         // page 폭을 확실히 초과하는 X, page 0 세로 band 안 Y.
         val cx = pageWidthPx + 800f

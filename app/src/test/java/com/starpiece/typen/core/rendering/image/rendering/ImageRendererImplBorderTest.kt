@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.image.rendering
 
+import com.starpiece.typen.document.Pt
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -60,13 +61,13 @@ class ImageRendererImplBorderTest : BaseTest() {
 
     private val redDashBorder = LineStyle(
         color = 0xFFFF0000.toInt(),
-        width = 2f,
+        width = Pt(2f),
         dashPattern = LineDash.DASH
     )
 
     private val blueSolidBorder = LineStyle(
         color = 0xFF0000FF.toInt(),
-        width = 1f,
+        width = Pt(1f),
         dashPattern = LineDash.SOLID
     )
 

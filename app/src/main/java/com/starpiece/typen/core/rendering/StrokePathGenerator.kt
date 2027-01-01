@@ -313,8 +313,8 @@ class StrokePathGenerator(
             // 절대 EMU (Long) → `Emu(…).toPx(dpi)`: Float widening SSoT 직접 호출.
             val px = Emu(points.xEmu(i)).toPx(dpi).value
             val py = Emu(points.yEmu(i)).toPx(dpi).value
-            val widthPt = profile.calculateWidth(baseWidth, points.pressure(i))
-            val widthPx = Pt(widthPt).toPx(dpi).value
+            val widthPt = profile.calculateWidth(Pt(baseWidth), points.pressure(i))
+            val widthPx = widthPt.toPx(dpi).value
             result.add(PixelPointWithWidth(px, py, widthPx / 2f))
         }
 
