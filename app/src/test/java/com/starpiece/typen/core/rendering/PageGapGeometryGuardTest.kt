@@ -89,16 +89,16 @@ class PageGapGeometryGuardTest : BaseTest() {
         val vertical = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val horizontal = ViewportManagerImpl(PageFlowAxis.HORIZONTAL)
 
-        assertThat(vertical.computeCumulativeContentHeightPx(three, dpi)).isWithin(0.01f).of(5631.4961f) // 1870.8661 × 3 + 9.4488 × 2
-        assertThat(vertical.computeCumulativeContentWidthPx(three, dpi)).isWithin(0.01f).of(1322.8346f)
-        assertThat(horizontal.computeCumulativeContentWidthPx(three, dpi)).isWithin(0.01f).of(3987.4016f) // 1322.8346 × 3 + 9.4488 × 2
-        assertThat(horizontal.computeCumulativeContentHeightPx(three, dpi)).isWithin(0.01f).of(1870.8661f)
+        assertThat(vertical.computeCumulativeContentHeightPx(three, dpi).value).isWithin(0.01f).of(5631.4961f) // 1870.8661 × 3 + 9.4488 × 2
+        assertThat(vertical.computeCumulativeContentWidthPx(three, dpi).value).isWithin(0.01f).of(1322.8346f)
+        assertThat(horizontal.computeCumulativeContentWidthPx(three, dpi).value).isWithin(0.01f).of(3987.4016f) // 1322.8346 × 3 + 9.4488 × 2
+        assertThat(horizontal.computeCumulativeContentHeightPx(three, dpi).value).isWithin(0.01f).of(1870.8661f)
 
         val one = a4Document(pageCount = 1)
-        assertThat(vertical.computeCumulativeContentHeightPx(one, dpi)).isWithin(0.01f).of(1870.8661f)
+        assertThat(vertical.computeCumulativeContentHeightPx(one, dpi).value).isWithin(0.01f).of(1870.8661f)
 
         val empty = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
-        assertThat(vertical.computeCumulativeContentHeightPx(empty, dpi)).isEqualTo(0f)
+        assertThat(vertical.computeCumulativeContentHeightPx(empty, dpi).value).isEqualTo(0f)
     }
 
     @Test
@@ -108,7 +108,7 @@ class PageGapGeometryGuardTest : BaseTest() {
         val lastOrigin = manager.pageOriginContentPx(document, document.pages.last().id, dpi)!!
         val lastHeight = manager.computeFitBoxPx(a4Document(pageCount = 1), dpi).second
 
-        assertThat(lastOrigin.y + lastHeight).isEqualTo(manager.computeCumulativeContentHeightPx(document, dpi))
+        assertThat(lastOrigin.y + lastHeight).isEqualTo(manager.computeCumulativeContentHeightPx(document, dpi).value)
     }
 
     // ============================================================

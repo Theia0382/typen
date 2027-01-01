@@ -302,8 +302,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         )
         // 활성 controller 는 테스트당 하나뿐 — move Δ 는 그 controller 에서만 캡처된다.
-        every { shapeSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
-        every { imageSpy.move(capture(moveX), capture(moveY)) } answers { callOriginal() }
+        every { shapeSpy.move(Emu(capture(moveX)), Emu(capture(moveY))) } answers { callOriginal() }
+        every { imageSpy.move(Emu(capture(moveX)), Emu(capture(moveY))) } answers { callOriginal() }
         val set = ElementControllerSet(shapeSpy, imageSpy)
         return SelfHitContext(shapeSpy, imageSpy, set, ElementDragDriver(set, viewportManager, dpi), moveX, moveY)
     }

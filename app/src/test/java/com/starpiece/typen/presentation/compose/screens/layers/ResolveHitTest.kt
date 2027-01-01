@@ -75,6 +75,7 @@ import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * [InputHitResolver.resolveHit] 단위 테스트 — down 시점 [HitTarget] 산출 + select 부작용 0 검증.
@@ -183,8 +184,8 @@ class ResolveHitTest : BaseTest() {
             anchor: PointEMU,
             dpi: Float,
             transformStateProvider: () -> TransformState,
-            transformOriginScreenXProvider: () -> Float,
-            transformOriginScreenYProvider: () -> Float
+            transformOriginScreenXProvider: ScreenPxProvider,
+            transformOriginScreenYProvider: ScreenPxProvider
         ): Offset? = screenPxByAnchor[anchor]
     }
 

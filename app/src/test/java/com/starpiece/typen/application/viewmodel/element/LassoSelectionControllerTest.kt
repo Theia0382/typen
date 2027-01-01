@@ -54,6 +54,7 @@ import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.document.Emu
 
 /**
  * [LassoSelectionController] — 올가미 결과 규칙 · 묶음 이동(벽 · 페이지 전환) · 삭제 · 문서 관찰을 실 [EditorViewModel] 위에서 본다.
@@ -238,7 +239,7 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.selectByLasso(pageA, square(0L, 0L, 50_000L, 50_000L), all)
 
         lasso.beginMove()
-        lasso.moveBy(5_000L, 6_000L)
+        lasso.moveBy(Emu(5_000L), Emu(6_000L))
         assertThat(lasso.movePreview.value?.movedElements()?.map { it.bounds })
             .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
         lasso.finishMove()
@@ -266,9 +267,9 @@ class LassoSelectionControllerTest : BaseTest() {
         val inDocument = overlaysOf(pageA)
 
         lasso.beginMove()
-        lasso.moveBy(100L, 0L)
+        lasso.moveBy(Emu(100L), Emu(0L))
         val first = lasso.movePreview.value!!
-        lasso.moveBy(200L, 0L)
+        lasso.moveBy(Emu(200L), Emu(0L))
         val second = lasso.movePreview.value!!
 
         // 끄는 프레임마다 사본을 만들지 않는다 — 잡은 목록은 같은 인스턴스이고 문서의 element 그대로다.
@@ -292,7 +293,7 @@ class LassoSelectionControllerTest : BaseTest() {
 
         lasso.beginMove()
         // 잉크 왼쪽 · 위 = 10 000 − 12 700 = −2 700 — grab 시점에 이미 2 700 밖. 더 왼쪽은 막히고 아래로는 따른다.
-        lasso.moveBy(-20_000L, 3_000L)
+        lasso.moveBy(Emu(-20_000L), Emu(3_000L))
         assertThat(lasso.movePreview.value?.movedElements()?.single()?.bounds).isEqualTo(RectEMU(10_000L, 13_000L, 20_000L, 23_000L))
         assertThat(lasso.movePreview.value?.offsetEmu).isEqualTo(PointEMU(0L, 3_000L))
         lasso.cancelMove()
@@ -300,7 +301,7 @@ class LassoSelectionControllerTest : BaseTest() {
 
         // 새로 잡아 움직이지 않고 놓으면 dispatch 없음.
         lasso.beginMove()
-        lasso.moveBy(0L, 0L)
+        lasso.moveBy(Emu(0L), Emu(0L))
         lasso.finishMove()
         assertThat(editorViewModel.document.value).isSameInstanceAs(before)
     }
@@ -312,9 +313,9 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.selectByLasso(pageA, square(0L, 80_000L, 30_000L, 100_000L), all)
 
         lasso.beginMove()
-        lasso.moveBy(0L, 10_000L)
+        lasso.moveBy(Emu(0L), Emu(10_000L))
         // 아래 페이지 기준: 위 페이지 원점 − 아래 페이지 원점 = (0, −100 000).
-        lasso.rebaseOwner(pageB, 0L, -100_000L)
+        lasso.rebaseOwner(pageB, Emu(0L), Emu(-100_000L))
         // 전환 뒤에도 잡은 element 는 원천 페이지 기준 그대로 — 소유 페이지와 변위(원점 차 포함)만 바뀐다.
         val preview = lasso.movePreview.value!!
         assertThat(preview.sourcePageId).isEqualTo(pageA)
@@ -376,9 +377,9 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.selectByLasso(pageA, square(0L, 0L, 30_000L, 30_000L), all)
 
         // 잉크 경계 (−4 140, −4 140)-(34 140, 34 140).
-        assertThat(lasso.contains(PointEMU(34_140L, 0L), marginEmu = 0L)).isTrue()
-        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 0L)).isFalse()
-        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = 500L)).isTrue()
+        assertThat(lasso.contains(PointEMU(34_140L, 0L), marginEmu = Emu(0L))).isTrue()
+        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = Emu(0L))).isFalse()
+        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = Emu(500L))).isTrue()
     }
 
     /**
@@ -394,29 +395,29 @@ class LassoSelectionControllerTest : BaseTest() {
 
         lasso.beginMove()
         assertThat(lasso.boundaryBlock.value).isNull()
-        lasso.moveBy(100_000L, 0L)
+        lasso.moveBy(Emu(100_000L), Emu(0L))
         val block = lasso.boundaryBlock.value!!
         assertThat(block.pageId).isEqualTo(pageA)
         assertThat(block.sides).isEqualTo(right)
         assertThat(block.contactBounds).isEqualTo(lasso.boundsEmu.value)
         assertThat(block.contactBounds.right).isEqualTo(100_000L)
 
-        lasso.moveBy(0L, 0L)
+        lasso.moveBy(Emu(0L), Emu(0L))
         assertThat(lasso.boundaryBlock.value).isNull()
 
-        lasso.moveBy(100_000L, 0L)
+        lasso.moveBy(Emu(100_000L), Emu(0L))
         assertThat(lasso.boundaryBlock.value).isNotNull()
         lasso.finishMove()
         assertThat(lasso.boundaryBlock.value).isNull()
 
         lasso.beginMove()
-        lasso.moveBy(-100_000L, 0L)
+        lasso.moveBy(Emu(-100_000L), Emu(0L))
         assertThat(lasso.boundaryBlock.value).isNotNull()
         lasso.cancelMove()
         assertThat(lasso.boundaryBlock.value).isNull()
 
         lasso.beginMove()
-        lasso.moveBy(-100_000L, 0L)
+        lasso.moveBy(Emu(-100_000L), Emu(0L))
         assertThat(lasso.boundaryBlock.value).isNotNull()
         lasso.clear()
         assertThat(lasso.boundaryBlock.value).isNull()

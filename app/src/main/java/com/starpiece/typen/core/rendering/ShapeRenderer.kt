@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering
 
 import android.graphics.Canvas
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.ShapeStyle
@@ -57,7 +58,7 @@ interface ShapeRenderer {
         canvas: Canvas,
         element: ShapeElement,
         mediaContext: RenderMediaContext,
-        strokeWidthMarginPt: Float = 0f
+        strokeWidthMarginPt: Pt = Pt(0f)
     )
 
     /**

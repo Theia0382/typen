@@ -28,6 +28,8 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 
 /**
  * [HandwritingViewModel] 손글씨 생성(creation) owner SSoT 단위 가드 — 획 시작이 각인한 owner 가 확정 dispatch 의 대상이다.
@@ -105,7 +107,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         val element = handwritingViewModel.endLiveStroke(
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
-            baseWidth = 2.0f
+            baseWidth = Pt(2.0f)
         )
 
         verify(exactly = 1) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
@@ -131,11 +133,11 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
         handwritingViewModel.startLiveStroke(firstOwner, strokePoint(0L, 0L))
         handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
-        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         handwritingViewModel.startLiveStroke(secondOwner, strokePoint(0L, 0L))
         handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
-        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         assertEquals(2, captured.size)
         assertEquals(EditorCommand.AddOverlay.Target.Page(firstOwner), captured[0].target)
@@ -147,7 +149,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
      */
     @Test
     fun `startLiveStroke 없이 endLiveStroke 호출 시 dispatch 0`() {
-        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertNull(element)
@@ -162,7 +164,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         handwritingViewModel.continueLiveStroke(strokePoint(100L, 100L))
         handwritingViewModel.cancelLiveStroke()
 
-        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertNull(element)
@@ -176,7 +178,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     fun `point 1개 stroke 는 endLiveStroke 시 폐기`() {
         handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
 
-        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AddOverlay }) }
         assertNull(element)
@@ -212,28 +214,28 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         handwritingViewModel.updateEraserCursor(
             ownerPageId = firstOwner,
             center = PointEMU(500_000L, 300_000L),
-            radiusEmu = 101_600L
+            radiusEmu = Emu(101_600L)
         )
 
         val first = handwritingViewModel.eraserCursor.value
         assertNotNull(first)
         assertEquals(firstOwner, first!!.ownerPageId)
         assertEquals(PointEMU(500_000L, 300_000L), first.center)
-        assertEquals(101_600L, first.radiusEmu)
+        assertEquals(Emu(101_600L), first.radiusEmu)
 
         // drag 다음 프레임 — owner / center / radius 전부 새 값으로 대체(이전 값 잔존 0).
         val secondOwner = PageId.generate()
         handwritingViewModel.updateEraserCursor(
             ownerPageId = secondOwner,
             center = PointEMU(700_000L, 900_000L),
-            radiusEmu = 203_200L
+            radiusEmu = Emu(203_200L)
         )
 
         val second = handwritingViewModel.eraserCursor.value
         assertNotNull(second)
         assertEquals(secondOwner, second!!.ownerPageId)
         assertEquals(PointEMU(700_000L, 900_000L), second.center)
-        assertEquals(203_200L, second.radiusEmu)
+        assertEquals(Emu(203_200L), second.radiusEmu)
     }
 
     /**
@@ -245,7 +247,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     @Test
     fun `clearEraserCursor 는 커서만 null 로 되돌리고 liveStroke 수명과 독립`() {
         handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
-        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), Emu(101_600L))
         assertNotNull(handwritingViewModel.eraserCursor.value)
 
         handwritingViewModel.clearEraserCursor()
@@ -254,7 +256,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         assertNotNull(handwritingViewModel.liveStroke.value)
 
         // 역방향 — stroke 취소가 커서를 되살리거나 지우지 않는다.
-        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), Emu(101_600L))
         handwritingViewModel.cancelLiveStroke()
 
         assertNull(handwritingViewModel.liveStroke.value)
@@ -273,7 +275,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
         handwritingViewModel.continueLiveStroke(strokePoint(10L, 10L))
 
-        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = Pt(2f))
 
         assertEquals(1L, handwritingViewModel.strokeReleases.value)
     }
@@ -282,7 +284,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     fun `점이 모자라 폐기된 획도 놓음이 1 늘어난다`() {
         handwritingViewModel.startLiveStroke(pageId, strokePoint(0L, 0L))
 
-        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = Pt(2f))
 
         assertEquals(1L, handwritingViewModel.strokeReleases.value)
     }
@@ -294,7 +296,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         assertEquals(1L, handwritingViewModel.strokeReleases.value)
 
         handwritingViewModel.cancelLiveStroke()
-        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = 2f)
+        handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = Pt(2f))
 
         assertEquals(1L, handwritingViewModel.strokeReleases.value)
     }
@@ -313,7 +315,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
     @Test
     fun `보이던 지우개 커서가 사라지면 소멸이 1 늘고 없던 커서를 지우면 늘지 않는다`() {
-        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), Emu(101_600L))
         handwritingViewModel.clearEraserCursor()
         assertEquals(1L, handwritingViewModel.eraserReleases.value)
 
@@ -324,7 +326,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
     @Test
     fun `거둔 지우개 커서는 소멸이 아니다`() {
-        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), 101_600L)
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), Emu(101_600L))
 
         handwritingViewModel.withdrawEraserCursor()
 

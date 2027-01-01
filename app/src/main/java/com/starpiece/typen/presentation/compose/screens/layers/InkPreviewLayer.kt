@@ -24,7 +24,6 @@ import com.starpiece.typen.application.viewmodel.LiveStrokeState
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.domain.handwriting.model.PenConfig
-import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokePointSource
 
 /**
@@ -354,7 +353,7 @@ internal fun drawEraserCursorContent(
     reusablePaint: android.graphics.Paint
 ) {
     val centerPx = PointPx.fromPageLocal(eraserCursor.center, ownerPageOriginContentPx, dpi)
-    val radiusPx = Emu(eraserCursor.radiusEmu).toPx(dpi).value
+    val radiusPx = eraserCursor.radiusEmu.toPx(dpi).value
 
     reusablePaint.reset()
     reusablePaint.isAntiAlias = true

@@ -26,6 +26,7 @@ import org.junit.Test
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.document.Emu
 
 /**
  * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 전진 종단 + 이음매 정합 종단
@@ -69,7 +70,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         logger = NoOpLogger
     )
 
-    private fun moveCursor(goalXInContent: Long? = null) = EditorCommand.MoveCursor(
+    private fun moveCursor(goalXInContent: Emu? = null) = EditorCommand.MoveCursor(
         CursorTarget.Direction(
             direction = MoveDirection.Down,
             granularity = MoveGranularity.Line,
@@ -283,13 +284,13 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
             fixture.document,
             cursor,
             Selection.collapsed(cursor),
-            moveCursor(goalXInContent = 8_000L)
+            moveCursor(goalXInContent = Emu(8_000L))
         )
 
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(down.cursor.charOffset).isEqualTo(8)
-        assertThat(down.goalXInContent).isEqualTo(8_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(8_000L))
 
         val caret = fixture.engineB.resolveCaretPosition(
             down.document,
@@ -319,13 +320,13 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
             fixture.document,
             cursor,
             Selection.collapsed(cursor),
-            moveCursor(goalXInContent = 3_000L)
+            moveCursor(goalXInContent = Emu(3_000L))
         )
 
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(down.cursor.charOffset).isEqualTo(7)
-        assertThat(down.goalXInContent).isEqualTo(3_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(3_000L))
 
         val caret = fixture.engineB.caretOf(down.document, down.cursor)
         assertThat(caret).isNotNull()

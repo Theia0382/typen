@@ -25,6 +25,7 @@ import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * [PointEMU.clampTo] 산출점(domain `PointEMU` 멤버 — 화면 역변환의 page-local 사상 5단계와 도형 그리기 끝점이
@@ -80,7 +81,7 @@ class PageRectClampTest : BaseTest() {
         val document = buildSinglePageA5Document()
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val identityState = { TransformState.IDENTITY }
-        val zeroPivot = { 0f }
+        val zeroPivot = ScreenPxProvider { Px(0f) }
 
         val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,

@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.handwriting.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 
 /**
@@ -30,7 +31,7 @@ object EraserSize {
      * @param size 지우개 크기 값 (pt, 0 이상).
      * @return 반경 (pt).
      */
-    fun radiusPt(size: Float): Float = size * RADIUS_PER_SIZE
+    fun radiusPt(size: Pt): Pt = size * RADIUS_PER_SIZE
 
     /**
      * 필압을 반영하지 않은 지우개 원의 지름 — DRAW 탭 크기 라벨이 보이는 숫자.
@@ -38,7 +39,7 @@ object EraserSize {
      * @param size 지우개 크기 값 (pt, 0 이상).
      * @return 지름 (pt).
      */
-    fun diameterPt(size: Float): Float = radiusPt(size) * 2f
+    fun diameterPt(size: Pt): Pt = radiusPt(size) * 2f
 
     /**
      * 지우기 히트와 시각 커서가 함께 쓰는 반경(EMU).
@@ -47,12 +48,12 @@ object EraserSize {
      * @param pressure 이 프레임의 필압. `null` 이면 필압을 반영하지 않는다. 0..1 밖이면 잘라 쓴다.
      * @return 반경 (EMU).
      */
-    fun radiusEmu(size: Float, pressure: Float?): Long {
+    fun radiusEmu(size: Pt, pressure: Float?): Emu {
         val factor = if (pressure == null) {
             1f
         } else {
             MIN_PRESSURE_FACTOR + (1f - MIN_PRESSURE_FACTOR) * pressure.coerceIn(0f, 1f)
         }
-        return Pt(radiusPt(size) * factor).toEmu().value
+        return (radiusPt(size) * factor).toEmu()
     }
 }

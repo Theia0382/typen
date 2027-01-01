@@ -45,6 +45,7 @@ import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.domain.handwriting.model.PenColors
 import com.starpiece.typen.domain.handwriting.model.PenConfig
 import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.Pt
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.util.SystemPointerCancelLatch
 import com.starpiece.typen.presentation.compose.util.rememberSystemPointerCancelLatch
@@ -304,7 +305,7 @@ fun DrawTab(
             //   취소를 먼저 관찰한다. 도구나 저장값이 바뀌면(remember key) 진행 중 로컬 값을 버린다.
             val isEraser = currentPenConfig.penType == PenType.ERASER
             var draggingWidth by remember(currentPenConfig.penType, currentPenConfig.baseWidth) {
-                mutableStateOf<Float?>(null)
+                mutableStateOf<Pt?>(null)
             }
             val displayedWidth = draggingWidth ?: currentPenConfig.baseWidth
             val widthCancelLatch = rememberSystemPointerCancelLatch()
@@ -330,8 +331,8 @@ fun DrawTab(
             }
 
             Slider(
-                value = displayedWidth,
-                onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — 반영 0
+                value = displayedWidth.value,
+                onValueChange = { newWidth -> draggingWidth = Pt(newWidth) },  // 로컬만 — 반영 0
                 onValueChangeFinished = {
                     if (!widthCancelLatch.takeCancelled()) {
                         draggingWidth?.let { width ->
@@ -556,7 +557,7 @@ fun DrawTabPressurePenPreview() {
     TypenTheme {
         DrawTab(
             currentInputMode = InputMode.TextInput,
-            currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
+            currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(Pt(5f)),
             fingerAsPenEnabled = false,
             onPenConfigChanged = {},
             onFingerAsPenEnabledChanged = {},
@@ -594,7 +595,7 @@ fun DrawTabDarkPreview() {
     TypenTheme(darkTheme = true) {
         DrawTab(
             currentInputMode = InputMode.TextInput,
-            currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
+            currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(Pt(12f)),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
             onFingerAsPenEnabledChanged = {},
@@ -613,7 +614,7 @@ fun DrawTabBluePreview() {
     TypenTheme {
         DrawTab(
             currentInputMode = InputMode.TextInput,
-            currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
+            currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(Pt(3f)),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
             onFingerAsPenEnabledChanged = {},

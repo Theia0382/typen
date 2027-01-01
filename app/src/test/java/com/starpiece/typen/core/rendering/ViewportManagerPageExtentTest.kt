@@ -25,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * T21 — 이종 폭·wide 페이지가 섞인 문서에서 [ViewportManagerImpl] 의 max 폭 정책·누적·hit-test
@@ -67,7 +68,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
             PageSize(widthEmu = Emu(7_772_400L), heightEmu = Emu(10_058_400L)) // LETTER 세로
         )
 
-        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
 
         assertThat(widthPx).isWithin(0.01f).of(1360.0f)
@@ -89,8 +90,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
             PageSize(widthEmu = Emu(10_692_000L), heightEmu = Emu(7_560_000L)) // A4 wide
         )
 
-        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
+        val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi).value
         val page2TopPx = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)?.y
 
         assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
@@ -123,7 +124,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
         val page1Id = document.pages[0].id
         val page2Id = document.pages[1].id
         val identityState = { TransformState.IDENTITY }
-        val zeroPivot = { 0f }
+        val zeroPivot = ScreenPxProvider { Px(0f) }
 
         val hitOnWidePage = viewportManager.screenPixelToPageLocalEMU(
             document = document,

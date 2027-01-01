@@ -746,9 +746,9 @@ class ElementDragAlignmentTest : BaseTest() {
         val set = ElementControllerSet(shapeSpy, imageController)
         val ctx = GrabContext(shapeSpy, imageController, ElementDragDriver(set, viewportManager, dpi))
         // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).
-        every { shapeSpy.move(capture(ctx.moveDeltaX), capture(ctx.moveDeltaY)) } answers { callOriginal() }
+        every { shapeSpy.move(Emu(capture(ctx.moveDeltaX)), Emu(capture(ctx.moveDeltaY))) } answers { callOriginal() }
         every {
-            shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
+            shapeSpy.resize(any(), Emu(capture(ctx.resizeDeltaX)), Emu(capture(ctx.resizeDeltaY)))
         } answers { callOriginal() }
         every { shapeSpy.rotate(capture(ctx.rotateSweeps), capture(ctx.rotateSnaps)) } answers { callOriginal() }
         return ctx

@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * [DrawTab] 지우개 크기 섹션 · 필압 반영 스위치 · 두께/크기 슬라이더의 반영 시점 — Robolectric 실 노드.
@@ -143,7 +144,7 @@ class DrawTabEraserSizeTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(emitted).isNotEmpty()
-        assertThat(emitted.last().baseWidth).isEqualTo(20f)
+        assertThat(emitted.last().baseWidth).isEqualTo(Pt(20f))
     }
 
     @Test

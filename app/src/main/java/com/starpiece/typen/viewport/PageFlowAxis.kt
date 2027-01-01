@@ -1,5 +1,8 @@
 package com.starpiece.typen.viewport
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
+
 /**
  * 편집 화면에서 page 가 이어지는 축(페이지 배열 축) — 사용자가 고르는 스크롤 방향이다.
  *
@@ -11,8 +14,8 @@ package com.starpiece.typen.viewport
  * 점프는 이 두 역할로 나뉘어 산출되며, 축 값 자체는 화면 배치에만 쓰인다 — page-local 좌표 ·
  * 문서 모델 · PDF · 썸네일은 축과 무관하다.
  *
- * 성분 선택 함수는 [Float] · [Long] 전용이다 — 120Hz pan 경로의 원점 순회가 부르므로 제네릭
- * 박싱을 두지 않는다. 축 분기는 포괄 갈래 없는 `when` 이라 축이 늘면 빠진 갈래가 컴파일 오류가 된다.
+ * 성분 선택 함수는 [Float] · [Px] · [Emu] 전용이다 — 120Hz pan 경로의 원점 순회가 부르므로 제네릭
+ * 박싱을 두지 않는다. [Px] · [Emu] 판은 폭 · 높이 같은 길이 쌍에, [Float] 판은 점 · 사각형 성분 쌍에 쓴다. 축 분기는 포괄 갈래 없는 `when` 이라 축이 늘면 빠진 갈래가 컴파일 오류가 된다.
  *
  * Domain Layer pure — Android 비의존.
  */
@@ -35,14 +38,26 @@ enum class PageFlowAxis {
         HORIZONTAL -> y
     }
 
-    /** (x, y) 에서 주축 성분 (EMU 등 [Long] 값) — 상하는 y, 좌우는 x. */
-    fun main(x: Long, y: Long): Long = when (this) {
+    /** (x, y) 에서 주축 성분 (px 길이) — 상하는 y, 좌우는 x. */
+    fun main(x: Px, y: Px): Px = when (this) {
         VERTICAL -> y
         HORIZONTAL -> x
     }
 
-    /** (x, y) 에서 교차축 성분 (EMU 등 [Long] 값) — 상하는 x, 좌우는 y. */
-    fun cross(x: Long, y: Long): Long = when (this) {
+    /** (x, y) 에서 교차축 성분 (px 길이) — 상하는 x, 좌우는 y. */
+    fun cross(x: Px, y: Px): Px = when (this) {
+        VERTICAL -> x
+        HORIZONTAL -> y
+    }
+
+    /** (x, y) 에서 주축 성분 (EMU) — 상하는 y, 좌우는 x. */
+    fun main(x: Emu, y: Emu): Emu = when (this) {
+        VERTICAL -> y
+        HORIZONTAL -> x
+    }
+
+    /** (x, y) 에서 교차축 성분 (EMU) — 상하는 x, 좌우는 y. */
+    fun cross(x: Emu, y: Emu): Emu = when (this) {
         VERTICAL -> x
         HORIZONTAL -> y
     }
@@ -59,14 +74,26 @@ enum class PageFlowAxis {
         HORIZONTAL -> cross
     }
 
-    /** 주축 · 교차축 성분에서 x 를 조립한다 ([Long]). */
-    fun xOf(main: Long, cross: Long): Long = when (this) {
+    /** 주축 · 교차축 성분에서 x 를 조립한다 (px 길이). */
+    fun xOf(main: Px, cross: Px): Px = when (this) {
         VERTICAL -> cross
         HORIZONTAL -> main
     }
 
-    /** 주축 · 교차축 성분에서 y 를 조립한다 ([Long]). */
-    fun yOf(main: Long, cross: Long): Long = when (this) {
+    /** 주축 · 교차축 성분에서 y 를 조립한다 (px 길이). */
+    fun yOf(main: Px, cross: Px): Px = when (this) {
+        VERTICAL -> main
+        HORIZONTAL -> cross
+    }
+
+    /** 주축 · 교차축 성분에서 x 를 조립한다 (EMU). */
+    fun xOf(main: Emu, cross: Emu): Emu = when (this) {
+        VERTICAL -> cross
+        HORIZONTAL -> main
+    }
+
+    /** 주축 · 교차축 성분에서 y 를 조립한다 (EMU). */
+    fun yOf(main: Emu, cross: Emu): Emu = when (this) {
         VERTICAL -> main
         HORIZONTAL -> cross
     }

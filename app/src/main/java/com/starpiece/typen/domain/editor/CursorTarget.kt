@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.Emu
 
 /**
  * cursor 이동 / selection 확장의 목표 위치 표현.
@@ -44,8 +45,15 @@ sealed interface CursorTarget {
     data class Direction(
         val direction: MoveDirection,
         val granularity: MoveGranularity,
-        val goalXInContent: Long? = null
-    ) : CursorTarget
+        val goalXInContent: Emu? = null
+    ) : CursorTarget {
+
+        /**
+         * [goalXInContent] 를 [goalX] 로 둔 사본 — nullable 칸에 값을 넣는 감싸기가 이 타입 안에서 일어나, 부르는 쪽(프레임 경로의
+         * 명령 dispatch)에 감싸는 호출이 남지 않는다.
+         */
+        fun withGoalX(goalX: Emu): Direction = copy(goalXInContent = goalX)
+    }
 }
 
 /**

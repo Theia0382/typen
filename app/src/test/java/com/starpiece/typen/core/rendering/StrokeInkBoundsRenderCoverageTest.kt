@@ -24,6 +24,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.Pt
 
 /**
  * 획 잉크 경계가 LOD 로 그린 렌더 곡선을 덮는다 — 렌더(점 걸러내기 · Catmull-Rom · 필압 펜 외곽선 · 끝 캡)가 만든 경로의
@@ -77,11 +78,11 @@ class StrokeInkBoundsRenderCoverageTest : BaseTest() {
     private fun assertCovered(label: String, element: StrokeElement, dpi: Float) {
         val path = BrushPathBuilder.buildPath(
             strokePointsToDraw(element, body = null, lodAllowed = true),
-            element.penType, element.baseWidth.value, StrokePathGenerator(dpi), Path()
+            element.penType, Pt(element.baseWidth.value), StrokePathGenerator(dpi), Path()
         ) ?: return
         val drawn = RectF().also { path.computeBounds(it, true) }
         val paint = Paint()
-        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, element.baseWidth.value, dpi)
+        BrushPathBuilder.configureLivePaint(paint, element.penType, element.color, Pt(element.baseWidth.value), dpi)
         if (paint.style == Paint.Style.STROKE) drawn.inset(-paint.strokeWidth / 2f, -paint.strokeWidth / 2f)
         val ink = element.inkBoundsEmu()
         val tolerance = 0.01f

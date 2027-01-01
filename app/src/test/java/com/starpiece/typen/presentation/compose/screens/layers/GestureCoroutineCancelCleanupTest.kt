@@ -68,6 +68,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Pt
 
 /**
  * 입력 코루틴 취소 정리 — 제스처 도중 `pointerInput` key(여기서는 펜 설정)가 바뀌어 입력 코루틴이 다시 시작되면, 진행 중이던
@@ -107,8 +108,8 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     private val nodeWidthPx = 600f
     private val nodeHeightPx = 1200f
     private val pageId = PageId.generate()
-    private val penA = PenConfig(penType = PenType.PEN, baseWidth = 2f)
-    private val penB = PenConfig(penType = PenType.PEN, baseWidth = 3f)
+    private val penA = PenConfig(penType = PenType.PEN, baseWidth = Pt(2f))
+    private val penB = PenConfig(penType = PenType.PEN, baseWidth = Pt(3f))
 
     private val shape = ShapeElement(
         id = ElementId.generate(),
@@ -139,14 +140,14 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개 끌기 도중 입력 코루틴이 다시 시작되면 지우개 커서를 내린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         compose(document(), pen, fingerAsPen = true, hw = hw)
 
         touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 260f)) }
         // 끌기 중(페이지 안 · 손 뗌 전)에는 커서를 올리기만 하고 내리지 않는다.
         verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
         verify(exactly = 0) { hw.clearEraserCursor() }
-        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = Pt(20f))
         composeTestRule.waitForIdle()
 
         // 손을 떼기 전 — 내림은 입력 코루틴 취소에서만 올 수 있다.
@@ -161,14 +162,14 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
     @Test
     fun `손가락-펜 지우개로 시작 창 안에서 입력 코루틴이 다시 시작되면 미룬 지우기를 버린다`() {
         val hw = mockk<HandwritingViewModel>(relaxed = true)
-        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        val pen = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
         compose(document(), pen, fingerAsPen = true, hw = hw)
 
         touch { down(Offset(200f, 200f)); moveTo(Offset(200f, 202f)) }
         // 지우개 경로에 닿았고(커서), 시작 창 안이라 아직 지우지 않았다.
         verify(atLeast = 1) { hw.updateEraserCursor(any(), any(), any()) }
         verify(exactly = 0) { hw.eraseStrokeElementsAt(any(), any(), any(), any()) }
-        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = 20f)
+        pen.value = PenConfig(penType = PenType.ERASER, baseWidth = Pt(20f))
         composeTestRule.waitForIdle()
 
         // 코루틴 취소 정리 — 커서를 내리고, 미룬 지우기는 재생하지 않는다.

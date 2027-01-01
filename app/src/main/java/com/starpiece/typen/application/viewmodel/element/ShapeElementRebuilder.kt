@@ -24,14 +24,14 @@ import com.starpiece.typen.document.HandlePosition
  */
 class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
-    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement =
-        element.translated(Emu(deltaX), Emu(deltaY))
+    override fun rebuildMoved(element: ShapeElement, deltaX: Emu, deltaY: Emu): ShapeElement =
+        element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ShapeElement,
         handle: HandlePosition,
-        totalDeltaX: Long,
-        totalDeltaY: Long
+        totalDeltaX: Emu,
+        totalDeltaY: Emu
     ): ShapeElement {
         val oldBounds = grabSnapshot.geometry.calculateBounds()
         val newGeometry = calculateResizedGeometry(grabSnapshot, handle, totalDeltaX, totalDeltaY)
@@ -118,12 +118,12 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     private fun calculateResizedGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): ShapeGeometry {
         // 회전 도형은 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
         // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
-        val localDelta = shape.transform.inverseRotateDelta(Emu(deltaX), Emu(deltaY))
+        val localDelta = shape.transform.inverseRotateDelta(deltaX, deltaY)
         val localDeltaX = localDelta.x
         val localDeltaY = localDelta.y
 

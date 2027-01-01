@@ -1,6 +1,5 @@
 package com.starpiece.typen.domain.editor.engine
 
-import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.FormulaLayoutFill
 import com.starpiece.typen.document.FormulaTypesetter
 import com.starpiece.typen.document.model.Document
@@ -319,12 +318,12 @@ internal class Formatting(
         patch: ParagraphFormatPatch
     ): ParagraphFormat = format.copy(
         alignment = patch.alignment ?: format.alignment,
-        leftIndent = patch.leftIndent.let { if (it == null) format.leftIndent else Emu(it) },
-        rightIndent = patch.rightIndent.let { if (it == null) format.rightIndent else Emu(it) },
-        firstLineIndent = patch.firstLineIndent.let { if (it == null) format.firstLineIndent else Emu(it) },
+        leftIndent = patch.leftIndent ?: format.leftIndent,
+        rightIndent = patch.rightIndent ?: format.rightIndent,
+        firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
         lineSpacing = patch.lineSpacing ?: format.lineSpacing,
-        spaceBefore = patch.spaceBefore.let { if (it == null) format.spaceBefore else Emu(it) },
-        spaceAfter = patch.spaceAfter.let { if (it == null) format.spaceAfter else Emu(it) }
+        spaceBefore = patch.spaceBefore ?: format.spaceBefore,
+        spaceAfter = patch.spaceAfter ?: format.spaceAfter
     )
 
     /**

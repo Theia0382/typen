@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 입력 경로의 반경 — 지우기 히트와 시각 커서가 같은 값을 받고, 필압 반영이 켜져 있으면 그 값이 필압으로 정해진다.
@@ -97,10 +98,10 @@ class EraserRadiusRoutingTest : BaseTest() {
         val hwVm = mockk<HandwritingViewModel>(relaxed = true)
         val eraseRadii = mutableListOf<Long>()
         val cursorRadii = mutableListOf<Long>()
-        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), capture(eraseRadii)) } returns Unit
-        every { hwVm.updateEraserCursor(any(), any(), capture(cursorRadii)) } returns Unit
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), Emu(capture(eraseRadii))) } returns Unit
+        every { hwVm.updateEraserCursor(any(), any(), Emu(capture(cursorRadii))) } returns Unit
 
-        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = 10f, eraserPressureEnabled = true)
+        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f), eraserPressureEnabled = true)
         hostAndStroke(eraser, hwVm, pressure = 0.5f)
 
         assertThat(eraseRadii).isNotEmpty()
@@ -113,10 +114,10 @@ class EraserRadiusRoutingTest : BaseTest() {
         val hwVm = mockk<HandwritingViewModel>(relaxed = true)
         val eraseRadii = mutableListOf<Long>()
         val cursorRadii = mutableListOf<Long>()
-        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), capture(eraseRadii)) } returns Unit
-        every { hwVm.updateEraserCursor(any(), any(), capture(cursorRadii)) } returns Unit
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), Emu(capture(eraseRadii))) } returns Unit
+        every { hwVm.updateEraserCursor(any(), any(), Emu(capture(cursorRadii))) } returns Unit
 
-        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = 10f, eraserPressureEnabled = false)
+        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f), eraserPressureEnabled = false)
         hostAndStroke(eraser, hwVm, pressure = 0.5f)
 
         assertThat(eraseRadii).isNotEmpty()
@@ -129,10 +130,10 @@ class EraserRadiusRoutingTest : BaseTest() {
         val hwVm = mockk<HandwritingViewModel>(relaxed = true)
         val eraseRadii = mutableListOf<Long>()
         val cursorRadii = mutableListOf<Long>()
-        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), capture(eraseRadii)) } returns Unit
-        every { hwVm.updateEraserCursor(any(), any(), capture(cursorRadii)) } returns Unit
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), Emu(capture(eraseRadii))) } returns Unit
+        every { hwVm.updateEraserCursor(any(), any(), Emu(capture(cursorRadii))) } returns Unit
 
-        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = 10f, eraserPressureEnabled = true)
+        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f), eraserPressureEnabled = true)
         hostAndStroke(eraser, hwVm, pressure = 0.5f, movePressure = 1.0f)
 
         // first frame(down 필압 0.5) → drag frame(move 필압 1.0) 순서.

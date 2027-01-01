@@ -198,7 +198,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         val newOwner = PageId.generate()
 
-        controller.rebaseOwner(newOwner, 3_000L, 5_000L)
+        controller.rebaseOwner(newOwner, Emu(3_000L), Emu(5_000L))
 
         // owner 가 새 band 로 갱신.
         assertEquals(newOwner, controller.ephemeralOwnerPageId.value)
@@ -217,7 +217,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
         // 재귀속이 앞서 owner 를 다른 band 로 옮긴 상태.
-        controller.rebaseOwner(PageId.generate(), 0L, 5000L)
+        controller.rebaseOwner(PageId.generate(), Emu(0L), Emu(5000L))
 
         controller.cancelTransform()
 
@@ -233,7 +233,7 @@ class ElementTransformControllerTest : BaseTest() {
             val controller = newController(backgroundScope)
             controller.select(shape.id)
             // stale owner 시뮬레이션 — 재귀속이 owner 를 document 에 없는 band 로 옮겨둔 상태.
-            controller.rebaseOwner(PageId.generate(), 0L, 0L)
+            controller.rebaseOwner(PageId.generate(), Emu(0L), Emu(0L))
 
             // SELECTED-idle 에서 document 재emit → 재정합 관찰자가 committed owner 로 재동기화.
             documentFlow.value = documentWithOverlays(listOf(shape))
@@ -302,8 +302,8 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(300, -200)
-        controller.move(100, 50)
+        controller.move(Emu(300L), Emu(-200L))
+        controller.move(Emu(100L), Emu(50L))
 
         // dispatch 0 (drag-중).
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
@@ -536,7 +536,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
         val visible = controller.selectedElement.value!!.displayBoundsEmu()
         assertEquals(RectEMU(6_547_300, 1_500_000, 7_547_300, 2_500_000), visible)
@@ -549,14 +549,14 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
         // clamp 전 위치 left 8,000,000 → 7,000,000 : 아직 벽 밖 → 가시 left 6,547,300 유지(잉크 벽).
-        controller.move(-1_000_000, 0)
+        controller.move(Emu(-1_000_000L), Emu(0L))
         assertEquals(6_547_300L, controller.selectedElement.value!!.displayBoundsEmu().left)
 
         // clamp 전 위치 left 6,000,000 : 페이지 안 → 잡은 지점 복귀.
-        controller.move(-1_000_000, 0)
+        controller.move(Emu(-1_000_000L), Emu(0L))
         assertEquals(6_000_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
     }
 
@@ -568,7 +568,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(100_000, 0)
+        controller.move(Emu(100_000L), Emu(0L))
 
         assertEquals(
             RectEMU(1_100_000, 1_000_000, 2_100_000, 2_000_000),
@@ -590,7 +590,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
             RectEMU(6_000_000, 1_000_000, 7_547_300, 2_500_000),
@@ -606,7 +606,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 100_000, 100_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100_000L), Emu(100_000L))
 
         assertEquals(
             RectEMU(6_000_000, 1_000_000, 7_100_000, 2_100_000),
@@ -632,7 +632,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(line.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.LINE_END, 2_000_000, 0)
+        controller.resize(HandlePosition.LINE_END, Emu(2_000_000L), Emu(0L))
 
         // 잉크 벽 — 기본 2pt ROUND cap 돌출 12,700.
         assertEquals(
@@ -652,7 +652,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 0)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(0L))
 
         assertEquals(
             RectEMU(5_060_000, 1_000_000, 7_560_000, 2_250_000),
@@ -695,7 +695,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
         val ephemeral = controller.selectedElement.value
         val captured = slot<EditorCommand.ReplaceOverlay>()
         every { editorViewModel.dispatch(capture(captured)) } returns Unit
@@ -718,10 +718,10 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.move(500_000, 0)
+        controller.move(Emu(500_000L), Emu(0L))
         assertEquals(0L, controller.selectedElement.value!!.displayBoundsEmu().left)
 
-        controller.move(-2_500_000, 0)
+        controller.move(Emu(-2_500_000L), Emu(0L))
         assertEquals(-1_440_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
     }
 
@@ -734,8 +734,8 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
 
         // grab-base total: 두 프레임 누적 total = (100, 100) (증분 아님 — 매 프레임 total 재적용).
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 60, 60)
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(60L), Emu(60L))
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
         // grab-base: 최종 ephemeral = grabSnapshot 에 total (100,100) 적용 = bounds (0,0,1100,1100).
@@ -757,7 +757,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
 
         // BOTTOM_RIGHT total (100,100): topLeft (0,0) 고정, bottomRight (1000,1000)→(1100,1100).
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
         val ephemeral = controller.selectedElement.value
@@ -778,11 +778,11 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.move(300, 0)
+        controller.move(Emu(300L), Emu(0L))
 
         // drag-중 document 가 외부에서 변경되어도 ephemeral 은 직전 ephemeral base 로 누적.
         documentFlow.value = documentWithOverlays(emptyList())
-        controller.move(100, 0)
+        controller.move(Emu(100L), Emu(0L))
 
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
@@ -801,7 +801,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.move(300, -200)
+        controller.move(Emu(300L), Emu(-200L))
 
         controller.finishTransform()
 
@@ -822,7 +822,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.move(300, -200)
+        controller.move(Emu(300L), Emu(-200L))
 
         controller.cancelTransform()
 
@@ -844,9 +844,9 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         controller.beginTransform()
-        controller.move(100, 50)   // drag 프레임 1
-        controller.move(80, 20)    // drag 프레임 2
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 40, 40)  // drag 프레임 3
+        controller.move(Emu(100L), Emu(50L))   // drag 프레임 1
+        controller.move(Emu(80L), Emu(20L))    // drag 프레임 2
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(40L), Emu(40L))  // drag 프레임 3
         controller.finishTransform()  // release — 단일 커밋
 
         // 조작 1회 전체에서 ReplaceOverlay 는 정확히 1 회 (drag 0 + release 1).
@@ -861,7 +861,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(shape.id)
         controller.beginTransform()
-        controller.move(300, 0)
+        controller.move(Emu(300L), Emu(0L))
 
         // owner page 식별 실패 (document 에서 element 제거 — engine NoOp 등가).
         documentFlow.value = documentWithOverlays(emptyList())
@@ -902,8 +902,8 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
 
         controller.beginTransform()
-        controller.move(100, 100)
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.move(Emu(100L), Emu(100L))
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
         assertNull(controller.rotate(45.0, true))
         controller.finishTransform()
 
@@ -919,8 +919,8 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newImageController(backgroundScope)
 
         controller.beginTransform()
-        controller.move(100, 100)
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+        controller.move(Emu(100L), Emu(100L))
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
         assertNull(controller.rotate(45.0, true))
         controller.finishTransform()
 
@@ -984,7 +984,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 정확 — 거리 0 이라 반경 값과 무관하게 hit.
-        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
 
         assertEquals(HandlePosition.BOTTOM_RIGHT, handle)
     }
@@ -993,7 +993,7 @@ class ElementTransformControllerTest : BaseTest() {
     fun `findHandleAt — 선택 없음 시 null`() = runTest {
         val controller = newController(backgroundScope)
 
-        assertNull(controller.findHandleAt(PointEMU(1000, 1000), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertNull(controller.findHandleAt(PointEMU(1000, 1000), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L)))
     }
 
     @Test
@@ -1007,11 +1007,11 @@ class ElementTransformControllerTest : BaseTest() {
         val point = PointEMU(1_000_000 - 120_000, 1_000_000)
 
         // 반경 100,000(거리 120,000 밖) 으로는 miss.
-        assertNull(controller.findHandleAt(point, hitRadiusEmu = 100_000, rotationHandleOffsetEmu = 228_600L))
+        assertNull(controller.findHandleAt(point, hitRadiusEmu = Emu(100_000L), rotationHandleOffsetEmu = Emu(228_600L)))
         // 반경 150,000(거리 120,000 안) 으로는 hit — controller 가 반경을 그대로 findHandleAt 에 전달.
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(point, hitRadiusEmu = 150_000, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(point, hitRadiusEmu = Emu(150_000L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -1229,7 +1229,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(id)
         controller.beginTransform()
-        controller.move(300, -200)   // ephemeral MOVED (offset 300,-200).
+        controller.move(Emu(300L), Emu(-200L))   // ephemeral MOVED (offset 300,-200).
         controller.finishTransform() // mode=SELECTED, ReplaceOverlay dispatch(mockk no-op), ephemeral=MOVED.
 
         // 실 engine 의 ReplaceOverlay 커밋 모사 — document 가 MOVED 로 갱신.
@@ -1257,7 +1257,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(id)
         controller.beginTransform()
-        controller.move(300, -200)   // mode=MOVING, ephemeral offset 300.
+        controller.move(Emu(300L), Emu(-200L))   // mode=MOVING, ephemeral offset 300.
 
         // 변환 활성 중 document 가 외부 변경되어도 관찰자는 skip (live preview 무간섭).
         documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = Emu(-999), offsetY = Emu(0)), origin = 1_000_000L)))

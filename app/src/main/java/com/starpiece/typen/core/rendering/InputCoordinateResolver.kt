@@ -10,6 +10,8 @@ import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.ViewportAnchor
 import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * Screen-pixel -> page-local / content-global EMU 변환 interface.
@@ -98,8 +100,8 @@ interface InputCoordinateResolver {
         screenY: Float,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PageLocalHit?
 
     /**
@@ -125,8 +127,8 @@ interface InputCoordinateResolver {
         screenY: Float,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PageLocalHit?
 
     /**
@@ -228,8 +230,8 @@ interface InputCoordinateResolver {
         screenY: Float,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PointEMU?
 
     /**
@@ -297,8 +299,8 @@ interface InputCoordinateResolver {
         ownerPageId: PageId,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): PointEMU?
 
     /**
@@ -426,8 +428,8 @@ interface InputCoordinateResolver {
         anchor: PointEMU,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): Offset?
 
     /**
@@ -460,8 +462,8 @@ interface InputCoordinateResolver {
         anchor: PointEMU,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginScreenXProvider: () -> Float = { 0f },
-        transformOriginScreenYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+        transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) }
     ): Offset?
 }
 

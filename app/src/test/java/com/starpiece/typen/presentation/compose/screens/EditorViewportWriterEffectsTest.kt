@@ -71,8 +71,8 @@ class EditorViewportWriterEffectsTest : BaseTest() {
     @Composable
     private fun Host(document: Document, viewportSize: MutableState<IntSize>) {
         val documentState = remember(document.id) { ViewportDocumentState(PageFlowAxis.VERTICAL) }
-        val cumulativeHeight = calculator.computeCumulativeContentHeightPx(document, dpi)
-        val cumulativeWidth = calculator.computeCumulativeContentWidthPx(document, dpi)
+        val cumulativeHeight = calculator.computeCumulativeContentHeightPx(document, dpi).value
+        val cumulativeWidth = calculator.computeCumulativeContentWidthPx(document, dpi).value
         val crossExtent = PageFlowAxis.VERTICAL.cross(cumulativeWidth, cumulativeHeight)
         remember(documentState) {
             documentState.seedReclampBasis(ContentWidthBasis(document.id, dpi, PageFlowAxis.VERTICAL, crossExtent))

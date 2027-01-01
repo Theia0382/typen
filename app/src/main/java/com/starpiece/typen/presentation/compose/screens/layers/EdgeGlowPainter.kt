@@ -13,6 +13,7 @@ import android.graphics.Shader
 import androidx.compose.animation.core.Easing
 import com.starpiece.typen.document.PageSide
 import com.starpiece.typen.viewport.RectPx
+import com.starpiece.typen.document.Px
 
 /**
  * 사각형 한 변 위의 빛 선분 (content px) — [rect] 의 [side] 위 구간 [from]..[to] 에서 나와 [rect] 밖에만 번진다.
@@ -127,24 +128,26 @@ internal class EdgeGlowPainter(easing: Easing) {
      * @param peakAlpha 선분 위(거리 0) 알파 (0..1).
      * @param color 칠할 색 (ARGB — 알파는 무시하고 [peakAlpha] 를 쓴다).
      */
-    fun draw(canvas: Canvas, segments: List<EdgeGlowSegment>, radiusPx: Float, peakAlpha: Float, color: Int) {
-        if (radiusPx <= 0f) return
+    fun draw(canvas: Canvas, segments: List<EdgeGlowSegment>, radiusPx: Px, peakAlpha: Float, color: Int) {
+        // Canvas 의 그리기 · 맞춤 좌표(px) 산식에 바로 쓴다.
+        val radius = radiusPx.value
+        if (radius <= 0f) return
         var left = Float.POSITIVE_INFINITY
         var top = Float.POSITIVE_INFINITY
         var right = Float.NEGATIVE_INFINITY
         var bottom = Float.NEGATIVE_INFINITY
         for (segment in segments) {
             if (scaleLevel(segment.alpha) == 0) continue
-            val lo = minOf(segment.from, segment.to) - radiusPx
-            val hi = maxOf(segment.from, segment.to) + radiusPx
+            val lo = minOf(segment.from, segment.to) - radius
+            val hi = maxOf(segment.from, segment.to) + radius
             val edge = edgeCoordinate(segment)
             // 변 방향은 구간 ± 반지름, 변에 수직은 변 ± 반지름(끝 원이 모서리를 돌아 안쪽 좌표로 넘는 몫 포함).
             if (segment.side.isVerticalEdge()) {
-                left = minOf(left, edge - radiusPx); right = maxOf(right, edge + radiusPx)
+                left = minOf(left, edge - radius); right = maxOf(right, edge + radius)
                 top = minOf(top, lo); bottom = maxOf(bottom, hi)
             } else {
                 left = minOf(left, lo); right = maxOf(right, hi)
-                top = minOf(top, edge - radiusPx); bottom = maxOf(bottom, edge + radiusPx)
+                top = minOf(top, edge - radius); bottom = maxOf(bottom, edge + radius)
             }
         }
         if (left > right) return
@@ -158,7 +161,7 @@ internal class EdgeGlowPainter(easing: Easing) {
             val filter = scaleFilter(level)
             bandPaint.colorFilter = filter
             capPaint.colorFilter = filter
-            drawSegment(canvas, segment, radiusPx)
+            drawSegment(canvas, segment, radius)
         }
         canvas.restoreToCount(layer)
     }

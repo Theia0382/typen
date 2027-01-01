@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.starpiece.typen.document.Px
 
 /**
  * [computeSelectionHandleCenters] 좌표 산식(리터럴 오라클) + [SelectionHandleLayer] 단독
@@ -53,7 +54,7 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()
@@ -64,7 +65,7 @@ class SelectionHandleLayerTest : BaseTest() {
         assertThat(end.x).isWithin(0.001f).of(56.25f)
         assertThat(end.y).isWithin(0.001f).of(136.25f)
 
-        val startRadius = selectionHandleDrawSpec(start, SelectionEdge.Start, 12.5f).radiusPx
+        val startRadius = selectionHandleDrawSpec(start, SelectionEdge.Start, Px(12.5f)).radiusPx.value
         assertThat(startRadius).isWithin(0.001f).of(6.25f)
     }
 
@@ -85,7 +86,7 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()
@@ -115,15 +116,15 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            handleSizePx = 25f,
+            handleSizePx = Px(25f),
             scale = 2f
         )
         val scaledStart = requireNotNull(scaled.start)
         val scaledEnd = requireNotNull(scaled.end)
-        assertThat(scaledStart.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledStart.radiusPx.value).isWithin(0.001f).of(6.25f)
         assertThat(scaledStart.circleCenter.x).isWithin(0.001f).of(3.75f)
         assertThat(scaledStart.circleCenter.y).isWithin(0.001f).of(136.25f)
-        assertThat(scaledEnd.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledEnd.radiusPx.value).isWithin(0.001f).of(6.25f)
         assertThat(scaledEnd.circleCenter.x).isWithin(0.001f).of(56.25f)
         assertThat(scaledEnd.circleCenter.y).isWithin(0.001f).of(136.25f)
 
@@ -132,15 +133,15 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = listOf(fragment),
             pageViewports = listOf(pageViewport),
             dpi = dpi,
-            handleSizePx = 25f,
+            handleSizePx = Px(25f),
             scale = 1f
         )
         val unscaledStart = requireNotNull(unscaled.start)
         val unscaledEnd = requireNotNull(unscaled.end)
-        assertThat(unscaledStart.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledStart.radiusPx.value).isWithin(0.001f).of(12.5f)
         assertThat(unscaledStart.circleCenter.x).isWithin(0.001f).of(-2.5f)
         assertThat(unscaledStart.circleCenter.y).isWithin(0.001f).of(142.5f)
-        assertThat(unscaledEnd.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledEnd.radiusPx.value).isWithin(0.001f).of(12.5f)
         assertThat(unscaledEnd.circleCenter.x).isWithin(0.001f).of(62.5f)
         assertThat(unscaledEnd.circleCenter.y).isWithin(0.001f).of(142.5f)
     }
@@ -165,7 +166,7 @@ class SelectionHandleLayerTest : BaseTest() {
             fragments = fragments,
             pageViewports = pageViewports,
             dpi = dpi,
-            sizePx = 12.5f
+            sizePx = Px(12.5f)
         )
 
         assertThat(centers).isNotNull()

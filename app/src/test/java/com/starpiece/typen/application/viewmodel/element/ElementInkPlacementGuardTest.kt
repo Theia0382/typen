@@ -43,6 +43,7 @@ import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * 배치 판정 입력이 **잉크 경계**(표시 rect + 선 잉크 돌출량)인지 가드한다 — 벽에 닿은 도형 외곽선 ·
@@ -87,7 +88,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
             RectEMU(6_509_200, 1_500_000, 7_509_200, 2_500_000),
@@ -103,7 +104,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 500_000)
+        controller.move(Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
     }
@@ -120,7 +121,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
             RectEMU(6_000_000, 1_000_000, 7_509_200, 2_500_000),
@@ -136,7 +137,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
     }
@@ -153,7 +154,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 0)
+        controller.move(Emu(2_000_000L), Emu(0L))
 
         assertEquals(7_534_600L, controller.selectedElement.value!!.displayBoundsEmu().right)
     }
@@ -171,7 +172,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 0)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(0L))
 
         assertEquals(
             RectEMU(5_060_000, 1_000_000, 7_534_600, 2_237_300),
@@ -187,7 +188,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.select(image.id)
         controller.beginTransform()
 
-        controller.move(2_000_000, 0)
+        controller.move(Emu(2_000_000L), Emu(0L))
 
         assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
     }

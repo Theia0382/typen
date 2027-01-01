@@ -157,7 +157,7 @@ class PdfExporterPageSizeTest {
      */
     @Test
     fun pageBoxPointKeepsTheLastIntPoint() {
-        assertThat(PdfFormat.pageBoxPoint(27_273_042_316_900L)).isEqualTo(2_147_483_647)
+        assertThat(PdfFormat.pageBoxPoint(Emu(27_273_042_316_900L))).isEqualTo(2_147_483_647)
     }
 
     /**
@@ -165,7 +165,7 @@ class PdfExporterPageSizeTest {
      */
     @Test(expected = ArithmeticException::class)
     fun pageBoxPointFailsInsteadOfTruncatingBeyondIntRange() {
-        PdfFormat.pageBoxPoint(27_273_042_329_600L)
+        PdfFormat.pageBoxPoint(Emu(27_273_042_329_600L))
     }
 
     private fun permanentPageWithSize(widthEmu: Long, heightEmu: Long): PermanentPage {

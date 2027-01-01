@@ -107,7 +107,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     ): PageMarginsPx {
         val dpi = Px.DEFAULT_DPI
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
-        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
         val entry = viewportManager.computeInitialTransform(
             document = document,

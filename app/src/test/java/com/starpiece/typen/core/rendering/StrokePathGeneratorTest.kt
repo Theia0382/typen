@@ -939,7 +939,7 @@ class StrokePathGeneratorTest : BaseTest() {
                 StrokePoint(x = 623_457L, y = 0L, pressure = 0.5f, timestamp = 8L),
             )
         )
-        val (left, right) = generator.generateOutlinePoints(body.pointSource(origin), PenType.PEN, 2.0f)
+        val (left, right) = generator.generateOutlinePoints(body.pointSource(origin), PenType.PEN, Pt(2.0f))
 
         assertThat(left.first().x.toRawBits()).isEqualTo(1147150219)
         assertThat(right.first().x.toRawBits()).isEqualTo(1147150219)

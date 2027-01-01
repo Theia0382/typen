@@ -31,6 +31,7 @@ import org.junit.Test
 import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.document.model.domain.testing.testCreateStroke
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Emu
 
 /**
  * [HandwritingViewModel.eraseStrokeElementsAt] 단위 테스트
@@ -124,7 +125,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 50L,
  eraserCenterY = 50L,
- eraserRadius = 200L
+ eraserRadius = Emu(200L)
  )
 
  // Assert — 각 stroke 별 단일 RemoveOverlay dispatch (multi dispatch loop).
@@ -159,7 +160,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 50L,
  eraserCenterY = 50L,
- eraserRadius = 100L
+ eraserRadius = Emu(100L)
  )
 
  // Assert — intersecting 만 dispatch, outside 는 영향 없음.
@@ -190,7 +191,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 50L,
  eraserCenterY = 50L,
- eraserRadius = 100L
+ eraserRadius = Emu(100L)
  )
 
  // Assert — RemoveOverlay dispatch 0.
@@ -213,7 +214,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 50L,
  eraserCenterY = 50L,
- eraserRadius = 100L
+ eraserRadius = Emu(100L)
  )
 
  // Assert — early return path, dispatch 0.
@@ -241,7 +242,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 50L,
  eraserCenterY = 50L,
- eraserRadius = 100L
+ eraserRadius = Emu(100L)
  )
 
  // Assert — Page 미발견 early return, dispatch 0.
@@ -299,7 +300,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = boundaryCenter,
  eraserCenterY = boundaryCenter,
- eraserRadius = boundaryRadius
+ eraserRadius = Emu(boundaryRadius)
  )
 
  // Assert — Long boundary 영역 안 정상 교차 판정 (Double widening 안 산술 회귀 0)
@@ -331,7 +332,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 1_500_000L,
  eraserCenterY = 1_000_000L + 254_000L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
 
  verify(exactly = 1) {
@@ -351,7 +352,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 1_500_000L,
  eraserCenterY = 1_000_000L + 279_400L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
 
  verify(exactly = 0) {
@@ -372,7 +373,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 1_500_000L,
  eraserCenterY = 1_000_000L + 133_350L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
  verify(exactly = 1) {
  editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, inside.id))
@@ -384,7 +385,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 1_500_000L,
  eraserCenterY = 1_000_000L + 146_050L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
  verify(exactly = 0) {
  editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, outside.id))
@@ -421,7 +422,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 1_500_000L,
  eraserCenterY = 1_000_000L + 114_300L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
  verify(exactly = 0) {
  editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, besideThin.id))
@@ -433,7 +434,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  pageId = pageId,
  eraserCenterX = 2_500_000L,
  eraserCenterY = 1_000_000L + 127_000L,
- eraserRadius = 76_200L
+ eraserRadius = Emu(76_200L)
  )
  verify(exactly = 1) {
  editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, besideThick.id))
@@ -449,7 +450,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
  verifyOrder {
@@ -463,7 +464,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val far = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
  documentFlow.value = documentWithOverlays(listOf(far))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
 
  verify(exactly = 0) { editorViewModel.beginEraseGroup() }
  verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>()) }
@@ -487,7 +488,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
  verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id)) }
@@ -504,7 +505,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = 100L)
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
  main.scheduler.advanceUntilIdle()
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }

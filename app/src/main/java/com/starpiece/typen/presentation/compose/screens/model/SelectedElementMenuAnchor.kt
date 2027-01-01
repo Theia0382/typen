@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 
@@ -62,11 +63,11 @@ import com.starpiece.typen.document.RectEMU
 internal fun selectedElementMenuAnchors(
     bounds: RectEMU,
     transform: ElementTransform,
-    topGapEmu: Long,
-    bottomGapEmu: Long
+    topGapEmu: Emu,
+    bottomGapEmu: Emu
 ): Pair<PointEMU, PointEMU> {
     val aabb = transform.transformedAabb(bounds)
-    val topAnchor = aabb.topCenter.offset(0L, -topGapEmu)
-    val bottomAnchor = aabb.bottomCenter.offset(0L, bottomGapEmu)
+    val topAnchor = aabb.topCenter.offset(0L, -topGapEmu.value)
+    val bottomAnchor = aabb.bottomCenter.offset(0L, bottomGapEmu.value)
     return topAnchor to bottomAnchor
 }

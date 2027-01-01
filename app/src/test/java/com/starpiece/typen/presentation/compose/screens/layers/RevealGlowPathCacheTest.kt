@@ -11,6 +11,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
+import com.starpiece.typen.document.Pt
 
 /**
  * 획 글로우 면 경로 재사용 저장소([RevealGlowPathCache])의 수명 — 한 산출 안의 중복 · 직전 산출 재사용 · 쓰지 않은 키 놓기 ·
@@ -30,7 +31,7 @@ class RevealGlowPathCacheTest : BaseTest() {
         penType: PenType = PenType.PEN,
         baseWidth: Float = 2f,
         dpi: Float = 72f
-    ) = RevealGlowKey(body, sharedLod, penType, baseWidth, dpi)
+    ) = RevealGlowKey(body, sharedLod, penType, Pt(baseWidth), dpi)
 
     /** 부를 때마다 새 [Path] 를 내고 횟수를 센다. */
     private class Spreader {

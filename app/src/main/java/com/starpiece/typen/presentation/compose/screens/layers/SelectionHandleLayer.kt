@@ -23,6 +23,7 @@ import com.starpiece.typen.presentation.compose.screens.model.selectionHandleDra
 import com.starpiece.typen.presentation.compose.theme.TextSelectionColors
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.PointPx
+import com.starpiece.typen.document.Px
 
 /**
  * 텍스트 선택 핸들 Layer Composable.
@@ -65,7 +66,7 @@ fun SelectionHandleLayer(
             fragments = fragments,
             pageViewports = pageViewports,
             dpi = dpi,
-            handleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx(),
+            handleSizePx = Px(SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx()),
             scale = scaleProvider()
         )
         specs.start?.let { drawSelectionHandle(this, it, handleColor) }
@@ -94,7 +95,7 @@ internal fun computeSelectionHandleCenters(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
     dpi: Float,
-    sizePx: Float
+    sizePx: Px
 ): SelectionHandleCenters? {
     val anchors = selectionHandleAnchors(
         fragments.flatMap { fragment -> fragment.rects.map { PageAnchoredRect(fragment.pageId, it) } }
@@ -137,7 +138,7 @@ internal fun selectionHandleDrawSpecs(
     fragments: List<SelectionFragment>,
     pageViewports: List<PageViewport>,
     dpi: Float,
-    handleSizePx: Float,
+    handleSizePx: Px,
     scale: Float
 ): SelectionHandleDrawSpecs {
     val sizePx = TransformState.screenLengthToContentPx(handleSizePx, scale)
@@ -153,11 +154,11 @@ internal fun selectionHandleDrawSpecs(
  * 본체(순수 함수).
  */
 internal fun drawSelectionHandle(scope: DrawScope, spec: HandleDrawSpec, color: Color) {
-    scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)
+    scope.drawCircle(color = color, radius = spec.radiusPx.value, center = spec.circleCenter)
     scope.drawRect(
         color = color,
         topLeft = spec.cornerSquareTopLeft,
-        size = Size(spec.cornerSquareSize, spec.cornerSquareSize)
+        size = Size(spec.cornerSquareSize.value, spec.cornerSquareSize.value)
     )
 }
 

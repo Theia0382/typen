@@ -69,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Pt
 
 /**
  * 진입 라우팅 가드 — 입력 계층은 엔진 진입 전이(`Idle` + `PointerDown`)가 낸 상태로 down 의 경로를 고른다.
@@ -374,7 +375,7 @@ class EntryRoutingTest : BaseTest() {
                     inputMode = InputMode.TextInput,
                     fingerAsPenEnabled = false,
                     penConfig = PenConfig(penType = PenType.PEN),
-                    eraserTipConfig = PenConfig(penType = PenType.ERASER, baseWidth = 10f),
+                    eraserTipConfig = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)),
                     rotationSnapEnabled = true,
                     handwritingViewModel = hw,
                     editorViewModel = editorViewModel,

@@ -18,6 +18,7 @@ import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.toolbar.DocumentColorSnapshot
 import kotlin.math.ceil
 import kotlin.math.floor
+import com.starpiece.typen.document.Px
 
 private const val TAG = "Eyedropper"
 
@@ -150,6 +151,6 @@ private fun toViewportPx(
         anchor = anchor,
         dpi = mediaContext.dpi,
         transformStateProvider = { transformState },
-        transformOriginScreenXProvider = { pivotX },
-        transformOriginScreenYProvider = { pivotY },
+        transformOriginScreenXProvider = { Px(pivotX) },
+        transformOriginScreenYProvider = { Px(pivotY) },
     )?.let { it.x to it.y }

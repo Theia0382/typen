@@ -57,6 +57,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
+import io.mockk.slot
 
 /**
  * 올가미 모드의 입력 라우팅 — 실 [EditorInputLayer] 를 600 × 1200 px 노드에 호스팅하고 올가미 controller 는 mock 이다.
@@ -109,7 +111,7 @@ class LassoRoutingTest : BaseTest() {
     private val paths = mutableListOf<LassoPathState?>()
 
     // pointerInput key — 바꾸면 진행 중 gesture 의 입력 코루틴이 다시 시작된다.
-    private val pen: MutableState<PenConfig> = mutableStateOf(PenConfig(penType = PenType.PEN, baseWidth = 2f))
+    private val pen: MutableState<PenConfig> = mutableStateOf(PenConfig(penType = PenType.PEN, baseWidth = Pt(2f)))
 
     private class Fixture(
         val pageId: PageId,
@@ -353,7 +355,7 @@ class LassoRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         verify(exactly = 1) { f.lasso.beginMove() }
-        verify(exactly = 1) { f.lasso.moveBy(1_270_000L, 0L) }
+        verify(exactly = 1) { f.lasso.moveBy(Emu(1_270_000L), Emu(0L)) }
         verify(exactly = 1) { f.lasso.finishMove() }
         verify(exactly = 0) { f.lasso.cancelMove() }
         verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
@@ -389,9 +391,12 @@ class LassoRoutingTest : BaseTest() {
 
         // 위 장 원점 − 아래 장 원점 = (0, −(A5 높이 7,560,000 + 페이지 사이 간격 54,000) = −7,614,000) — 주축 원점 차는
         //   px 에서 EMU 로 바꿔 ±1 EMU 반올림 여유.
+        // 값 타입 인자는 match 람다에 원시 값으로 와 ClassCastException 이다 — 잡은 뒤 단언한다.
+        val originDeltaY = slot<Emu>()
         verify(exactly = 1) {
-            f.lasso.rebaseOwner(checkNotNull(f.secondPageId), 0L, match { kotlin.math.abs(it + 7_614_000L) <= 1L })
+            f.lasso.rebaseOwner(checkNotNull(f.secondPageId), Emu(0L), capture(originDeltaY))
         }
+        assertThat(kotlin.math.abs(originDeltaY.captured.value + 7_614_000L)).isAtMost(1L)
         verify(exactly = 1) { f.lasso.finishMove() }
         verify(exactly = 0) { f.lasso.cancelMove() }
     }
@@ -544,7 +549,7 @@ class LassoRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         verify(exactly = 1) { f.lasso.beginMove() }
-        verify(exactly = 1) { f.lasso.moveBy(1_270_000L, 0L) }
+        verify(exactly = 1) { f.lasso.moveBy(Emu(1_270_000L), Emu(0L)) }
         verify(exactly = 0) { f.lasso.cancelMove() }
     }
 
@@ -564,7 +569,7 @@ class LassoRoutingTest : BaseTest() {
     }
 
     private fun restartInputCoroutine() {
-        pen.value = PenConfig(penType = PenType.PEN, baseWidth = 3f)
+        pen.value = PenConfig(penType = PenType.PEN, baseWidth = Pt(3f))
         composeTestRule.waitForIdle()
     }
 

@@ -312,7 +312,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             assertAllowed("pz$t", shape, results)
             val ratio = maxRatio(listOf(corners(shape)) + results.map(::corners), pts)
             if (ratio > 2.5) { over++; worst.append(" pz$t=${"%.2f".format(ratio)}") }
-            val expected = ShapeElementRebuilder().rebuildResized(shape, handle, pts.last().x, pts.last().y)
+            val expected = ShapeElementRebuilder().rebuildResized(shape, handle, Emu(pts.last().x), Emu(pts.last().y))
             if (corners(results.last()).zip(corners(expected)).any { (a, b) -> abs(a.x - b.x) > 2 || abs(a.y - b.y) > 2 }) notBack++
         }
         assertEquals("2.5배 넘게 튄 조작 수 —$worst", 0, over)
@@ -331,7 +331,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         fun run(stat: Stat, shape: ShapeElement, handle: HandlePosition, pts: List<PointEMU>) {
             val rebuilder = ShapeElementRebuilder()
             val reference = shape.inkBoundsEmu()
-            val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, x, y).inkBoundsEmu() }
+            val boundsAt = { x: Long, y: Long -> rebuilder.rebuildResized(shape, handle, Emu(x), Emu(y)).inkBoundsEmu() }
             var previous: com.starpiece.typen.document.WallSlide? = null
             var rule: com.starpiece.typen.document.WallSlide? = null
             for (p in pts) {
@@ -342,8 +342,8 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
                 previous = shown
             }
             stat.runs++
-            val shown = rebuilder.rebuildResized(shape, handle, previous!!.delta.x, previous.delta.y)
-            val ruled = rebuilder.rebuildResized(shape, handle, rule!!.delta.x, rule.delta.y)
+            val shown = rebuilder.rebuildResized(shape, handle, Emu(previous!!.delta.x), Emu(previous.delta.y))
+            val ruled = rebuilder.rebuildResized(shape, handle, Emu(rule!!.delta.x), Emu(rule.delta.y))
             val lag = corners(shown).zip(corners(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
             if (lag > 512.0) {
                 stat.lagging++
@@ -397,7 +397,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
         return pointer.map { p ->
-            controller.resize(handle, p.x, p.y)
+            controller.resize(handle, Emu(p.x), Emu(p.y))
             controller.selectedElement.value!!
         }
     }

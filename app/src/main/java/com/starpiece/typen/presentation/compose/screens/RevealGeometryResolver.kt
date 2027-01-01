@@ -12,6 +12,7 @@ import com.starpiece.typen.domain.editor.RevealTarget
 import com.starpiece.typen.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlightBand
 import com.starpiece.typen.presentation.compose.screens.layers.revealBandShapes
+import com.starpiece.typen.document.Emu
 
 /**
  * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
@@ -182,7 +183,7 @@ private fun resolveCollapsedParagraphSpanFallback(
     val contentArea = layoutEngine.computeContentArea(page.pageSettings)
 
     val measured = layoutEngine.measureRunsWidth(area.removedRuns)
-    val width = if (measured.value <= 0L) contentArea.width else minOf(measured.value, contentArea.width)
+    val width = if (measured <= Emu.ZERO) contentArea.width else minOf(measured.value, contentArea.width)
 
     val rawLeft = caret.rect.left
     val rawRight = (rawLeft + width).coerceAtMost(contentArea.right)

@@ -80,6 +80,9 @@ value class Emu(val value: Long) {
      */
     fun coerceAtLeast(minimum: Emu): Emu = Emu(value.coerceAtLeast(minimum.value))
 
+    /** [maximum] 이하로 내린 값 — `Long.coerceAtMost` 와 같다. */
+    fun coerceAtMost(maximum: Emu): Emu = Emu(value.coerceAtMost(maximum.value))
+
     /**
      * [minimum] ~ [maximum] 안으로 넣은 값 — `Long.coerceIn` 과 같다.
      *
@@ -147,6 +150,9 @@ value class Emu(val value: Long) {
  * DPI 는 환산하는 자리에서 받는다(매체 래스터 DPI · 측정 정준 DPI · 이미지 원본 DPI). DPI 가 다른 픽셀끼리 섞는 실수는 이
  * 타입이 막지 않는다.
  *
+ * 비교 연산자(`compareTo`)는 두지 않는다 — 연산자 하나로는 `Float` 의 `<` 와 같은 결과를 낼 수 없다(`Float.compareTo` 는
+ * `-0f < 0f` 를 참으로, NaN 을 가장 큰 값으로 본다). 비교는 [value] 끼리 한다.
+ *
  * @property value 픽셀 수
  */
 @Serializable
@@ -187,9 +193,19 @@ value class Px(val value: Float) {
 
     operator fun div(divisor: Float): Px = Px(value / divisor)
 
-    operator fun compareTo(other: Px): Int = value.compareTo(other.value)
-
     companion object {
+        /**
+         * 둘 중 큰 값 — `maxOf(Float, Float)` 와 같다(NaN 이 있으면 NaN). [Px] 는 `Comparable` 이 아니어서 제네릭 `maxOf` 대신 이 함수를
+         * 쓴다.
+         */
+        fun max(a: Px, b: Px): Px = Px(kotlin.math.max(a.value, b.value))
+
+        /**
+         * 둘 중 작은 값 — `minOf(Float, Float)` 와 같다(NaN 이 있으면 NaN). [Px] 는 `Comparable` 이 아니어서 제네릭 `minOf` 대신 이 함수를
+         * 쓴다.
+         */
+        fun min(a: Px, b: Px): Px = Px(kotlin.math.min(a.value, b.value))
+
         /**
          * Android `mdpi` 기준 DPI(`DisplayMetrics.DENSITY_MEDIUM` = 160) — 화면 래스터 DPI 등식 `density × 160` 의 분모가
          * 이 값을 다시 부른다(`ScreenDensity.DEFAULT_DENSITY_DPI`). 환산의 기본 인자가 아니다.
@@ -277,6 +293,11 @@ value class Pt(val value: Float) {
 
     /** `Float` 나눗셈 — 반폭(굵기 ÷ 2) 같은 포인트 길이의 몫. */
     operator fun div(divisor: Float): Pt = Pt(value / divisor)
+
+    /** `Float` 곱 — 지우개 반지름(크기 × 비율)처럼 포인트 길이에 배율을 곱한다. */
+    operator fun times(factor: Float): Pt = Pt(value * factor)
+
+    operator fun plus(other: Pt): Pt = Pt(value + other.value)
 
     companion object {
         /** 1 inch = 72 points (Adobe/DTP 표준). */

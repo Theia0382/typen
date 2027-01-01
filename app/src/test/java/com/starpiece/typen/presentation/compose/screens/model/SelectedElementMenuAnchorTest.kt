@@ -74,7 +74,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
     @Test
     fun `H1 identity — anchor 는 bounds 상하 중앙에서 각자의 gap 만큼 비대칭으로 물러난 점`() {
-        val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, topGapEmu, bottomGapEmu)
+        val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, Emu(topGapEmu), Emu(bottomGapEmu))
 
         assertEquals(PointEMU(2_000_000, 1_697_105), top)
         assertEquals(PointEMU(2_000_000, 5_074_295), bottom)
@@ -84,7 +84,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
     fun `H2 이동 — anchor 는 이동량만큼 함께 이동`() {
         val transform = ElementTransform(offsetX = Emu(700_000), offsetY = Emu(-300_000))
 
-        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
+        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
         assertEquals(PointEMU(2_700_000, 1_397_105), top)
         assertEquals(PointEMU(2_700_000, 4_774_295), bottom)
@@ -94,7 +94,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
     fun `H3 회전 180도 — AABB 가 자기 복귀해 anchor 는 H1 과 동일`() {
         val transform = ElementTransform(rotation = 180f)
 
-        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
+        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
         assertPointEmuWithinTolerance(PointEMU(2_000_000, 1_697_105), top)
         assertPointEmuWithinTolerance(PointEMU(2_000_000, 5_074_295), bottom)
@@ -104,7 +104,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
     fun `H4 회전 90도 — AABB 세로 extent 축소로 anchor 이동 (회전 반영의 유일 판별면, 필수)`() {
         val transform = ElementTransform(rotation = 90f)
 
-        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
+        val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
         assertPointEmuWithinTolerance(PointEMU(2_000_000, 2_197_105), top)
         assertPointEmuWithinTolerance(PointEMU(2_000_000, 4_574_295), bottom)
@@ -112,7 +112,7 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
     @Test
     fun `G12 gap 비대칭 — top·bottom 이 AABB 로부터 서로 다른 거리에 놓인다`() {
-        val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, topGapEmu, bottomGapEmu)
+        val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, Emu(topGapEmu), Emu(bottomGapEmu))
 
         // identity 에서는 AABB == bounds 이므로, bounds 의 원시 필드(리터럴 데이터, 헬퍼 재사용 아님)를
         // 기준으로 거리를 직접 잰다.

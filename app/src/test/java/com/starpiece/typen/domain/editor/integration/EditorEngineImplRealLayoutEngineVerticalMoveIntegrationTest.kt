@@ -352,7 +352,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
 
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.charOffset).isEqualTo(0)
-        assertThat(up.goalXInContent).isEqualTo(2_000L)
+        assertThat(up.goalXInContent).isEqualTo(Emu(2_000L))
 
         // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Down 에 그대로 넘기면 원래 열(2)로 복귀한다.
         val down = engine.execute(
@@ -374,7 +374,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
 
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.charOffset).isEqualTo(11)
-        assertThat(down.goalXInContent).isEqualTo(1_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(1_000L))
 
         // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Up 에 그대로 넘기면 원래 열(1)로 복귀한다.
         val up = engine.execute(
@@ -398,7 +398,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // 유지한다 — clamp 성공을 커서 불변과 혼동해 NoOp 으로 강등하면 이 단언이 잡는다.
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.charOffset).isEqualTo(0)
-        assertThat(up.goalXInContent).isEqualTo(0L)
+        assertThat(up.goalXInContent).isEqualTo(Emu(0L))
     }
 
     @Test
@@ -414,7 +414,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // 유지한다.
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.charOffset).isEqualTo(11)
-        assertThat(down.goalXInContent).isEqualTo(3_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(3_000L))
     }
 
     // =================================================================================
@@ -440,7 +440,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(empty.id)
         assertThat(down.cursor.charOffset).isEqualTo(0)
-        assertThat(down.goalXInContent).isEqualTo(1_000L)
+        assertThat(down.goalXInContent).isEqualTo(Emu(1_000L))
 
         // 원래 열 복귀 — 빈 문단에서 보존된 goal X(1,000, 원 col 1)를 다음 Down 에 넘기면
         // 다음 non-empty 문단에서 같은 열로 복귀한다.
@@ -552,6 +552,6 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.selection.anchor).isEqualTo(cursor)
         assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
         assertThat(result.selection.focus.charOffset).isEqualTo(2)
-        assertThat(result.goalXInContent).isEqualTo(2_000L)
+        assertThat(result.goalXInContent).isEqualTo(Emu(2_000L))
     }
 }

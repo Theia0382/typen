@@ -43,7 +43,7 @@ data class SimpleTextFormat(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float = TextFormat.DEFAULT_FONT_SIZE.value,
+    val fontSize: Pt = TextFormat.DEFAULT_FONT_SIZE,
     val fontFamily: com.starpiece.typen.document.FontFamily = com.starpiece.typen.document.FontFamily.SANS_SERIF,
     val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
@@ -61,7 +61,7 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = TextFormat.fontSizeToHalfPoints(Pt(fontSize)),
+            fontSize = TextFormat.fontSizeToHalfPoints(fontSize),
             color = color
         )
     }
@@ -80,7 +80,7 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = TextFormat.fontSizeFromHalfPoints(textFormat.fontSize).value,
+                fontSize = TextFormat.fontSizeFromHalfPoints(textFormat.fontSize),
                 color = textFormat.color
             )
         }

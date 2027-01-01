@@ -418,8 +418,8 @@ fun InsertTab(
             //   대상 적용이라 수용한다.
             //   Image 선택으로 패널이 전환되면 본 섹션이 composition 에서 떠나며 진행 중
             //   drag state 도 함께 소멸한다 — 전환 시 잔존 drag 없음.
-            var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
-            val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width.value
+            var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Pt?>(null) }
+            val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
             // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
             //   부르므로 바깥 래치가 취소를 먼저 관찰한다.
             val widthCancelLatch = rememberSystemPointerCancelLatch()
@@ -442,12 +442,12 @@ fun InsertTab(
             }
 
             Slider(
-                value = displayedWidth,
-                onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
+                value = displayedWidth.value,
+                onValueChange = { newWidth -> draggingWidth = Pt(newWidth) },  // 로컬만 — emit 0
                 onValueChangeFinished = {
                     if (!widthCancelLatch.takeCancelled()) {
                         draggingWidth?.let { width ->
-                            onShapeStyleChanged(currentShapeStyle.withLineWidth(Pt(snappedWidth(width))))  // commit 1회
+                            onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
                         }
                     }
                     draggingWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
@@ -650,8 +650,8 @@ private fun ImageBorderSection(
         // Shape 선 두께 Slider 와 동형: drag 중 emit 0, 손을 떼어 끝난 drag 의 onValueChangeFinished 에서 1회 commit.
         //   selectedImageStyle 을 remember key 로 사용 — 외부 base 변경(선택 해제/전환,
         //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
-        var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }
-        val displayedBorderWidth = draggingBorderWidth ?: borderLine.width.value
+        var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Pt?>(null) }
+        val displayedBorderWidth = draggingBorderWidth ?: borderLine.width
         // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다(선 두께 Slider 와 같은 래치).
         val borderWidthCancelLatch = rememberSystemPointerCancelLatch()
 
@@ -673,12 +673,12 @@ private fun ImageBorderSection(
         }
 
         Slider(
-            value = displayedBorderWidth,
-            onValueChange = { newWidth -> draggingBorderWidth = newWidth },  // 로컬만 — emit 0
+            value = displayedBorderWidth.value,
+            onValueChange = { newWidth -> draggingBorderWidth = Pt(newWidth) },  // 로컬만 — emit 0
             onValueChangeFinished = {
                 if (!borderWidthCancelLatch.takeCancelled()) {
                     draggingBorderWidth?.let { width ->
-                        onImageStyleChanged(selectedImageStyle.withBorderWidth(Pt(snappedWidth(width))))  // commit 1회
+                        onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
                     }
                 }
                 draggingBorderWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로

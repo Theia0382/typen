@@ -50,7 +50,6 @@ import com.starpiece.typen.core.ui.theme.TypenTheme
 import com.starpiece.typen.core.ui.util.editableFocusClaim
 import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -293,10 +292,10 @@ fun LayoutTab(
                     publish(
                         currentPageSettings.copy(
                             margins = PageMargins(
-                                left = Emu(leftEmu),
-                                top = Emu(topEmu),
-                                right = Emu(rightEmu),
-                                bottom = Emu(bottomEmu)
+                                left = leftEmu,
+                                top = topEmu,
+                                right = rightEmu,
+                                bottom = bottomEmu
                             ).clampedTo(currentPageSettings.pageSize)
                         )
                     )
@@ -409,7 +408,7 @@ internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings 
  * 파라미터일 뿐이며, 20mm 라는 제품 수치의 소유자는 이 파일이다.
  */
 internal fun PageSettings.withContentFloor(): PageSettings =
-    copy(margins = margins.clampedTo(pageSize, minContentEmu = Emu(MIN_CONTENT_EXTENT_EMU)))
+    copy(margins = margins.clampedTo(pageSize, minContentEmu = MIN_CONTENT_EXTENT_EMU))
 
 /** [MarginPreset] 4면을 [PageMargins] 로 조립 — [applyMarginPreset] 과 예고 술어가 공유한다. */
 private fun MarginPreset.toPageMargins(): PageMargins = PageMargins(
@@ -453,8 +452,8 @@ internal fun presetClampNotice(before: PageMargins, after: PageMargins): String?
     val horizontalChanged = before.left != after.left || before.right != after.right
     if (!verticalChanged && !horizontalChanged) return null
 
-    val verticalMm = formatMm(emuToMm(after.top.value))
-    val horizontalMm = formatMm(emuToMm(after.left.value))
+    val verticalMm = formatMm(emuToMm(after.top))
+    val horizontalMm = formatMm(emuToMm(after.left))
     return when {
         verticalChanged && horizontalChanged && verticalMm == horizontalMm ->
             "이 용지에선 상하·좌우 ${verticalMm}mm"
@@ -700,23 +699,23 @@ private fun MarginPresetDropdown(
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
-    onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit,
+    onMarginsChanged: (leftEmu: Emu, topEmu: Emu, rightEmu: Emu, bottomEmu: Emu) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit
 ) {
     val margins = currentPageSettings.margins
     val pageSize = currentPageSettings.pageSize
 
     val topState = remember(margins.top) {
-        TextFieldState(formatMm(emuToMm(margins.top.value)))
+        TextFieldState(formatMm(emuToMm(margins.top)))
     }
     val bottomState = remember(margins.bottom) {
-        TextFieldState(formatMm(emuToMm(margins.bottom.value)))
+        TextFieldState(formatMm(emuToMm(margins.bottom)))
     }
     val leftState = remember(margins.left) {
-        TextFieldState(formatMm(emuToMm(margins.left.value)))
+        TextFieldState(formatMm(emuToMm(margins.left)))
     }
     val rightState = remember(margins.right) {
-        TextFieldState(formatMm(emuToMm(margins.right.value)))
+        TextFieldState(formatMm(emuToMm(margins.right)))
     }
 
     val committedMargins = remember { mutableStateOf(margins) }
@@ -744,15 +743,15 @@ private fun MarginInputFields(
                     val base = committedMargins.value
                     // 무편집 gate — 용지 mm 필드와 동형. mount 시 무조건 1회
                     // 보고되는 focus 이벤트가 여백 4면에서 조용한 축소를 발행하지 않게 한다.
-                    if (topText == formatMm(emuToMm(base.top.value))) return@MmTextField
+                    if (topText == formatMm(emuToMm(base.top))) return@MmTextField
                     val emu = clampSingleMarginEmu(
-                        valueEmu = resolveCommittedEmu(parseMmToEmu(topText, base.top.value), base.top.value),
-                        oppositeEmu = base.bottom.value,
-                        pageDimensionEmu = pageSize.heightEmu.value
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(topText, base.top), base.top),
+                        oppositeEmu = base.bottom,
+                        pageDimensionEmu = pageSize.heightEmu
                     )
-                    committedMargins.value = base.copy(top = Emu(emu))
+                    committedMargins.value = base.copy(top = emu)
                     topState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
-                    onMarginsChanged(base.left.value, emu, base.right.value, base.bottom.value)
+                    onMarginsChanged(base.left, emu, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -763,15 +762,15 @@ private fun MarginInputFields(
                 onCommit = {
                     val bottomText = bottomState.text.toString()
                     val base = committedMargins.value
-                    if (bottomText == formatMm(emuToMm(base.bottom.value))) return@MmTextField
+                    if (bottomText == formatMm(emuToMm(base.bottom))) return@MmTextField
                     val emu = clampSingleMarginEmu(
-                        valueEmu = resolveCommittedEmu(parseMmToEmu(bottomText, base.bottom.value), base.bottom.value),
-                        oppositeEmu = base.top.value,
-                        pageDimensionEmu = pageSize.heightEmu.value
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(bottomText, base.bottom), base.bottom),
+                        oppositeEmu = base.top,
+                        pageDimensionEmu = pageSize.heightEmu
                     )
-                    committedMargins.value = base.copy(bottom = Emu(emu))
+                    committedMargins.value = base.copy(bottom = emu)
                     bottomState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
-                    onMarginsChanged(base.left.value, base.top.value, base.right.value, emu)
+                    onMarginsChanged(base.left, base.top, base.right, emu)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -787,15 +786,15 @@ private fun MarginInputFields(
                 onCommit = {
                     val leftText = leftState.text.toString()
                     val base = committedMargins.value
-                    if (leftText == formatMm(emuToMm(base.left.value))) return@MmTextField
+                    if (leftText == formatMm(emuToMm(base.left))) return@MmTextField
                     val emu = clampSingleMarginEmu(
-                        valueEmu = resolveCommittedEmu(parseMmToEmu(leftText, base.left.value), base.left.value),
-                        oppositeEmu = base.right.value,
-                        pageDimensionEmu = pageSize.widthEmu.value
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(leftText, base.left), base.left),
+                        oppositeEmu = base.right,
+                        pageDimensionEmu = pageSize.widthEmu
                     )
-                    committedMargins.value = base.copy(left = Emu(emu))
+                    committedMargins.value = base.copy(left = emu)
                     leftState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
-                    onMarginsChanged(emu, base.top.value, base.right.value, base.bottom.value)
+                    onMarginsChanged(emu, base.top, base.right, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -806,15 +805,15 @@ private fun MarginInputFields(
                 onCommit = {
                     val rightText = rightState.text.toString()
                     val base = committedMargins.value
-                    if (rightText == formatMm(emuToMm(base.right.value))) return@MmTextField
+                    if (rightText == formatMm(emuToMm(base.right))) return@MmTextField
                     val emu = clampSingleMarginEmu(
-                        valueEmu = resolveCommittedEmu(parseMmToEmu(rightText, base.right.value), base.right.value),
-                        oppositeEmu = base.left.value,
-                        pageDimensionEmu = pageSize.widthEmu.value
+                        valueEmu = resolveCommittedEmu(parseMmToEmu(rightText, base.right), base.right),
+                        oppositeEmu = base.left,
+                        pageDimensionEmu = pageSize.widthEmu
                     )
-                    committedMargins.value = base.copy(right = Emu(emu))
+                    committedMargins.value = base.copy(right = emu)
                     rightState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
-                    onMarginsChanged(base.left.value, base.top.value, emu, base.bottom.value)
+                    onMarginsChanged(base.left, base.top, emu, base.bottom)
                 },
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
@@ -856,10 +855,10 @@ private fun PageSizeInputFields(
     val pageSize = currentPageSettings.pageSize
 
     val widthState = remember(pageSize.widthEmu) {
-        TextFieldState(formatMm(emuToMm(pageSize.widthEmu.value)))
+        TextFieldState(formatMm(emuToMm(pageSize.widthEmu)))
     }
     val heightState = remember(pageSize.heightEmu) {
-        TextFieldState(formatMm(emuToMm(pageSize.heightEmu.value)))
+        TextFieldState(formatMm(emuToMm(pageSize.heightEmu)))
     }
 
     val committedPageSize = remember { mutableStateOf(pageSize) }
@@ -881,11 +880,11 @@ private fun PageSizeInputFields(
             onCommit = {
                 val widthText = widthState.text.toString()
                 val base = committedPageSize.value
-                if (widthText == formatMm(emuToMm(base.widthEmu.value))) return@MmTextField
+                if (widthText == formatMm(emuToMm(base.widthEmu))) return@MmTextField
                 val emu = clampPageDimensionEmu(
-                    resolveCommittedEmu(parseMmToEmu(widthText, base.widthEmu.value), base.widthEmu.value)
+                    resolveCommittedEmu(parseMmToEmu(widthText, base.widthEmu), base.widthEmu)
                 )
-                val next = base.copy(widthEmu = Emu(emu))
+                val next = base.copy(widthEmu = emu)
                 committedPageSize.value = next
                 widthState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                 onPageSizeChanged(next)
@@ -899,11 +898,11 @@ private fun PageSizeInputFields(
             onCommit = {
                 val heightText = heightState.text.toString()
                 val base = committedPageSize.value
-                if (heightText == formatMm(emuToMm(base.heightEmu.value))) return@MmTextField
+                if (heightText == formatMm(emuToMm(base.heightEmu))) return@MmTextField
                 val emu = clampPageDimensionEmu(
-                    resolveCommittedEmu(parseMmToEmu(heightText, base.heightEmu.value), base.heightEmu.value)
+                    resolveCommittedEmu(parseMmToEmu(heightText, base.heightEmu), base.heightEmu)
                 )
-                val next = base.copy(heightEmu = Emu(emu))
+                val next = base.copy(heightEmu = emu)
                 committedPageSize.value = next
                 heightState.setTextAndPlaceCursorAtEnd(formatMm(emuToMm(emu)))
                 onPageSizeChanged(next)
@@ -1042,13 +1041,13 @@ private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
  * [Emu.PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
  */
 private val EMU_PER_MM_LONG: Long = Emu.PER_MM.toLong()
-private const val MIN_MARGIN_EMU: Long = 0L
+private val MIN_MARGIN_EMU: Emu = Emu.ZERO
 
 /**
  * mm 필드 입력 상한 (100mm). [EMU_PER_MM_LONG] 이 컴파일 타임 상수가 아니게 되어
  * 본 선언도 `const` 를 유지할 수 없다 — 초기화식이 비-const 표현이면 `const val` 요건이 깨진다.
  */
-private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
+private val MAX_MARGIN_EMU: Emu = Emu(100L * EMU_PER_MM_LONG)  // 100mm
 
 /**
  * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 100mm(editor Spec §26.4). 가장 넓은 기본
@@ -1057,24 +1056,24 @@ private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
  * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([Emu.PER_PT]
  * 이상)도 같은 파일이 봉인한다.
  */
-internal val MIN_PAGE_DIMENSION_EMU: Long = 100L * EMU_PER_MM_LONG // 3,600,000
+internal val MIN_PAGE_DIMENSION_EMU: Emu = Emu(100L * EMU_PER_MM_LONG) // 3,600,000
 
 /**
  * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,500mm. 사용자가 지정한 라운드 넘버이며,
  * ISO 216 기준으로 B0 긴 변(1,414mm)을 품고 2A0(1,682mm)은 품지 않는 위치다. UI 입력 범위일 뿐
  * domain 이 강제하는 상한은 아니다 — 로드되는 문서의 용지는 이 값을 넘을 수 있다.
  */
-internal val MAX_PAGE_DIMENSION_EMU: Long = 1_500L * EMU_PER_MM_LONG // 54,000,000
+internal val MAX_PAGE_DIMENSION_EMU: Emu = Emu(1_500L * EMU_PER_MM_LONG) // 54,000,000
 
 /**
  * 여백 접기의 본문 하한 — 가로·세로 각각 20mm(editor Spec §26.4). [PageMargins.clampedTo]
  * 의 minContentEmu 로 주입되는 유일한 제품 수치이며, 이 값의 소유자는 이 파일 하나다.
  */
-internal val MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG // 720,000
+internal val MIN_CONTENT_EXTENT_EMU: Emu = Emu(20L * EMU_PER_MM_LONG) // 720,000
 
-private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
+private fun emuToMm(emu: Emu): Float = emu.value.toFloat() / EMU_PER_MM_LONG.toFloat()
 
-private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
+private fun mmToEmu(mm: Float): Emu = Emu((mm * EMU_PER_MM_LONG.toFloat()).toLong())
 
 /**
  * mm 값을 필드 표시 문자열로 포맷한다 — 소수점 표기는 [Locale.ROOT] 로 고정한다.
@@ -1100,7 +1099,7 @@ private fun formatMm(mm: Float): String {
  * `internal` 가시성은 [resolveCommittedEmu]·[clampSingleMarginEmu] 와 같은 이유(모듈
  * 단위 테스트의 직접 호출 오라클)다.
  */
-internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
+internal fun parseMmToEmu(text: String, fallbackEmu: Emu): Emu {
     val mm = text.toFloatOrNull() ?: return fallbackEmu
     if (mm < 0f) return fallbackEmu
     return mmToEmu(mm)
@@ -1110,7 +1109,7 @@ internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
  * 용지 폭·높이 mm 커밋 값을 [MIN_PAGE_DIMENSION_EMU]·[MAX_PAGE_DIMENSION_EMU] 범위로
  * clamp 한다 — UI 입력 상한이며, 로드 경로(손편집 `.typen`)은 강제하지 않는다.
  */
-internal fun clampPageDimensionEmu(valueEmu: Long): Long =
+internal fun clampPageDimensionEmu(valueEmu: Emu): Emu =
     valueEmu.coerceIn(MIN_PAGE_DIMENSION_EMU, MAX_PAGE_DIMENSION_EMU)
 
 /**
@@ -1126,8 +1125,8 @@ internal fun clampPageDimensionEmu(valueEmu: Long): Long =
  * @param currentEmu commit 직전 기준값 (드리프트 판정의 원점)
  * @return `|parsedEmu - currentEmu| <= 1` 이면 [currentEmu](항등 보존), 아니면 [parsedEmu]
  */
-internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
-    if (abs(parsedEmu - currentEmu) <= 1L) currentEmu else parsedEmu
+internal fun resolveCommittedEmu(parsedEmu: Emu, currentEmu: Emu): Emu =
+    if ((parsedEmu - currentEmu).abs() <= Emu(1L)) currentEmu else parsedEmu
 
 /**
  * (i) 단일 면 편집용 보조 clamp — 본문 하한([MIN_CONTENT_EXTENT_EMU], 20mm)을 편집 면의
@@ -1149,8 +1148,8 @@ internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
  * @param pageDimensionEmu 같은 축의 실효 치수 (EMU — 폭이면 [PageSize.widthEmu],
  *   높이면 [PageSize.heightEmu])
  */
-internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
-    val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - MIN_CONTENT_EXTENT_EMU)
+internal fun clampSingleMarginEmu(valueEmu: Emu, oppositeEmu: Emu, pageDimensionEmu: Emu): Emu {
+    val upperBound = Emu.min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - MIN_CONTENT_EXTENT_EMU)
         .coerceAtLeast(MIN_MARGIN_EMU)
     return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
 }

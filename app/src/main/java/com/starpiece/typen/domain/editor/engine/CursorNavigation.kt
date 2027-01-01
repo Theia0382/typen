@@ -154,7 +154,7 @@ internal class CursorNavigation(
      * [goalXInContent] 는 [MoveDirection.Up] / [MoveDirection.Down] 해상 결과에서만 non-null 이며
      * (캡처 또는 clamp 후 보존값), 그 외 방향 / [CursorTarget.Coordinate] 는 항상 `null` 이다.
      */
-    private data class ResolvedTarget(val cursor: Cursor, val goalXInContent: Long? = null)
+    private data class ResolvedTarget(val cursor: Cursor, val goalXInContent: Emu? = null)
 
     /**
      * [CursorTarget] → 새 [Cursor] + goal X 매핑.
@@ -220,7 +220,7 @@ internal class CursorNavigation(
         cursor: Cursor,
         direction: MoveDirection,
         granularity: MoveGranularity,
-        goalXInContent: Long?
+        goalXInContent: Emu?
     ): ResolvedTarget? = when (direction) {
         MoveDirection.Left -> resolveLeftDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
         MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
@@ -305,7 +305,7 @@ internal class CursorNavigation(
         cursor: Cursor,
         direction: VerticalDirection,
         granularity: MoveGranularity,
-        goalXInContent: Long?
+        goalXInContent: Emu?
     ): ResolvedTarget? {
         if (granularity != MoveGranularity.Line) return null
         val location = layoutEngine().locateVisualLine(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
@@ -317,14 +317,14 @@ internal class CursorNavigation(
             )
             return null
         }
-        val goalX = goalXInContent ?: location.xInContent.value
+        val goalX = goalXInContent ?: location.xInContent
         val neighbor = layoutEngine().resolveVerticalNeighbor(
             document = document,
             paragraphId = cursor.paragraphId,
             charOffset = cursor.charOffset,
             affinity = cursor.affinity,
             direction = direction,
-            goalXInContent = Emu(goalX)
+            goalXInContent = goalX
         )
         // clamp 갈래(neighbor null, 문서 끝)는 현재 라인의 시작(Up, Downstream 고정) /
         // I-EE8 상한(Down, 그 자리의 압축 affinity)으로 착지한다 — ADR-0108·ADR-0106.
@@ -345,7 +345,7 @@ internal class CursorNavigation(
             "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
                 "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset},aff=${newCursor.affinity}) " +
                 "line=$landedLineIndex neighbor=${if (neighbor != null) "hit" else "null(clamp)"} " +
-                "goalX=$goalX engine=${identityHex(layoutEngine())}"
+                "goalX=${goalX.value} engine=${identityHex(layoutEngine())}"
         )
         return ResolvedTarget(newCursor, goalX)
     }

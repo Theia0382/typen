@@ -129,8 +129,8 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(localHit).isNotNull()
         assertThat(localHit!!.pageId).isEqualTo(document.pages[1].id)
@@ -147,8 +147,8 @@ class ContentGlobalEmuConversionTest : BaseTest() {
             screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(inverseGlobal).isNotNull()
 

@@ -103,6 +103,8 @@ import com.starpiece.typen.presentation.compose.screens.model.BundleMenuAction
 import com.starpiece.typen.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.viewport.ScreenDensity
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Emu
 
 /**
  * 편집 캔버스 · 뷰포트 중재기의 DEBUG 로그 태그 — 실기기 검증의 로그 앵커(caret 해상 · 뷰포트 writer 기록 · 이탈 캡처)가 이 태그로
@@ -741,11 +743,12 @@ internal fun EditorCanvas(
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content origin 배치(안 Canvas ·
     //   content-anchored sub-Box) size 의 인자 source (원값 — 좌표·pan·컬링이 그대로 소비).
     //   [ViewportCalculator.getPageViewports] 본문 안 동일 누적과 SSoT 정합 (DRY).
+    //   remember 는 제네릭이라 값 타입을 감싼다 — 원시 px 수로 담는다.
     val cumulativeContentHeightPx = remember(document, dpi, appliedAxis) {
-        viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
+        viewportCalculator.computeCumulativeContentHeightPx(document, dpi).value
     }
     val cumulativeContentWidthPx = remember(document, dpi, appliedAxis) {
-        viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+        viewportCalculator.computeCumulativeContentWidthPx(document, dpi).value
     }
 
     // fit 상자 (상하 = 문서 최대 폭 × 첫 page 높이, 좌우 = 첫 page 폭 × 문서 최대 높이) —
@@ -1065,8 +1068,8 @@ internal fun EditorCanvas(
             //   pivot (layer-local px = viewport 중앙) 과 동일 화면점을 screenToContent inverse 에서
             //   재사용한다 (forward/inverse 동일 SSoT, round-trip 정합. closure stale capture
             //   차단을 위해 lambda fresh read).
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize).y) },
             dpi = dpi,
             // 가장자리 자동 스크롤 tick 의 Δt 시각 소스 — 포인터 이벤트 시각축의 시계
             //   (프로덕션 SystemClock.uptimeMillis, 테스트 하네스는 mainClock 을 provide).
@@ -1336,12 +1339,12 @@ private fun SelectedElementContextMenuHost(
         //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
         //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
         val menuTopGapEmu = TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+            screenPx = Px(with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
         val menuBottomGapEmu = TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+            screenPx = Px(with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
@@ -1357,8 +1360,8 @@ private fun SelectedElementContextMenuHost(
             anchor = anchorEmu,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         val anchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
             document = document,
@@ -1366,8 +1369,8 @@ private fun SelectedElementContextMenuHost(
             anchor = anchorBottomEmu,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         if (anchorScreenPx != null && anchorBottomScreenPx != null) {
             SelectedElementContextMenu(
@@ -1423,27 +1426,27 @@ internal fun BundleContextMenuHost(
     val rect = boundsState.value ?: return
     val density = LocalDensity.current
     val gapEmu = TransformState.screenLengthToPageLocalEmu(
-        screenPx = with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() },
+        screenPx = Px(with(density) { ElementHandleMetrics.MENU_GAP_MARGIN_DP.dp.toPx() }),
         scale = transformState().scale,
         dpi = dpi
     )
     val top = inputCoordinateResolver.pageLocalEmuToScreenPx(
         document = document,
         pageId = owner,
-        anchor = PointEMU(rect.centerX, rect.top - gapEmu),
+        anchor = PointEMU(rect.centerX, rect.top - gapEmu.value),
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     ) ?: return
     val bottom = inputCoordinateResolver.pageLocalEmuToScreenPx(
         document = document,
         pageId = owner,
-        anchor = PointEMU(rect.centerX, rect.bottom + gapEmu),
+        anchor = PointEMU(rect.centerX, rect.bottom + gapEmu.value),
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     )
     BundleContextMenu(anchorScreenPx = top, anchorBottomScreenPx = bottom, onAction = onAction, onDismiss = onDismiss)
 }
@@ -1466,8 +1469,8 @@ private fun LassoPasteMenuHost(
         anchor = at.point,
         dpi = dpi,
         transformStateProvider = transformState,
-        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+        transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+        transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
     ) ?: return
     LassoPasteMenu(anchorScreenPx = anchor, onPaste = onPaste, onDismiss = onDismiss)
 }
@@ -1521,11 +1524,11 @@ private fun TextContextMenuHost(
     //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
     val textMenuBottomClearanceEmu = when (request) {
         TextContextMenuRequest.Selection -> TransformState.screenLengthToPageLocalEmu(
-            screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+            screenPx = Px(with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() }),
             scale = transformState().scale,
             dpi = dpi
         )
-        TextContextMenuRequest.Caret -> 0L
+        TextContextMenuRequest.Caret -> Emu.ZERO
     }
     val textMenuAnchors = textContextMenuAnchors(textMenuRects, textMenuBottomClearanceEmu)
     if (textMenuAnchors != null &&
@@ -1536,8 +1539,8 @@ private fun TextContextMenuHost(
                 anchor = point,
                 dpi = dpi,
                 transformStateProvider = transformState,
-                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+                transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+                transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
             )
         }
     ) {
@@ -1548,8 +1551,8 @@ private fun TextContextMenuHost(
             anchor = topAnchor.point,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
             document = document,
@@ -1557,8 +1560,8 @@ private fun TextContextMenuHost(
             anchor = bottomAnchor.point,
             dpi = dpi,
             transformStateProvider = transformState,
-            transformOriginScreenXProvider = { ViewportPivot.center(viewportSize()).x },
-            transformOriginScreenYProvider = { ViewportPivot.center(viewportSize()).y }
+            transformOriginScreenXProvider = { Px(ViewportPivot.center(viewportSize()).x) },
+            transformOriginScreenYProvider = { Px(ViewportPivot.center(viewportSize()).y) }
         )
         if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
             TextContextMenu(

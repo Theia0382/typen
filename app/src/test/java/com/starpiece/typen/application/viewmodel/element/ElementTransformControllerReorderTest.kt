@@ -47,6 +47,7 @@ import com.starpiece.typen.document.model.domain.testing.testStroke
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * [ElementTransformController.enabledReorders] / [ElementTransformController.reorder] 단위 테스트.
@@ -169,7 +170,7 @@ class ElementTransformControllerReorderTest : BaseTest() {
         controller.select(s1.id)
 
         controller.beginTransform()
-        controller.move(100, 100)
+        controller.move(Emu(100L), Emu(100L))
         advanceUntilIdle()
 
         assertEquals(emptySet<OverlayReorder>(), controller.enabledReorders.value)
@@ -232,7 +233,7 @@ class ElementTransformControllerReorderTest : BaseTest() {
         val controller = newShapeController(backgroundScope)
         controller.select(s1.id)
         controller.beginTransform()
-        controller.move(100, 100)
+        controller.move(Emu(100L), Emu(100L))
 
         controller.reorder(OverlayReorder.FORWARD)
 

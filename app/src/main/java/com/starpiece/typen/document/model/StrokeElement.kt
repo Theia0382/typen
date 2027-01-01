@@ -244,7 +244,7 @@ class StrokeElement(
         val ys = LongArray(n) { origin.y + lod.y(it) }
         val delta = ceil(
             1.01 * max(
-                Px(StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX).toEmu(Px.MIN_DPI).value.toDouble(),
+                StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX.toEmu(Px.MIN_DPI).value.toDouble(),
                 StrokeCurveGeometry.HALF_WIDTH_DISTANCE_RATIO.toDouble() * h.value
             )
         )

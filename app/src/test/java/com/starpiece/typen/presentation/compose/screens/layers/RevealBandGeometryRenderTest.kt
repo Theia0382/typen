@@ -255,7 +255,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
-        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, Pt(6f)) }
         assertThat(elementSlot.captured.style.fillStyle.alpha).isEqualTo(38)
     }
 
@@ -364,7 +364,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
-        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, Pt(6f)) }
         verify(exactly = 0) { canvas.drawPath(any(), any()) }
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
 
@@ -479,12 +479,12 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
-        assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
+        assertThat(REVEAL_GLOW_MARGIN_PT.value).isEqualTo(6f)
         // 획 8 = baseWidth(2) + 여유(6) — 획은 이 합을 선 폭으로 면 경로를 펼치므로, 두 값의 합이 펜 획 글로우 면
         // 경로의 bounds 리터럴(RevealGlowFillPathTest — 반폭 4 px @ dpi 72)로 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
         // 렌더러가 두께로 합성한다(L-A0·L-A1 의 8.0, ShapeRendererImplStrokeWidthMarginTest) — 스타일
         // 사본은 원본 폭을 그대로 옮길 뿐이다(L-S2).
-        assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
+        assertThat(2f + REVEAL_GLOW_MARGIN_PT.value).isEqualTo(8f)
     }
 
     // =================================================================================
@@ -604,7 +604,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
-        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, Pt(6f)) }
         assertThat(elementSlot.captured.transform.offsetX.value).isEqualTo(-254_000L)
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
@@ -641,7 +641,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 1) { canvas.drawRect(37f, 500f, 47f, 520f, any()) }
         verify(exactly = 3) { canvas.translate(37f, 500f) }
         verify(exactly = 0) { canvas.translate(0f, any()) }
-        verify(exactly = 1) { shapeRenderer.render(canvas, any(), mediaContext, 6f) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, any(), mediaContext, Pt(6f)) }
     }
 
     /**

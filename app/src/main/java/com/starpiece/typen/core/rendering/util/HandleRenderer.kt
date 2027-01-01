@@ -151,8 +151,8 @@ class HandleRenderer {
         includeEdgeMidpoints: Boolean
     ) {
         // 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
-        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
-        boundsBorderPaint.strokeWidth = chrome.boundsBorderStrokeWidthPx
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx.value
+        boundsBorderPaint.strokeWidth = chrome.boundsBorderStrokeWidthPx.value
 
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
@@ -169,7 +169,7 @@ class HandleRenderer {
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
-            val handles = HandlePosition.boundsHandlePositions(bounds, Emu(chrome.rotationHandleOffsetEmu), includeEdgeMidpoints)
+            val handles = HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu, includeEdgeMidpoints)
             for ((_, point) in handles) {
                 renderHandleCircle(
                     canvas,
@@ -192,11 +192,11 @@ class HandleRenderer {
      * @param chrome 표시 시점 배율로 역보정된 반지름 · 테두리 두께.
      */
     fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome) {
-        handlePaint.strokeWidth = chrome.handleStrokeWidthPx
+        handlePaint.strokeWidth = chrome.handleStrokeWidthPx.value
         // 흰색 채우기 원 (배경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handleFillPaint)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx.value, handleFillPaint)
         // 파란색 테두리 원 (전경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx, handlePaint)
+        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx.value, handlePaint)
     }
 
     /**

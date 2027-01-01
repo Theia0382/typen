@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.document.Px
 
 /**
  * [PageChromePainter] — 편집 화면 전용 페이지 테두리의 화소 결과와 [PageChromeStyle] 값.
@@ -44,7 +45,7 @@ class PageChromePainterTest : BaseTest() {
 
     @Test
     fun `시각 값은 테두리 화면 1 px · #DDDDDD 다`() {
-        assertThat(PageChromeStyle.BORDER_SCREEN_PX).isEqualTo(1f)
+        assertThat(PageChromeStyle.BORDER_SCREEN_PX).isEqualTo(Px(1f))
         assertThat(PageChromeStyle.BORDER_COLOR).isEqualTo(0xFFDDDDDD.toInt())
     }
 

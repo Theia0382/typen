@@ -606,7 +606,7 @@ class ViewportManagerTest : BaseTest() {
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
             Px.DEFAULT_DPI
-        )
+        ).value
         val expectedMaxOffsetY = 5131.4961f
 
         val constrained = viewportManager.constrainTransform(
@@ -704,7 +704,7 @@ class ViewportManagerTest : BaseTest() {
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
             Px.DEFAULT_DPI
-        )
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -770,7 +770,7 @@ class ViewportManagerTest : BaseTest() {
         val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document,
             Px.DEFAULT_DPI
-        )
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -799,7 +799,7 @@ class ViewportManagerTest : BaseTest() {
         val crossExtentPx = viewportManager.computeCumulativeContentWidthPx(
             document,
             Px.DEFAULT_DPI
-        )
+        ).value
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -832,7 +832,7 @@ class ViewportManagerTest : BaseTest() {
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
 
         val diff = kotlin.math.abs(result - expectedHeightPx)
         assertThat(diff).isLessThan(1f)
@@ -849,7 +849,7 @@ class ViewportManagerTest : BaseTest() {
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
 
         val diff = kotlin.math.abs(result - (singlePageHeightPx * 2f + 9.448819f))
         assertThat(diff).isLessThan(1f)
@@ -869,7 +869,7 @@ class ViewportManagerTest : BaseTest() {
         val result = viewportManager.computeCumulativeContentHeightPx(
             document = emptyDocument,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
 
         assertThat(result).isEqualTo(0f)
     }
@@ -911,7 +911,7 @@ class ViewportManagerTest : BaseTest() {
         val cumulative = viewportManager.computeCumulativeContentHeightPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
 
         assertThat(kotlin.math.abs(firstPage - singlePageHeightPx)).isLessThan(1f)
         // 단일 첫 페이지 ≠ cumulative (멀티페이지에서 명시적 분리) — cumulative = 2 × 첫 페이지 + 간격 9.448819.
@@ -959,7 +959,7 @@ class ViewportManagerTest : BaseTest() {
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(
             document = document,
             dpi = Px.DEFAULT_DPI
@@ -1045,7 +1045,7 @@ class ViewportManagerTest : BaseTest() {
             val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
                 document = document,
                 dpi = dpi
-            )
+            ).value
             val firstPageHeightPx = viewportManager.computeFitBoxPx(
                 document = document,
                 dpi = dpi
@@ -1090,7 +1090,7 @@ class ViewportManagerTest : BaseTest() {
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
         val firstPageHeightPx = viewportManager.computeFitBoxPx(
             document = document,
             dpi = Px.DEFAULT_DPI
@@ -1188,7 +1188,7 @@ class ViewportManagerTest : BaseTest() {
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
             switchedDocument,
             Px.DEFAULT_DPI
-        )
+        ).value
         val centeredOnSwitch = if (
             viewportSize.width > 0 &&
             contentWidthPx > 0f &&
@@ -1512,7 +1512,7 @@ class ViewportManagerTest : BaseTest() {
         val crossExtentPx = viewportManager.computeCumulativeContentWidthPx(
             document = document,
             dpi = Px.DEFAULT_DPI
-        )
+        ).value
         val expected = TransformState.segmentCenterOffset(
             segmentStartPx = 0f,
             segmentLengthPx = crossExtentPx,
@@ -2240,8 +2240,8 @@ class ViewportManagerTest : BaseTest() {
                 screenY = screenY,
                 dpi = dpi,
                 transformStateProvider = { state },
-                transformOriginScreenXProvider = { px },
-                transformOriginScreenYProvider = { py }
+                transformOriginScreenXProvider = { Px(px) },
+                transformOriginScreenYProvider = { Px(py) }
             )
 
             assertThat(hit).isNotNull()
@@ -2279,8 +2279,8 @@ class ViewportManagerTest : BaseTest() {
             screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { px },
-            transformOriginScreenYProvider = { py }
+            transformOriginScreenXProvider = { Px(px) },
+            transformOriginScreenYProvider = { Px(py) }
         )
         // 잘못된 0 pivot 공급: 타겟에서 벗어남.
         val wrong = viewportManager.screenPixelToPageLocalEMU(
@@ -2289,8 +2289,8 @@ class ViewportManagerTest : BaseTest() {
             screenY = screenY,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
+            transformOriginScreenXProvider = { Px(0f) },
+            transformOriginScreenYProvider = { Px(0f) }
         )
 
         assertThat(correct).isNotNull()
@@ -2326,7 +2326,7 @@ class ViewportManagerTest : BaseTest() {
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = viewportSize,
             dpi = Px.DEFAULT_DPI
         )
@@ -2356,7 +2356,7 @@ class ViewportManagerTest : BaseTest() {
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 700f,
+            previousCrossExtentPx = Px(700f),
             viewportSize = viewportSize,
             dpi = Px.DEFAULT_DPI
         )
@@ -2386,7 +2386,7 @@ class ViewportManagerTest : BaseTest() {
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = viewportSize,
             dpi = Px.DEFAULT_DPI
         )
@@ -2412,12 +2412,12 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 1000, height = 1200)
         val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
         val unchangedWidthPx =
-            viewportManager.computeCumulativeContentWidthPx(document, Px.DEFAULT_DPI)
+            viewportManager.computeCumulativeContentWidthPx(document, Px.DEFAULT_DPI).value
 
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = unchangedWidthPx,
+            previousCrossExtentPx = Px(unchangedWidthPx),
             viewportSize = viewportSize,
             dpi = Px.DEFAULT_DPI
         )
@@ -2440,7 +2440,7 @@ class ViewportManagerTest : BaseTest() {
         val kept = viewportManager.constrainTransformKeepingCenterAxis(
             document = document,
             transformState = input,
-            previousCrossExtentPx = 6_000f,
+            previousCrossExtentPx = Px(6_000f),
             viewportSize = IntSize(width = 0, height = 1200),
             dpi = Px.DEFAULT_DPI
         )

@@ -3,6 +3,8 @@ package com.starpiece.typen.viewport
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.viewport.TransformState
 import org.junit.Test
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Emu
 
 /**
  * [TransformState.screenLengthToContentPx] · [TransformState.screenLengthToPageLocalEmu] 순수 단위 가드. 기대값은 사전 손계산으로 확정한 리터럴이다 —
@@ -30,21 +32,21 @@ class TransformStateScreenLengthTest {
      */
     @Test
     fun `content length scales inversely with zoom`() {
-        assertThat(TransformState.screenLengthToContentPx(screenLength = 24f, scale = 1f)).isEqualTo(24f)
-        assertThat(TransformState.screenLengthToContentPx(screenLength = 24f, scale = 2f)).isEqualTo(12f)
-        assertThat(TransformState.screenLengthToContentPx(screenLength = 24f, scale = 0.25f)).isEqualTo(96f)
+        assertThat(TransformState.screenLengthToContentPx(screenLength = Px(24f), scale = 1f)).isEqualTo(Px(24f))
+        assertThat(TransformState.screenLengthToContentPx(screenLength = Px(24f), scale = 2f)).isEqualTo(Px(12f))
+        assertThat(TransformState.screenLengthToContentPx(screenLength = Px(24f), scale = 0.25f)).isEqualTo(Px(96f))
     }
 
     /** content px 환산도 배율 0 이하를 인자 계약 위반으로 거부한다. */
     @Test(expected = IllegalArgumentException::class)
     fun `content length rejects zero scale`() {
-        TransformState.screenLengthToContentPx(screenLength = 24f, scale = 0f)
+        TransformState.screenLengthToContentPx(screenLength = Px(24f), scale = 0f)
     }
 
     /** 음수 배율도 거부한다. */
     @Test(expected = IllegalArgumentException::class)
     fun `content length rejects negative scale`() {
-        TransformState.screenLengthToContentPx(screenLength = 24f, scale = -1f)
+        TransformState.screenLengthToContentPx(screenLength = Px(24f), scale = -1f)
     }
 
     /**
@@ -57,17 +59,17 @@ class TransformStateScreenLengthTest {
      */
     @Test
     fun `screen length emu scales inversely with zoom and is density invariant`() {
-        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = 29f, scale = 1f, dpi = 160f))
-            .isEqualTo(165_735L)
-        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = 29f, scale = 0.5f, dpi = 160f))
-            .isEqualTo(331_470L)
-        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = 58f, scale = 1f, dpi = 320f))
-            .isEqualTo(165_735L)
+        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = Px(29f), scale = 1f, dpi = 160f))
+            .isEqualTo(Emu(165_735L))
+        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = Px(29f), scale = 0.5f, dpi = 160f))
+            .isEqualTo(Emu(331_470L))
+        assertThat(TransformState.screenLengthToPageLocalEmu(screenPx = Px(58f), scale = 1f, dpi = 320f))
+            .isEqualTo(Emu(165_735L))
     }
 
     /** 배율 0 이하는 인자 계약 위반. */
     @Test(expected = IllegalArgumentException::class)
     fun `non-positive scale is rejected`() {
-        TransformState.screenLengthToPageLocalEmu(screenPx = 29f, scale = 0f, dpi = 160f)
+        TransformState.screenLengthToPageLocalEmu(screenPx = Px(29f), scale = 0f, dpi = 160f)
     }
 }

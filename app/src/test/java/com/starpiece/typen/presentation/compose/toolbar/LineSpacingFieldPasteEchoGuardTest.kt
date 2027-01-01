@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * HOME 탭 줄 간격 칸의 붙여넣기 되울림 — 붙여넣기 직후 같은 UI 스레드 차례(재구성 전)에 IME 편집 명령이 와도
@@ -54,7 +55,7 @@ class LineSpacingFieldPasteEchoGuardTest : BaseTest() {
                     isItalic = false,
                     isUnderline = false,
                     isStrikethrough = false,
-                    currentFontSize = 12f,
+                    currentFontSize = Pt(12f),
                     currentColor = 0xFF000000.toInt(),
                     customStartColor = 0xFF000000.toInt(),
                     onFormatToggled = { _, _ -> },

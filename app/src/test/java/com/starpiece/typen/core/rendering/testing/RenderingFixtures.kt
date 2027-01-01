@@ -52,6 +52,7 @@ import com.starpiece.typen.core.rendering.ResolvedHandleChrome
 import com.starpiece.typen.core.rendering.ShapeRenderer
 import com.starpiece.typen.core.rendering.StrokeRenderer
 import com.starpiece.typen.core.rendering.TextRenderer
+import com.starpiece.typen.document.Pt
 
 /**
  * RenderingFixtures.
@@ -400,7 +401,7 @@ object RenderingFixtures {
             canvas: Canvas,
             element: ShapeElement,
             mediaContext: RenderMediaContext,
-            strokeWidthMarginPt: Float
+            strokeWidthMarginPt: Pt
         ) {
             callCount++
             callHistory.add(element)

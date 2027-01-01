@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Px
 
 /**
  * 커밋 pivot 규약 실측 (AC2 제약3) — crop 편집 프리뷰([ImageRendererImpl.renderCropPreview])와
@@ -86,7 +87,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     private val dpi = 160f
 
     /** 본 파일의 오라클(pivot 정합)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     /** off-center crop (cw = ch = 0.4, 정중앙 아님). */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)

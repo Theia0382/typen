@@ -3,6 +3,8 @@ package com.starpiece.typen.core.rendering.testing
 import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.core.rendering.CropDim
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
  * crop 미리보기 테스트 공용 입력 — 미리보기 본체 위치 · 변환을 재는 테스트가 회전 핸들 · dim 값과 무관할 때 넘긴다.
@@ -14,10 +16,10 @@ object CropPreviewInputs {
 
     /** 회전 핸들 규격 — 반지름 8 px · 테두리 2 px · 선택 테두리 1.5 px · 회전 오프셋 228,600 EMU(160 dpi 에서 40 px). */
     fun handleChrome(): ResolvedHandleChrome = ResolvedHandleChrome(
-        handleRadiusPx = 8f,
-        handleStrokeWidthPx = 2f,
-        boundsBorderStrokeWidthPx = 1.5f,
-        rotationHandleOffsetEmu = 228_600L
+        handleRadiusPx = Px(8f),
+        handleStrokeWidthPx = Px(2f),
+        boundsBorderStrokeWidthPx = Px(1.5f),
+        rotationHandleOffsetEmu = Emu(228_600L)
     )
 
     /** 2단계 dim 색 — 검정 alpha 0.5. */

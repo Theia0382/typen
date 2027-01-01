@@ -3,6 +3,8 @@ package com.starpiece.typen.domain.handwriting.model
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Emu
 
 /**
  * [EraserSize] — 지우개 크기 값에서 반경 · 지름 · 필압 반경을 내는 산식.
@@ -22,35 +24,35 @@ class EraserSizeTest : BaseTest() {
 
     @Test
     fun `G1-1a radius is twice the size value`() {
-        assertThat(EraserSize.radiusPt(15f)).isEqualTo(30f)
+        assertThat(EraserSize.radiusPt(Pt(15f))).isEqualTo(Pt(30f))
     }
 
     @Test
     fun `G1-1b diameter label spans 4 to 80 pt and is 60 pt at the default size`() {
-        assertThat(EraserSize.diameterPt(15f)).isEqualTo(60f)
-        assertThat(EraserSize.diameterPt(1f)).isEqualTo(4f)
-        assertThat(EraserSize.diameterPt(20f)).isEqualTo(80f)
+        assertThat(EraserSize.diameterPt(Pt(15f))).isEqualTo(Pt(60f))
+        assertThat(EraserSize.diameterPt(Pt(1f))).isEqualTo(Pt(4f))
+        assertThat(EraserSize.diameterPt(Pt(20f))).isEqualTo(Pt(80f))
     }
 
     @Test
     fun `G1-1c radius without pressure keeps the current eraser size`() {
-        assertThat(EraserSize.radiusEmu(15f, null)).isEqualTo(381_000L)
+        assertThat(EraserSize.radiusEmu(Pt(15f), null)).isEqualTo(Emu(381_000L))
     }
 
     @Test
     fun `G1-1d half pressure scales the radius by 0_6`() {
-        assertThat(EraserSize.radiusEmu(10f, 0.5f)).isEqualTo(152_400L)
+        assertThat(EraserSize.radiusEmu(Pt(10f), 0.5f)).isEqualTo(Emu(152_400L))
     }
 
     @Test
     fun `G1-1e pressure 0 and 1 give the minimum factor and the full radius`() {
-        assertThat(EraserSize.radiusEmu(10f, 0f)).isEqualTo(50_800L)
-        assertThat(EraserSize.radiusEmu(10f, 1f)).isEqualTo(254_000L)
+        assertThat(EraserSize.radiusEmu(Pt(10f), 0f)).isEqualTo(Emu(50_800L))
+        assertThat(EraserSize.radiusEmu(Pt(10f), 1f)).isEqualTo(Emu(254_000L))
     }
 
     @Test
     fun `G1-1f out of range pressure is clamped`() {
-        assertThat(EraserSize.radiusEmu(10f, 1.5f)).isEqualTo(254_000L)
-        assertThat(EraserSize.radiusEmu(10f, -0.2f)).isEqualTo(50_800L)
+        assertThat(EraserSize.radiusEmu(Pt(10f), 1.5f)).isEqualTo(Emu(254_000L))
+        assertThat(EraserSize.radiusEmu(Pt(10f), -0.2f)).isEqualTo(Emu(50_800L))
     }
 }

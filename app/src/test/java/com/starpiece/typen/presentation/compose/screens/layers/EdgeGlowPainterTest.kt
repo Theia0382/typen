@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.starpiece.typen.document.Px
 
 /**
  * [EdgeGlowPainter] — 선분까지 거리의 ease-out 감쇠, 선분별 최댓값 합성, 사각형 밖 clip 의 화소 결과와 감쇠 곡선 값.
@@ -194,7 +195,7 @@ class EdgeGlowPainterTest : BaseTest() {
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(200, 220, Bitmap.Config.ARGB_8888)
         bitmaps += bitmap
-        painter.draw(Canvas(bitmap), segments, RADIUS, peak, color)
+        painter.draw(Canvas(bitmap), segments, Px(RADIUS), peak, color)
         return bitmap
     }
 

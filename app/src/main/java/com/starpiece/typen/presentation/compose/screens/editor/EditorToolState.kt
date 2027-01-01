@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.editor
 
 import androidx.compose.runtime.Composable
+import com.starpiece.typen.document.Pt
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -162,9 +163,9 @@ internal val PenConfigSaver = listSaver<PenConfig, Any>(
         listOf(
             config.penType.ordinal,
             config.color,
-            config.baseWidth,
-            config.minWidth,
-            config.maxWidth,
+            config.baseWidth.value,
+            config.minWidth.value,
+            config.maxWidth.value,
             config.eraserPressureEnabled
         )
     },
@@ -173,10 +174,19 @@ internal val PenConfigSaver = listSaver<PenConfig, Any>(
         PenConfig(
             penType = (saved.getOrNull(0) as? Int)?.let { PenType.entries.getOrNull(it) } ?: default.penType,
             color = saved.getOrNull(1) as? Int ?: default.color,
-            baseWidth = saved.getOrNull(2) as? Float ?: default.baseWidth,
-            minWidth = saved.getOrNull(3) as? Float ?: default.minWidth,
-            maxWidth = saved.getOrNull(4) as? Float ?: default.maxWidth,
+            baseWidth = savedPoints(saved, 2, default.baseWidth),
+            minWidth = savedPoints(saved, 3, default.minWidth),
+            maxWidth = savedPoints(saved, 4, default.maxWidth),
             eraserPressureEnabled = saved.getOrNull(5) as? Boolean ?: default.eraserPressureEnabled
         )
     }
 )
+
+/*
+ * 저장 목록 [index] 자리의 굵기 — 저장은 `Float` 포인트 수로 한다(값 타입은 `Bundle` 에 넣을 수 없다). 없거나 종류가 다르면 [fallback].
+ * nullable 값 타입을 거치지 않아 굵기가 객체로 감싸지지 않는다.
+ */
+private fun savedPoints(saved: List<Any>, index: Int, fallback: Pt): Pt {
+    val points = saved.getOrNull(index) as? Float ?: return fallback
+    return Pt(points)
+}

@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import com.starpiece.typen.document.model.domain.testing.testMedia
 import com.starpiece.typen.document.model.domain.testing.testImage
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.document.Px
 
 /**
  * [ImageRendererImpl.renderCropPreview] crop 미리보기 단위 테스트 — 그리기 호출 기록(mock Canvas)으로 본다.
@@ -76,7 +77,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     /** 구 하드코딩 상수(CROP_OUTLINE_STROKE_WIDTH_PX=1.5 / CROP_HANDLE_MARK_LENGTH_PX=16 /
      * CROP_HANDLE_MARK_THICKNESS_PX=3)와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg 는
      * 규격 수치가 화면 dp 전환 전과 동일하게 유지됨을 확인한다(G10 의 인접 안전 대조). */
-    private val legacyCropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val legacyCropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     private fun previewElement(
         transform: ElementTransform = ElementTransform.IDENTITY
@@ -375,7 +376,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val floatRects = mutableListOf<Pair<RectF, Int>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRects(floatRects)(canvas)
-        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, edgeMarkLengthPx = 11f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(0.5f), markLengthPx = Px(7f), edgeMarkLengthPx = Px(11f), markThicknessPx = Px(1f), markBackdropRadiusPx = Px(14f))
 
         renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
 
@@ -404,7 +405,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
         val records = mutableListOf<Triple<RectF, Int, Float>>()
         val canvas = mockk<Canvas>(relaxed = true)
         recordFloatRectsWithStroke(records)(canvas)
-        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = 0.5f, markLengthPx = 7f, edgeMarkLengthPx = 11f, markThicknessPx = 1f, markBackdropRadiusPx = 14f)
+        val chrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(0.5f), markLengthPx = Px(7f), edgeMarkLengthPx = Px(11f), markThicknessPx = Px(1f), markBackdropRadiusPx = Px(14f))
 
         renderer.renderCropPreview(canvas, previewElement(), mediaContext(160f), chrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)
 

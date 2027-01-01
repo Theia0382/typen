@@ -71,6 +71,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Pt
 
 /**
  * 손가락 펜 켬의 손가락 판정 — 실 [EditorInputLayer] 에서 잉크는 down 에서 바로 그리고, slop 이내 150 ms 이하 손 뗌은 tap,
@@ -476,7 +477,7 @@ class FingerPenGestureRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun eraser() = PenConfig(penType = PenType.ERASER, baseWidth = 10f)
+    private fun eraser() = PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))
 
     private fun pxToEmu(px: Float): Long = Math.round(px * 12_700.0)
 

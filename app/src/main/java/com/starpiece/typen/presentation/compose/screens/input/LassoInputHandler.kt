@@ -11,6 +11,7 @@ import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import com.starpiece.typen.presentation.gesture.HitTarget
+import com.starpiece.typen.document.Emu
 
 /**
  * 올가미 — 경로를 그려 고르기와, 고른 묶음의 끌기 · 메뉴.
@@ -124,9 +125,9 @@ private class BundleDrag(
 ) : ManipulationTarget {
     override fun dragTo(pos: PointPx, rotationSnap: Boolean) {
         val curHit = mapping.contentGlobalAt(pos) ?: return
-        lasso.moveBy(curHit.x - grabHit.x, curHit.y - grabHit.y)
+        lasso.moveBy(Emu(curHit.x - grabHit.x), Emu(curHit.y - grabHit.y))
         band.switchedTo(curHit, lasso.movePreview.value?.ownerPageId)?.let { (newOwner, delta) ->
-            lasso.rebaseOwner(newOwner, delta.x, delta.y)
+            lasso.rebaseOwner(newOwner, Emu(delta.x), Emu(delta.y))
         }
     }
 

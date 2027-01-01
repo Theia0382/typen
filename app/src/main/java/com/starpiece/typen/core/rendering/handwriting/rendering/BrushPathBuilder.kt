@@ -94,7 +94,7 @@ object BrushPathBuilder {
     fun buildPath(
         points: StrokePointSource,
         penType: PenType,
-        baseWidth: Float,
+        baseWidth: Pt,
         strokePathGenerator: StrokePathGenerator,
         reusePath: Path
     ): Path? {
@@ -148,7 +148,7 @@ object BrushPathBuilder {
         paint: Paint,
         penType: PenType,
         color: Int,
-        baseWidth: Float,
+        baseWidth: Pt,
         dpi: Float
     ): Boolean {
         if (penType == PenType.ERASER) {
@@ -170,7 +170,7 @@ object BrushPathBuilder {
             // PEN / HIGHLIGHTER — Catmull-Rom center path → Style.STROKE + ROUND cap.
             paint.style = Paint.Style.STROKE
             val effectiveWidth = profile.calculateWidth(
-                baseWidth = Pt(baseWidth),
+                baseWidth = baseWidth,
                 pressure = 0f
             )
             paint.strokeWidth = effectiveWidth.toPx(dpi).value

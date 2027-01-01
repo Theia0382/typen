@@ -469,9 +469,9 @@ class ContentCanvasNodeExtentResidueGateTest {
             // DrawScope `size` 파생이 아니다.
             "LassoSelectionLayer.kt" to "canvas.clipOutRect(pageRectEmu.toMediaRectF(dpi))",
             // drawCircle 의 명명 인자 `center =` — 인자는 핸들 원 중심(page-local 앵커 환산), DrawScope `center` read 가 아니다.
-            "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx, center = spec.circleCenter)",
+            "SelectionHandleLayer.kt" to "scope.drawCircle(color = color, radius = spec.radiusPx.value, center = spec.circleCenter)",
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.
-            "SelectionHandleLayer.kt" to "size = Size(spec.cornerSquareSize, spec.cornerSquareSize)"
+            "SelectionHandleLayer.kt" to "size = Size(spec.cornerSquareSize.value, spec.cornerSquareSize.value)"
         )
 
         // ---- F5 ----

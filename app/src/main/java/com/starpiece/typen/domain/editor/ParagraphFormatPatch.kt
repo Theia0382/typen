@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.document.TextAlignment
+import com.starpiece.typen.document.Emu
 
 /**
  * [com.starpiece.typen.document.ParagraphFormat] 의 partial diff — nullable
@@ -36,10 +37,10 @@ import com.starpiece.typen.document.TextAlignment
  */
 data class ParagraphFormatPatch(
     val alignment: TextAlignment? = null,
-    val leftIndent: Long? = null,
-    val rightIndent: Long? = null,
-    val firstLineIndent: Long? = null,
+    val leftIndent: Emu? = null,
+    val rightIndent: Emu? = null,
+    val firstLineIndent: Emu? = null,
     val lineSpacing: Float? = null,
-    val spaceBefore: Long? = null,
-    val spaceAfter: Long? = null
+    val spaceBefore: Emu? = null,
+    val spaceAfter: Emu? = null
 )

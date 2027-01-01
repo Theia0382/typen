@@ -90,9 +90,9 @@ internal class EditorCommandHub(
     }
 
     /** 글자 크기(pt). */
-    fun onFontSizeChanged(fontSizePt: Float) {
+    fun onFontSizeChanged(fontSizePt: Pt) {
         applyToolbarTextFormat(
-            TextFormatPatch(fontSize = TextFormat.fontSizeToHalfPoints(Pt(fontSizePt))),
+            TextFormatPatch(fontSize = TextFormat.fontSizeToHalfPoints(fontSizePt)),
             imeCoordinator,
             editorViewModel::dispatch
         )

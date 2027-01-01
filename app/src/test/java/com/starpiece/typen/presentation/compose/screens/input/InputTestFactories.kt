@@ -27,6 +27,7 @@ import com.starpiece.typen.presentation.gesture.HitTarget
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.starpiece.typen.document.Px
 
 /** 화면 변환 layer 의 pivot 이 (0, 0) 인 좌표 변환. [transformState] 를 주지 않으면 확대 · 이동이 없다. */
 internal fun testMapping(
@@ -38,8 +39,8 @@ internal fun testMapping(
     documentProvider = documentProvider,
     resolver = resolver,
     transformStateProvider = transformState,
-    originXProvider = { 0f },
-    originYProvider = { 0f },
+    originXProvider = { Px(0f) },
+    originYProvider = { Px(0f) },
     dpi = dpi
 )
 

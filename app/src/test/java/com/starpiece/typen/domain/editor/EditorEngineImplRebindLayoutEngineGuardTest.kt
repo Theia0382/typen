@@ -10,6 +10,7 @@ import com.starpiece.typen.document.layout.domain.testing.segmentedLineLayout
 import com.starpiece.typen.domain.editor.fixtures.caretOf
 import org.junit.Test
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
+import com.starpiece.typen.document.Emu
 
 /**
  * [EditorEngineImpl.rebindLayoutEngine] — 재-layout 채택 시 편집 엔진의 [com.starpiece.typen.document.LayoutEngine]
@@ -27,7 +28,7 @@ import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
  */
 class EditorEngineImplRebindLayoutEngineGuardTest {
 
-    private fun moveDown(goalXInContent: Long?) = EditorCommand.MoveCursor(
+    private fun moveDown(goalXInContent: Emu?) = EditorCommand.MoveCursor(
         CursorTarget.Direction(direction = MoveDirection.Down, granularity = MoveGranularity.Line, goalXInContent = goalXInContent)
     )
 
@@ -65,13 +66,13 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 5)
 
-        val pre = editor.execute(docB, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
+        val pre = editor.execute(docB, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = Emu(0L)))
         assertThat(pre.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(pre.cursor.charOffset).isEqualTo(7)
 
         editor.rebindLayoutEngine(chain.engineB)
 
-        val post = editor.execute(docB, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
+        val post = editor.execute(docB, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = Emu(0L)))
         assertThat(post.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(post.cursor.charOffset).isEqualTo(9)
 
@@ -96,7 +97,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(chain.p2.id, 4)
 
-        val beforeRebind = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
+        val beforeRebind = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = Emu(0L)))
         assertThat(beforeRebind.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(beforeRebind.cursor.charOffset).isEqualTo(7)
         // 픽스처 전제 확인 — A 격자는 이 offset 을 lastChild 에 놓는다(재바인딩 판정은 위 charOffset 리터럴).
@@ -105,7 +106,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
 
         editor.rebindLayoutEngine(chain.engineB)
 
-        val afterRebind = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
+        val afterRebind = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = Emu(0L)))
         assertThat(afterRebind.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(afterRebind.cursor.charOffset).isEqualTo(5)
         // 픽스처 전제 확인 — B 격자는 이 offset 을 middleChild 에 놓는다(재바인딩 판정은 위 charOffset 리터럴).

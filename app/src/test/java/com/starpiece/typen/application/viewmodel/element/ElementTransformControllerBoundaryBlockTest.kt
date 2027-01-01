@@ -39,6 +39,7 @@ import org.junit.Before
 import org.junit.Test
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * [ElementTransformController.boundaryBlock] — 조작이 owner 페이지 벽에 막힌 동안의 막힘 상태와 그 수명.
@@ -76,14 +77,14 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     fun `이동이 오른쪽 변에 막히면 오른쪽 변과 결과 경계를 내고 되돌리면 끈다`() = runTest {
         val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
 
-        controller.move(1_000_000L, 0L)
+        controller.move(Emu(1_000_000L), Emu(0L))
 
         assertEquals(
             BoundaryBlock(page1, right, RectEMU(5_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)),
             controller.boundaryBlock.value
         )
 
-        controller.move(-1_000_000L, 0L)
+        controller.move(Emu(-1_000_000L), Emu(0L))
 
         assertNull(controller.boundaryBlock.value)
     }
@@ -92,7 +93,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     fun `모서리로 이동하면 두 변이 막힌다`() = runTest {
         val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
 
-        controller.move(1_000_000L, 9_000_000L)
+        controller.move(Emu(1_000_000L), Emu(9_000_000L))
 
         assertEquals(
             PageSides(left = false, top = false, right = true, bottom = true),
@@ -104,7 +105,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     fun `문서 위 밖으로 이동하면 위 변이 막힌다`() = runTest {
         val controller = grabbed(image(RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L)))
 
-        controller.move(0L, -1_500_000L)
+        controller.move(Emu(0L), Emu(-1_500_000L))
 
         assertEquals(
             BoundaryBlock(
@@ -123,10 +124,10 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     @Test
     fun `페이지가 바뀌면 새 페이지의 진입 변이 막힌다`() = runTest {
         val controller = grabbed(image(RectEMU(1_000_000L, 9_000_000L, 3_000_000L, 10_000_000L)))
-        controller.move(0L, 1_000_000L)
+        controller.move(Emu(0L), Emu(1_000_000L))
         assertEquals(page1, controller.boundaryBlock.value!!.pageId)
 
-        controller.rebaseOwner(page2, 0L, -10_692_000L)
+        controller.rebaseOwner(page2, Emu(0L), Emu(-10_692_000L))
 
         val block = controller.boundaryBlock.value!!
         assertEquals(page2, block.pageId)
@@ -139,7 +140,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     fun `리사이즈가 오른쪽 벽에 막히면 오른쪽 변과 결과 잉크 경계를 낸다`() = runTest {
         val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
 
-        controller.resize(HandlePosition.MIDDLE_RIGHT, 1_000_000L, 0L)
+        controller.resize(HandlePosition.MIDDLE_RIGHT, Emu(1_000_000L), Emu(0L))
 
         val block = controller.boundaryBlock.value!!
         assertEquals(right, block.sides)
@@ -156,7 +157,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     fun `회전 이미지 리사이즈가 오른쪽 벽에 막히면 오른쪽 변만 막힌다`() = runTest {
         val controller = grabbed(image(RectEMU(5_000_000L, 4_000_000L, 7_000_000L, 5_000_000L), rotation = 30f))
 
-        controller.resize(HandlePosition.MIDDLE_RIGHT, 3_000_000L, 0L)
+        controller.resize(HandlePosition.MIDDLE_RIGHT, Emu(3_000_000L), Emu(0L))
 
         val block = controller.boundaryBlock.value!!
         assertEquals(right, block.sides)
@@ -258,7 +259,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(blocked.id)
         controller.beginTransform()
-        controller.move(1_000_000L, 0L)
+        controller.move(Emu(1_000_000L), Emu(0L))
         assertNotNull(controller.boundaryBlock.value)
 
         controller.select(other.id)
@@ -313,7 +314,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     /** 오른쪽 변에 막힌 채 끌고 있는 controller — 수명 leg 의 출발점(켜짐을 먼저 단언한다). */
     private fun TestScope.blockedController(): ElementTransformController<ImageElement> {
         val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
-        controller.move(1_000_000L, 0L)
+        controller.move(Emu(1_000_000L), Emu(0L))
         assertNotNull(controller.boundaryBlock.value)
         return controller
     }

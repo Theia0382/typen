@@ -218,13 +218,13 @@ class ElementCreationAttributionTest : BaseTest() {
         val eraseY = mutableListOf<Long>()
         val eraseR = mutableListOf<Long>()
         every {
-            hwVm.eraseStrokeElementsAt(any(), capture(eraseX), capture(eraseY), capture(eraseR))
+            hwVm.eraseStrokeElementsAt(any(), capture(eraseX), capture(eraseY), Emu(capture(eraseR)))
         } returns Unit
 
         val cursorCenters = mutableListOf<PointEMU>()
         val cursorRadii = mutableListOf<Long>()
         every {
-            hwVm.updateEraserCursor(any(), capture(cursorCenters), capture(cursorRadii))
+            hwVm.updateEraserCursor(any(), capture(cursorCenters), Emu(capture(cursorRadii)))
         } returns Unit
 
         hostAndDrag(

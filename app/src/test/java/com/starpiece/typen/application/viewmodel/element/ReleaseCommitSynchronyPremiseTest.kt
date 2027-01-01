@@ -39,6 +39,7 @@ import com.starpiece.typen.document.model.domain.testing.TestImageLodEncoder
 import com.starpiece.typen.document.layout.domain.DefaultElementPagePlacement
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
 
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.
@@ -145,7 +146,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(457_200L, 0L)
+        shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
@@ -175,8 +176,8 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(0L, 500_000L)
-        shapeViewModel.transformController.rebaseOwner(pageBId, 0L, 500_000L)
+        shapeViewModel.transformController.move(Emu(0L), Emu(500_000L))
+        shapeViewModel.transformController.rebaseOwner(pageBId, Emu(0L), Emu(500_000L))
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
@@ -236,7 +237,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         shapeViewModel.transformController.select(shape.id)
         val grabTimeInstance = shapeViewModel.selectedShapeElement.value
         shapeViewModel.transformController.beginTransform()
-        shapeViewModel.transformController.move(457_200L, 0L)
+        shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
         shapeViewModel.transformController.cancelTransform()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
@@ -268,7 +269,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
 
             shapeViewModel.transformController.select(shape.id)
             shapeViewModel.transformController.beginTransform()
-            shapeViewModel.transformController.move(457_200L, 0L)
+            shapeViewModel.transformController.move(Emu(457_200L), Emu(0L))
             shapeViewModel.transformController.finishTransform()
 
             assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)

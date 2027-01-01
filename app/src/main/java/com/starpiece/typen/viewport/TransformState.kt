@@ -1,6 +1,7 @@
 package com.starpiece.typen.viewport
 import kotlin.math.ceil
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Px
 
 /**
@@ -89,7 +90,7 @@ data class TransformState(
          * @throws IllegalArgumentException [scale] 이 0 이하일 때(표시 배율은 `TransformState` 가 `MIN_SCALE` 이상으로
          *   묶으므로 화면 경로에서는 발화하지 않는다).
          */
-        fun screenLengthToContentPx(screenLength: Float, scale: Float): Float {
+        fun screenLengthToContentPx(screenLength: Px, scale: Float): Px {
             require(scale > 0f) { "scale must be positive: $scale" }
             return screenLength / scale
         }
@@ -115,8 +116,8 @@ data class TransformState(
          *   [dpi] 가 유효 범위 밖이면 그 안의 검증이 던진다(호출부가 화면 Density·표시 배율에서
          *   유도한 유한값·양의 DPI 를 넘기면 발화하지 않는다).
          */
-        fun screenLengthToPageLocalEmu(screenPx: Float, scale: Float, dpi: Float): Long =
-            Px(screenLengthToContentPx(screenPx, scale)).toEmu(dpi).value
+        fun screenLengthToPageLocalEmu(screenPx: Px, scale: Float, dpi: Float): Emu =
+            screenLengthToContentPx(screenPx, scale).toEmu(dpi)
 
         /**
          * Minimum allowed scale (25% zoom)

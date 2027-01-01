@@ -263,8 +263,6 @@ class LengthTest {
         assertThat(-Px(1.5f)).isEqualTo(Px(-1.5f))
         assertThat(Px(1.5f) * 2f).isEqualTo(Px(3f))
         assertThat(Px(3f) / 2f).isEqualTo(Px(1.5f))
-        assertThat(Px(1f) < Px(2f)).isTrue()
-        assertThat(Px(2f) < Px(1f)).isFalse()
     }
 
     @Test
@@ -289,6 +287,29 @@ class LengthTest {
     @Test
     fun `Pt divides by a Float like Float`() {
         assertThat(Pt(5f) / 2f).isEqualTo(Pt(2.5f))
+    }
+
+    @Test
+    fun `Pt multiplies by a Float and adds like Float`() {
+        assertThat(Pt(15f) * 2f).isEqualTo(Pt(30f))
+        assertThat(Pt(2f) + Pt(6f)).isEqualTo(Pt(8f))
+        // float32 곱 0.1f × 3f 는 0x3E99999A(= 0.3f)다 — 배정도 0.1 × 3 이 0.3 과 다른 것과 달리 Float 한 번 반올림이다
+        assertThat((Pt(0.1f) * 3f).value.toRawBits()).isEqualTo(0x3E99999A)
+    }
+
+    @Test
+    fun `Emu coerceAtMost lowers to the maximum like Long`() {
+        assertThat(Emu(7).coerceAtMost(Emu(5))).isEqualTo(Emu(5))
+        assertThat(Emu(-3).coerceAtMost(Emu(5))).isEqualTo(Emu(-3))
+    }
+
+    @Test
+    fun `Px max and min pick like Float max and min including NaN`() {
+        assertThat(Px.max(Px(1.5f), Px(-2f))).isEqualTo(Px(1.5f))
+        assertThat(Px.min(Px(1.5f), Px(-2f))).isEqualTo(Px(-2f))
+        // kotlin.math.max · min 처럼 NaN 이 하나라도 있으면 NaN 이다
+        assertThat(Px.max(Px(Float.NaN), Px(1f)).value.isNaN()).isTrue()
+        assertThat(Px.min(Px(1f), Px(Float.NaN)).value.isNaN()).isTrue()
     }
 
     @Test

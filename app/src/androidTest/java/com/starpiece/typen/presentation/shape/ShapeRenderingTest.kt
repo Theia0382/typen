@@ -24,6 +24,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
+import com.starpiece.typen.document.Px
 
 /**
  * ShapeRendererImpl 렌더링 통합 테스트
@@ -473,10 +474,10 @@ class ShapeRenderingTest {
             canvas,
             shapeElement,
             ResolvedHandleChrome(
-                handleRadiusPx = 8f,
-                handleStrokeWidthPx = 2f,
-                boundsBorderStrokeWidthPx = 1.5f,
-                rotationHandleOffsetEmu = 228_600L
+                handleRadiusPx = Px(8f),
+                handleStrokeWidthPx = Px(2f),
+                boundsBorderStrokeWidthPx = Px(1.5f),
+                rotationHandleOffsetEmu = Emu(228_600L)
             ),
             screenMediaContext
         )

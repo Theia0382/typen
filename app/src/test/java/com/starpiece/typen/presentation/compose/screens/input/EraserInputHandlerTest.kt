@@ -15,6 +15,7 @@ import com.starpiece.typen.presentation.gesture.FingerPenTouch
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 그리기의 상태 — 처리기만 부른다. 미루기 · 재생 · 버림의 기본 동작은 실 입력 레이어 테스트
@@ -32,7 +33,7 @@ class EraserInputHandlerTest : BaseTest() {
         every { eraseStrokeElementsAt(any(), any(), any(), any()) } answers { erasedY += thirdArg<Long>() }
     }
     private val eraser = EraserInputHandler(mapping, handwriting)
-        .configured(PenConfig(penType = PenType.ERASER, baseWidth = 10f))
+        .configured(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f)))
 
     @Test
     fun `앞 그리기가 끝나지 않은 채 다시 시작해도 미룬 지우기가 넘어오지 않는다`() {

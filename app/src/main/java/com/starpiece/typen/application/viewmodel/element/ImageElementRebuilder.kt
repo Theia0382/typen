@@ -33,14 +33,14 @@ import com.starpiece.typen.document.HandlePosition
  */
 class ImageElementRebuilder : ElementRebuilder<ImageElement> {
 
-    override fun rebuildMoved(element: ImageElement, deltaX: Long, deltaY: Long): ImageElement =
-        element.translated(Emu(deltaX), Emu(deltaY))
+    override fun rebuildMoved(element: ImageElement, deltaX: Emu, deltaY: Emu): ImageElement =
+        element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ImageElement,
         handle: HandlePosition,
-        totalDeltaX: Long,
-        totalDeltaY: Long
+        totalDeltaX: Emu,
+        totalDeltaY: Emu
     ): ImageElement {
         val oldBounds = grabSnapshot.bounds
         val rotation = grabSnapshot.transform.rotation
@@ -167,12 +167,12 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         oldBounds: RectEMU,
         transform: ElementTransform,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): RectEMU {
         // 회전 이미지는 화면 delta 를 로컬 geometry 공간으로 역회전(회전-역변환 delta 의 SSoT
         // primitive [ElementTransform.inverseRotateDelta] 에 위임 — image/shape 공유).
-        val localDelta = transform.inverseRotateDelta(Emu(deltaX), Emu(deltaY))
+        val localDelta = transform.inverseRotateDelta(deltaX, deltaY)
         val localDeltaX = localDelta.x
         val localDeltaY = localDelta.y
 

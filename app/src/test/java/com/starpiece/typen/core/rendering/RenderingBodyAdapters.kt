@@ -4,6 +4,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.model.domain.testing.pointSourceForTest
+import com.starpiece.typen.document.Pt
 
 /*
  * 획 path 생성기의 테스트 어댑터 — 점 열을 받는 생산 API 를 획 element 로 부르는 확장. 점 열은 테스트 공용 저장소에서 찾는다
@@ -11,7 +12,7 @@ import com.starpiece.typen.document.model.domain.testing.pointSourceForTest
  */
 
 fun StrokePathGenerator.generateOutlinePath(stroke: StrokeElement, reusePath: Path = Path()): Path =
-    generateOutlinePath(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth.value, reusePath)
+    generateOutlinePath(stroke.pointSourceForTest(), stroke.penType, Pt(stroke.baseWidth.value), reusePath)
 
 fun StrokePathGenerator.generateOutlinePoints(stroke: StrokeElement): Pair<List<PointF>, List<PointF>> =
-    generateOutlinePoints(stroke.pointSourceForTest(), stroke.penType, stroke.baseWidth.value)
+    generateOutlinePoints(stroke.pointSourceForTest(), stroke.penType, Pt(stroke.baseWidth.value))

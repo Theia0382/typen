@@ -525,7 +525,7 @@ class ImageRendererImpl(
     ) {
         val dpi = mediaContext.dpi
         // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
-        cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
+        cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx.value
 
         val source = cropGeometry.sourcePlacement(element.bounds, element.style.crop)
         // Bitmap 캐시 조회 (committed 렌더와 동일 해석 지점 [resolveBitmap] 재사용 — 중복 디코딩 0).
@@ -590,14 +590,14 @@ class ImageRendererImpl(
      * 끄는 동안은 grab 반지름 자리([HandlePosition.rotationHandleWhileDragging]). 둘 다 element 로컬 점이고 화면의 회전은
      * element 변환이 준다(자르기 모드 회전은 crop rect 를 돌려 element 회전을 바꾼다).
      */
-    private fun rotationHandlePoint(cropRect: RectEMU, offsetEmu: Long, drag: CropRotationDrag?): PointEMU =
+    private fun rotationHandlePoint(cropRect: RectEMU, offsetEmu: Emu, drag: CropRotationDrag?): PointEMU =
         if (drag == null) {
-            HandlePosition.rotationHandlePosition(cropRect, Emu(offsetEmu))
+            HandlePosition.rotationHandlePosition(cropRect, offsetEmu)
         } else {
             HandlePosition.rotationHandleWhileDragging(
                 center = PointEMU(cropRect.centerX, cropRect.centerY),
                 grabHalfHeightEmu = drag.grabHalfHeightEmu,
-                rotationHandleOffsetEmu = Emu(offsetEmu)
+                rotationHandleOffsetEmu = offsetEmu
             )
         }
 
@@ -611,14 +611,14 @@ class ImageRendererImpl(
      */
     private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome, dpi: Float) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
-        val half = cropChrome.markThicknessPx / 2f
-        val len = cropChrome.markLengthPx
-        val edgeHalf = cropChrome.edgeMarkLengthPx / 2f
+        val half = (cropChrome.markThicknessPx / 2f).value
+        val len = cropChrome.markLengthPx.value
+        val edgeHalf = (cropChrome.edgeMarkLengthPx / 2f).value
         for ((_, point) in handles) {
             canvas.drawCircle(
                 Emu(point.x).toPx(dpi).value,
                 Emu(point.y).toPx(dpi).value,
-                cropChrome.markBackdropRadiusPx,
+                cropChrome.markBackdropRadiusPx.value,
                 cropMarkBackdropPaint
             )
         }

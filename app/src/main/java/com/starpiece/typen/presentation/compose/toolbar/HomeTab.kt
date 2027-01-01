@@ -64,6 +64,7 @@ import com.starpiece.typen.core.ui.util.rememberEditableFocusClaimState
 import com.starpiece.typen.domain.editor.TextFormatToggle
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.document.ParagraphFormat
+import com.starpiece.typen.document.Pt
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
@@ -121,11 +122,11 @@ fun HomeTab(
     isItalic: Boolean,
     isUnderline: Boolean,
     isStrikethrough: Boolean,
-    currentFontSize: Float?,
+    currentFontSize: Pt?,
     currentColor: Int?,
     customStartColor: Int,
     onFormatToggled: (TextFormatToggle, Boolean) -> Unit,
-    onFontSizeChanged: (Float) -> Unit,
+    onFontSizeChanged: (Pt) -> Unit,
     currentAlignment: TextAlignment?,
     currentLineSpacing: Float?,
     onAlignmentChanged: (TextAlignment) -> Unit,
@@ -294,7 +295,7 @@ fun HomeTabPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -321,7 +322,7 @@ fun HomeTabBoldPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -348,7 +349,7 @@ fun HomeTabAllFormatsPreview() {
             isItalic = true,
             isUnderline = true,
             isStrikethrough = true,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -375,7 +376,7 @@ fun HomeTabDarkPreview() {
             isItalic = false,
             isUnderline = true,
             isStrikethrough = false,
-            currentFontSize = TextFormat.DEFAULT_FONT_SIZE.value,
+            currentFontSize = TextFormat.DEFAULT_FONT_SIZE,
             currentColor = 0xFF000000.toInt(),
             customStartColor = 0xFF000000.toInt(),
             onFormatToggled = { _, _ -> },
@@ -615,8 +616,8 @@ private fun FormatToggleButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FontSizeDropdown(
-    currentSize: Float?,
-    onSizeSelected: (Float) -> Unit,
+    currentSize: Pt?,
+    onSizeSelected: (Pt) -> Unit,
     onOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -650,7 +651,7 @@ fun FontSizeDropdown(
             onDismissRequest = { expanded = false }
         ) {
             repeat(TextFormat.fontSizePresetCount) { index ->
-                val size = TextFormat.fontSizePreset(index).value
+                val size = TextFormat.fontSizePreset(index)
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -677,11 +678,12 @@ fun FontSizeDropdown(
  * @param size 폰트 크기 (포인트)
  * @return 포맷된 문자열 (예: "12 pt", "10.5 pt")
  */
-private fun formatFontSize(size: Float): String {
-    return if (size == size.toInt().toFloat()) {
-        "${size.toInt()} pt"
+private fun formatFontSize(size: Pt): String {
+    val points = size.value
+    return if (points == points.toInt().toFloat()) {
+        "${points.toInt()} pt"
     } else {
-        "${"%.1f".format(size)} pt"
+        "${"%.1f".format(points)} pt"
     }
 }
 
@@ -693,7 +695,7 @@ private fun formatFontSize(size: Float): String {
 fun FontSizeDropdownPreview() {
     TypenTheme {
         FontSizeDropdown(
-            currentSize = 12f,
+            currentSize = Pt(12f),
             onSizeSelected = {},
             onOpening = {}
         )
@@ -708,7 +710,7 @@ fun FontSizeDropdownPreview() {
 fun FontSizeDropdownLargePreview() {
     TypenTheme {
         FontSizeDropdown(
-            currentSize = 48f,
+            currentSize = Pt(48f),
             onSizeSelected = {},
             onOpening = {}
         )

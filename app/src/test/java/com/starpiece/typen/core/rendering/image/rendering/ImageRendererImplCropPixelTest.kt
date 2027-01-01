@@ -34,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Px
 
 /**
  * [ImageRendererImpl] crop 그리기의 화소 결과 — committed 렌더(crop rect 가 source 에 대해 돈 crop · crop rect clip)와 crop 미리보기(두 단계 dim ·
@@ -67,11 +68,11 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private val cropRect = RectEMU(228_600L, 228_600L, 685_800L, 685_800L)
 
     private val chrome = ResolvedCropChrome(
-        outlineStrokeWidthPx = 1.5f,
-        markLengthPx = 16f,
-        edgeMarkLengthPx = 28f,
-        markThicknessPx = 3f,
-        markBackdropRadiusPx = 14f
+        outlineStrokeWidthPx = Px(1.5f),
+        markLengthPx = Px(16f),
+        edgeMarkLengthPx = Px(28f),
+        markThicknessPx = Px(3f),
+        markBackdropRadiusPx = Px(14f)
     )
 
     private fun solidBitmap(color: Int, width: Int = 100, height: Int = 100): Bitmap =

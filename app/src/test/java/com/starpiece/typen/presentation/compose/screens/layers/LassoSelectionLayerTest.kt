@@ -32,6 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.document.Pt
 
 /**
  * 올가미 표시 층의 순수 부분 — 표시 대상 선택([bundleDisplay] — 이동 중에는 변위와 무관한 값), 이동 중 문서 합성 제외 집합
@@ -118,7 +120,7 @@ class LassoSelectionLayerTest : BaseTest() {
 
         verifyOrder {
             canvas.translate(30f, 40f)
-            shapeRenderer.render(canvas, shape, media, 0f)
+            shapeRenderer.render(canvas, shape, media, Pt(0f))
             strokeRenderer.render(canvas, stroke, media)
             imageRenderer.render(canvas, image, media)
             canvas.restoreToCount(any())
@@ -216,8 +218,8 @@ class LassoSelectionLayerTest : BaseTest() {
     @Test
     fun `dash chrome stays fixed in screen dp across zoom`() {
         // density 2 → 1.5 dp = 3 px, 6 dp = 12 px, 4 dp = 8 px; 배율 2 로 역보정 → 1.5 · 6 · 4 content px.
-        assertThat(lassoDashChrome(Density(2f), scale = 2f)).isEqualTo(LassoDashChrome(1.5f, 6f, 4f))
+        assertThat(lassoDashChrome(Density(2f), scale = 2f)).isEqualTo(LassoDashChrome(Px(1.5f), Px(6f), Px(4f)))
         // 배율 1 → 3 · 12 · 8.
-        assertThat(lassoDashChrome(Density(2f), scale = 1f)).isEqualTo(LassoDashChrome(3f, 12f, 8f))
+        assertThat(lassoDashChrome(Density(2f), scale = 1f)).isEqualTo(LassoDashChrome(Px(3f), Px(12f), Px(8f)))
     }
 }

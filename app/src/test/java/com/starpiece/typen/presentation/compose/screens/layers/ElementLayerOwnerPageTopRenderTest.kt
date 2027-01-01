@@ -144,14 +144,14 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     /** 본 파일의 오라클(owner 원점 translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
      * 아니고 신설 필수 인자 배선만 확인한다. */
     private val handleChrome = ResolvedHandleChrome(
-        handleRadiusPx = 8f,
-        handleStrokeWidthPx = 2f,
-        boundsBorderStrokeWidthPx = 1.5f,
-        rotationHandleOffsetEmu = 228_600L
+        handleRadiusPx = Px(8f),
+        handleStrokeWidthPx = Px(2f),
+        boundsBorderStrokeWidthPx = Px(1.5f),
+        rotationHandleOffsetEmu = Emu(228_600L)
     )
 
     /** [handleChrome] 과 동일 근거의 임의 crop chrome 리터럴. */
-    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
     // ==================== ShapeLayer ephemeral 렌더 ====================
 
@@ -382,7 +382,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val cursor = EraserCursorState(
             ownerPageId = PageId.generate(),
             center = PointEMU(500_000L, 300_000L),
-            radiusEmu = 101_600L
+            radiusEmu = Emu(101_600L)
         )
         val expectedCenterX = 282.76465f
         val expectedCenterY = 1932.8083f

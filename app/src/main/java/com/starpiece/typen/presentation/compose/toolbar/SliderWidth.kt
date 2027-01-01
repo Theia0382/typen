@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.toolbar
 
+import com.starpiece.typen.document.Pt
 import kotlin.math.roundToInt
 
 /**
@@ -11,7 +12,7 @@ import kotlin.math.roundToInt
  * @param raw Slider 가 넘긴 값 (pt).
  * @return 가장 가까운 정수 pt.
  */
-fun snappedWidth(raw: Float): Float = raw.roundToInt().toFloat()
+fun snappedWidth(raw: Pt): Pt = Pt(raw.value.roundToInt().toFloat())
 
 /**
  * 두께 라벨 문자열 — 가장 가까운 정수 pt (예: `"8pt"`).
@@ -21,4 +22,4 @@ fun snappedWidth(raw: Float): Float = raw.roundToInt().toFloat()
  * @param width 두께 (pt).
  * @return `"{정수}pt"`.
  */
-fun widthLabel(width: Float): String = "${width.roundToInt()}pt"
+fun widthLabel(width: Pt): String = "${width.value.roundToInt()}pt"

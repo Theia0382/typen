@@ -94,7 +94,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-8 rotated crop follows along the wall until the frame edge then stops`() = runTest {
         val image = image(0, 0, 2_000_000, 1_400_000, 45f, ImageCrop(0.2f, 0.2f, 0.8f, 0.8f)).let { im ->
-            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, 7_560_000L - ink.right, 2_000_000L - ink.top)
+            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, Emu(7_560_000L - ink.right), Emu(2_000_000L - ink.top))
         }
         val grab = image.transform.transformedCorners(image.bounds)[1]
         val pts = straight(1.0, 1.0, 50)
@@ -158,7 +158,7 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
     @Test
     fun `G14-8 edge handle at the wall does not move the window`() = runTest {
         val image = image(0, 0, 2_000_000, 1_400_000, 45f, ImageCrop(0.2f, 0.2f, 0.8f, 0.8f)).let { im ->
-            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, 7_560_000L - ink.right, 2_000_000L - ink.top)
+            val ink = im.inkBoundsEmu(); ImageElementRebuilder().rebuildMoved(im, Emu(7_560_000L - ink.right), Emu(2_000_000L - ink.top))
         }
         val cs = image.transform.transformedCorners(image.bounds)
         val grab = PointEMU((cs[1].x + cs[2].x) / 2, (cs[1].y + cs[2].y) / 2)
@@ -408,8 +408,8 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         val gy = (rnd.nextDouble() * 600_000).toLong()
         image = ImageElementRebuilder().rebuildMoved(
             image,
-            if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right,
-            if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom
+            Emu(if (cx == 0) gx - ink.left else (A4.right - gx) - ink.right),
+            Emu(if (cy == 0) gy - ink.top else (A4.bottom - gy) - ink.bottom)
         )
         val handle = CROP_HANDLES[rnd.nextInt(CROP_HANDLES.size)]
         val cs = image.transform.transformedCorners(image.bounds)

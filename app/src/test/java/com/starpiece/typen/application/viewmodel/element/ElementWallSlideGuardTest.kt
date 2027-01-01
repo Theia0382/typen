@@ -98,7 +98,7 @@ class ElementWallSlideGuardTest : BaseTest() {
         controller.beginTransform()
         val startTopRight = topRight(shape)
 
-        controller.resize(HandlePosition.TOP_RIGHT, 1_726_400, 1_726_400)
+        controller.resize(HandlePosition.TOP_RIGHT, Emu(1_726_400L), Emu(1_726_400L))
 
         val result = controller.selectedElement.value!!
         val inkRight = result.inkBoundsEmu().right
@@ -282,7 +282,7 @@ class ElementWallSlideGuardTest : BaseTest() {
 
         val results = (1..40).map { k ->
             val s = STEP * k
-            controller.resize(HandlePosition.TOP_RIGHT, s, -s)
+            controller.resize(HandlePosition.TOP_RIGHT, Emu(s), Emu(-s))
             controller.selectedElement.value!!.inkBoundsEmu()
         }
 
@@ -315,7 +315,7 @@ class ElementWallSlideGuardTest : BaseTest() {
         controller.beginTransform()
         return (1..30).map { k ->
             val s = STEP * k
-            controller.resize(handle, xSign * s, ySign * s)
+            controller.resize(handle, Emu(xSign * s), Emu(ySign * s))
             controller.selectedElement.value!!
         }
     }
@@ -334,7 +334,7 @@ class ElementWallSlideGuardTest : BaseTest() {
         val controller = imageController(backgroundScope)
         controller.select(image.id)
         controller.beginTransform()
-        controller.resize(handle, dx, dy)
+        controller.resize(handle, Emu(dx), Emu(dy))
         return controller.selectedElement.value!!
     }
 

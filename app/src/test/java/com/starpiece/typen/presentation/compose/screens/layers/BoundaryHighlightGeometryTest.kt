@@ -7,6 +7,7 @@ import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.viewport.RectPx
 import org.junit.Test
 import com.starpiece.typen.viewport.TransformState
+import com.starpiece.typen.document.Px
 
 /**
  * 경계 막힘 하이라이트의 기하 — 접촉 구간 [contactSpanEmu] 와 빛 선분 [boundaryGlowSegment].
@@ -56,7 +57,7 @@ class BoundaryHighlightGeometryTest {
 
     @Test
     fun `화면 규격 환산 - density 2 배율 0점5 에서 빛 반지름 24 dp 는 96 px`() {
-        assertThat(TransformState.screenLengthToContentPx(BoundaryHighlightStyle.GLOW_RADIUS_DP * 2f, 0.5f)).isEqualTo(96f)
+        assertThat(TransformState.screenLengthToContentPx(Px(BoundaryHighlightStyle.GLOW_RADIUS_DP * 2f), 0.5f)).isEqualTo(Px(96f))
     }
 
     /** 오른쪽 변 — 구간 2 540 000 ~ 5 080 000 EMU = 200 ~ 400 px → 250 ~ 450. 배율은 그대로 싣는다. */

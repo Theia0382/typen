@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
  * [HandleRenderer] 단위 테스트.
@@ -47,10 +49,10 @@ class HandleRendererTest : BaseTest() {
      * 와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg([renderHandles_drawsBoundsBorder_once] 등)
      * 는 회전 오프셋도 구 상수(180,000 EMU)와 동값으로 둔다. */
     private val legacyChrome = ResolvedHandleChrome(
-        handleRadiusPx = 8f,
-        handleStrokeWidthPx = 2f,
-        boundsBorderStrokeWidthPx = 1.5f,
-        rotationHandleOffsetEmu = 180_000L
+        handleRadiusPx = Px(8f),
+        handleStrokeWidthPx = Px(2f),
+        boundsBorderStrokeWidthPx = Px(1.5f),
+        rotationHandleOffsetEmu = Emu(180_000L)
     )
 
     /**
@@ -136,10 +138,10 @@ class HandleRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
         val chrome = ResolvedHandleChrome(
-            handleRadiusPx = 3.5f,
-            handleStrokeWidthPx = 0.5f,
-            boundsBorderStrokeWidthPx = 0.25f,
-            rotationHandleOffsetEmu = 268_605L
+            handleRadiusPx = Px(3.5f),
+            handleStrokeWidthPx = Px(0.5f),
+            boundsBorderStrokeWidthPx = Px(0.25f),
+            rotationHandleOffsetEmu = Emu(268_605L)
         )
 
         renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)
@@ -172,10 +174,10 @@ class HandleRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = HandleRenderer()
         val chrome = ResolvedHandleChrome(
-            handleRadiusPx = 3.5f,
-            handleStrokeWidthPx = 0.5f,
-            boundsBorderStrokeWidthPx = 0.25f,
-            rotationHandleOffsetEmu = 268_605L
+            handleRadiusPx = Px(3.5f),
+            handleStrokeWidthPx = Px(0.5f),
+            boundsBorderStrokeWidthPx = Px(0.25f),
+            rotationHandleOffsetEmu = Emu(268_605L)
         )
 
         renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome, includeEdgeMidpoints = true)

@@ -17,6 +17,7 @@ import com.starpiece.typen.core.rendering.ViewportManagerImpl
 import com.starpiece.typen.core.testing.BaseTest
 import com.starpiece.typen.document.PointEMU
 import org.junit.Test
+import com.starpiece.typen.document.Px
 
 /**
  * [ScreenPageMapping] 이 문서 · 배율 · pivot 을 변환마다 제자리에 넘기는지 잰다. pivot X 와 Y 는 같은 `() -> Float` 라 맞바꿔도
@@ -40,8 +41,8 @@ class ScreenPageMappingTest : BaseTest() {
         documentProvider = { current },
         resolver = ViewportManagerImpl(PageFlowAxis.VERTICAL),
         transformStateProvider = { transform },
-        originXProvider = { 300f },
-        originYProvider = { 100f },
+        originXProvider = { Px(300f) },
+        originYProvider = { Px(100f) },
         dpi = 72f
     )
 
@@ -84,9 +85,9 @@ class ScreenPageMappingTest : BaseTest() {
     @Test
     fun `화면 길이는 부를 때의 배율로 환산한다`() {
         // 24 px ÷ 2 = 12 px = 152,400 EMU, 배율 1 이면 304,800 EMU.
-        assertThat(mapping.lengthToEmu(24f)).isEqualTo(152_400L)
+        assertThat(mapping.lengthToEmu(Px(24f))).isEqualTo(Emu(152_400L))
         transform = TransformState(scale = 1f)
-        assertThat(mapping.lengthToEmu(24f)).isEqualTo(304_800L)
+        assertThat(mapping.lengthToEmu(Px(24f))).isEqualTo(Emu(304_800L))
     }
 
     @Test

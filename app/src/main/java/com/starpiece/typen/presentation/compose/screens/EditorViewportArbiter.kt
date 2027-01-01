@@ -30,6 +30,7 @@ import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.compose.screens.layers.RevealHighlight
 import com.starpiece.typen.presentation.input.InputMode
+import com.starpiece.typen.document.Px
 
 /**
  * 편집 화면 뷰포트 writer 의 처리 순서 — 이 enum 의 선언 순서가 한 처리 안의 실행 순서다(코드 한 곳).
@@ -369,7 +370,7 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
             val kept = context.viewportCalculator.constrainTransformKeepingCenterAxis(
                 document = context.document,
                 transformState = before,
-                previousCrossExtentPx = previous!!.crossExtentPx,
+                previousCrossExtentPx = Px(previous!!.crossExtentPx),
                 viewportSize = viewportSize,
                 dpi = context.dpi
             )

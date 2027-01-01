@@ -208,10 +208,10 @@ class ElementTransformControllerCropTest : BaseTest() {
             ImageCrop(0.2f, 0.1f, 0.7f, 0.8f, topRightDy = 0.15f, bottomLeftDx = -0.1f), backgroundScope
         )
 
-        assertNull(controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
+        assertNull(controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L)))
         assertEquals(
             HandlePosition.TOP_LEFT,
-            controller.findHandleAt(PointEMU(0L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(0L, 0L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -223,7 +223,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
             assertEquals(
                 HandlePosition.TOP_CENTER,
-                controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+                controller.findHandleAt(PointEMU(2_000_000L, 0L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
             )
         }
     }
@@ -490,14 +490,14 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 우하단 좌표 — CROPPING 에서는 CROP_BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
         // 회전 핸들 좌표(crop rect 상단 중앙 위 오프셋, 손계산 리터럴) — 자르기 모드에서도 회전 핸들이 잡힌다.
         // (판정 집합에서 회전 핸들을 빼면 이 좌표는 null 이 된다.)
         val rotationY = -228_600L
         assertEquals(
             HandlePosition.ROTATION,
-            controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -511,7 +511,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 동일 좌표가 SELECTED 에서는 resize BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -539,7 +539,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         //   오라클이 된다. 겹침(최근접) 축은 바로 아래 leg 과 HandlePositionNearestHitTest 가 소유한다.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = Emu(1L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -560,7 +560,7 @@ class ElementTransformControllerCropTest : BaseTest() {
 
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 
@@ -580,13 +580,13 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 반경 1 EMU 는 의도한 선택이다 — pivot 정밀 오라클(사유는 CROPPING leg 주석과 동일).
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = Emu(1L), rotationHandleOffsetEmu = Emu(228_600L))
         )
         // 구 F 중심 pivot 화면점(-100000)은 uniform bounds 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
         // 하지 않는다(bounds 중심 역변환 시 local (0,0) → TOP_LEFT — 변화 입증).
         assertNotEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(-100_000L, -100_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
         )
     }
 

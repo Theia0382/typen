@@ -29,6 +29,7 @@ import com.starpiece.typen.presentation.compose.screens.input.touchUpAt
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
+import com.starpiece.typen.document.Emu
 
 /**
  * [TextInputHandler.tap] · [TextInputHandler.longPress] · [PlacementInputHandler.startPoint] 의 페이지
@@ -243,9 +244,9 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
     @Test
     fun `isPageLocalOutsideSpan boundary unit cases`() {
         val w = 2_286_000L
-        assertThat(isPageLocalOutsideSpan(-1L, w)).isTrue()
-        assertThat(isPageLocalOutsideSpan(0L, w)).isFalse()
-        assertThat(isPageLocalOutsideSpan(w, w)).isFalse()
-        assertThat(isPageLocalOutsideSpan(w + 1L, w)).isTrue()
+        assertThat(isPageLocalOutsideSpan(Emu(-1L), Emu(w))).isTrue()
+        assertThat(isPageLocalOutsideSpan(Emu(0L), Emu(w))).isFalse()
+        assertThat(isPageLocalOutsideSpan(Emu(w), Emu(w))).isFalse()
+        assertThat(isPageLocalOutsideSpan(Emu(w + 1L), Emu(w))).isTrue()
     }
 }

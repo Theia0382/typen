@@ -5,6 +5,7 @@ import com.starpiece.typen.document.model.domain.stroke.HighlighterColors
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * PenConfig 단위 테스트
@@ -30,9 +31,9 @@ class PenConfigTest : BaseTest() {
         // Assert
         assertEquals("Default pen type should be PEN", PenType.PEN, config.penType)
         assertEquals("Default color should be black", 0xFF000000.toInt(), config.color)
-        assertEquals("Default base width should be 2.0f", 2.0f, config.baseWidth, 0.001f)
-        assertEquals("Default min width should be 1.0f", 1.0f, config.minWidth, 0.001f)
-        assertEquals("Default max width should be 4.0f", 4.0f, config.maxWidth, 0.001f)
+        assertEquals("Default base width should be 2.0f", 2.0f, config.baseWidth.value, 0.001f)
+        assertEquals("Default min width should be 1.0f", 1.0f, config.minWidth.value, 0.001f)
+        assertEquals("Default max width should be 4.0f", 4.0f, config.maxWidth.value, 0.001f)
         assertTrue("Default config should be valid", config.validate())
     }
 
@@ -44,9 +45,9 @@ class PenConfigTest : BaseTest() {
         // Assert
         assertEquals("Highlighter pen type should be HIGHLIGHTER", PenType.HIGHLIGHTER, config.penType)
         assertEquals("Highlighter color should be yellow", HighlighterColors.YELLOW, config.color)
-        assertEquals("Highlighter base width should be 10.0f", 10.0f, config.baseWidth, 0.001f)
-        assertEquals("Highlighter min width should be 10.0f", 10.0f, config.minWidth, 0.001f)
-        assertEquals("Highlighter max width should be 10.0f", 10.0f, config.maxWidth, 0.001f)
+        assertEquals("Highlighter base width should be 10.0f", 10.0f, config.baseWidth.value, 0.001f)
+        assertEquals("Highlighter min width should be 10.0f", 10.0f, config.minWidth.value, 0.001f)
+        assertEquals("Highlighter max width should be 10.0f", 10.0f, config.maxWidth.value, 0.001f)
         assertTrue("Highlighter config should be valid", config.validate())
     }
 
@@ -58,9 +59,9 @@ class PenConfigTest : BaseTest() {
         // Assert
         assertEquals("Pressure pen type should be PRESSURE_PEN", PenType.PRESSURE_PEN, config.penType)
         assertEquals("Pressure pen color should be black", 0xFF000000.toInt(), config.color)
-        assertEquals("Pressure pen base width should be 2.0f", 2.0f, config.baseWidth, 0.001f)
-        assertEquals("Pressure pen min width should be 1.0f", 1.0f, config.minWidth, 0.001f)
-        assertEquals("Pressure pen max width should be 4.0f", 4.0f, config.maxWidth, 0.001f)
+        assertEquals("Pressure pen base width should be 2.0f", 2.0f, config.baseWidth.value, 0.001f)
+        assertEquals("Pressure pen min width should be 1.0f", 1.0f, config.minWidth.value, 0.001f)
+        assertEquals("Pressure pen max width should be 4.0f", 4.0f, config.maxWidth.value, 0.001f)
         assertTrue("Pressure pen config should be valid", config.validate())
     }
 
@@ -82,7 +83,7 @@ class PenConfigTest : BaseTest() {
         assertEquals("Original config should not change", 0xFF000000.toInt(), original.color)
         assertEquals("Modified config should have new color", newColor, modified.color)
         assertEquals("Other properties should remain same", original.penType, modified.penType)
-        assertEquals("Other properties should remain same", original.baseWidth, modified.baseWidth, 0.001f)
+        assertEquals("Other properties should remain same", original.baseWidth.value, modified.baseWidth.value, 0.001f)
     }
 
     @Test
@@ -92,12 +93,12 @@ class PenConfigTest : BaseTest() {
         val newWidth = 5.0f
 
         // Act
-        val modified = original.withWidth(newWidth)
+        val modified = original.withWidth(Pt(newWidth))
 
         // Assert
         assertNotSame("withWidth should return new instance", original, modified)
-        assertEquals("Original config should not change", 2.0f, original.baseWidth, 0.001f)
-        assertEquals("Modified config should have new width", newWidth, modified.baseWidth, 0.001f)
+        assertEquals("Original config should not change", 2.0f, original.baseWidth.value, 0.001f)
+        assertEquals("Modified config should have new width", newWidth, modified.baseWidth.value, 0.001f)
         assertEquals("Other properties should remain same", original.penType, modified.penType)
         assertEquals("Other properties should remain same", original.color, modified.color)
     }
@@ -115,7 +116,7 @@ class PenConfigTest : BaseTest() {
         assertEquals("Original config should not change", PenType.PEN, original.penType)
         assertEquals("Modified config should have new pen type", PenType.HIGHLIGHTER, modified.penType)
         assertEquals("Modified config should use pen type default width",
-            PenType.HIGHLIGHTER.getDefaultWidth().value, modified.baseWidth, 0.001f)
+            PenType.HIGHLIGHTER.getDefaultWidth().value, modified.baseWidth.value, 0.001f)
     }
 
     // ========================================
@@ -129,7 +130,7 @@ class PenConfigTest : BaseTest() {
 
         // Act
         val modified1 = original.withColor(0xFFFF0000.toInt())
-        val modified2 = original.withWidth(5.0f)
+        val modified2 = original.withWidth(Pt(5.0f))
         val modified3 = original.withPenType(PenType.PRESSURE_PEN)
 
         // Assert
@@ -143,7 +144,7 @@ class PenConfigTest : BaseTest() {
 
         // Original unchanged
         assertEquals("Original should remain unchanged", 0xFF000000.toInt(), original.color)
-        assertEquals("Original should remain unchanged", 2.0f, original.baseWidth, 0.001f)
+        assertEquals("Original should remain unchanged", 2.0f, original.baseWidth.value, 0.001f)
         assertEquals("Original should remain unchanged", PenType.PEN, original.penType)
     }
 
@@ -154,7 +155,7 @@ class PenConfigTest : BaseTest() {
     @Test
     fun `validate returns false when baseWidth is negative`() {
         // Arrange
-        val config = PenConfig(baseWidth = -1.0f)
+        val config = PenConfig(baseWidth = Pt(-1.0f))
 
         // Act & Assert
         assertFalse("Config with negative baseWidth should be invalid", config.validate())
@@ -163,7 +164,7 @@ class PenConfigTest : BaseTest() {
     @Test
     fun `validate returns false when baseWidth is zero`() {
         // Arrange
-        val config = PenConfig(baseWidth = 0f)
+        val config = PenConfig(baseWidth = Pt(0f))
 
         // Act & Assert
         assertFalse("Config with zero baseWidth should be invalid", config.validate())
@@ -172,7 +173,7 @@ class PenConfigTest : BaseTest() {
     @Test
     fun `validate returns false when minWidth is negative`() {
         // Arrange
-        val config = PenConfig(minWidth = -1.0f)
+        val config = PenConfig(minWidth = Pt(-1.0f))
 
         // Act & Assert
         assertFalse("Config with negative minWidth should be invalid", config.validate())
@@ -181,7 +182,7 @@ class PenConfigTest : BaseTest() {
     @Test
     fun `validate returns false when maxWidth is less than minWidth`() {
         // Arrange
-        val config = PenConfig(minWidth = 5.0f, maxWidth = 3.0f)
+        val config = PenConfig(minWidth = Pt(5.0f), maxWidth = Pt(3.0f))
 
         // Act & Assert
         assertFalse("Config with maxWidth < minWidth should be invalid", config.validate())
@@ -190,7 +191,7 @@ class PenConfigTest : BaseTest() {
     @Test
     fun `validate returns true when maxWidth equals minWidth`() {
         // Arrange - Highlighter case: fixed width
-        val config = PenConfig(minWidth = 10.0f, maxWidth = 10.0f, baseWidth = 10.0f)
+        val config = PenConfig(minWidth = Pt(10.0f), maxWidth = Pt(10.0f), baseWidth = Pt(10.0f))
 
         // Act & Assert
         assertTrue("Config with maxWidth == minWidth should be valid (for fixed width pens)", config.validate())
@@ -202,9 +203,9 @@ class PenConfigTest : BaseTest() {
         val config = PenConfig(
             penType = PenType.PRESSURE_PEN,
             color = 0xFFFF0000.toInt(),
-            baseWidth = 3.0f,
-            minWidth = 2.0f,
-            maxWidth = 5.0f
+            baseWidth = Pt(3.0f),
+            minWidth = Pt(2.0f),
+            maxWidth = Pt(5.0f)
         )
 
         // Act & Assert
@@ -221,17 +222,17 @@ class PenConfigTest : BaseTest() {
         val config1 = PenConfig(
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
-            baseWidth = 2.0f,
-            minWidth = 1.0f,
-            maxWidth = 4.0f
+            baseWidth = Pt(2.0f),
+            minWidth = Pt(1.0f),
+            maxWidth = Pt(4.0f)
         )
 
         val config2 = PenConfig(
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
-            baseWidth = 2.0f,
-            minWidth = 1.0f,
-            maxWidth = 4.0f
+            baseWidth = Pt(2.0f),
+            minWidth = Pt(1.0f),
+            maxWidth = Pt(4.0f)
         )
 
         // Act & Assert

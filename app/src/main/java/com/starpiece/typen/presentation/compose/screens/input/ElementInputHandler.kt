@@ -10,6 +10,7 @@ import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.platform.logging.android.AndroidLogger
 import com.starpiece.typen.presentation.gesture.HitTarget
 import kotlin.math.atan2
+import com.starpiece.typen.document.Emu
 
 /**
  * 도형 · 이미지 조작의 실행 — 선택, 끌기(이동 · 크기 · 회전 · 자르기), 컨텍스트 메뉴, 해제.
@@ -128,13 +129,13 @@ internal class ElementDrag(
         when {
             grabbedHandle == HandlePosition.ROTATION -> rotateTo(curHit, rotationSnap)
             grabbedHandle != null && grabbedHandle.isCropHandle() -> controller.crop(grabbedHandle, grabHit, curHit)
-            grabbedHandle != null -> controller.resize(grabbedHandle, curHit.x - grabHit.x, curHit.y - grabHit.y)
+            grabbedHandle != null -> controller.resize(grabbedHandle, Emu(curHit.x - grabHit.x), Emu(curHit.y - grabHit.y))
             controller.mode.value == ElementTransformMode.CROPPING -> controller.translateCrop(grabHit, curHit)
             else -> {
-                controller.move(curHit.x - previousHit.x, curHit.y - previousHit.y)
+                controller.move(Emu(curHit.x - previousHit.x), Emu(curHit.y - previousHit.y))
                 // 이동과 같은 프레임 안에서 옮긴다 — 다음 그리기는 옮겨진 소유 페이지로 그린다. 확정은 놓을 때다.
                 band.switchedTo(curHit, controller.ephemeralOwnerPageId.value)?.let { (newOwner, delta) ->
-                    controller.rebaseOwner(newOwner, delta.x, delta.y)
+                    controller.rebaseOwner(newOwner, Emu(delta.x), Emu(delta.y))
                 }
             }
         }

@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import org.junit.Test
+import com.starpiece.typen.document.Emu
 
 /**
  * [textContextMenuAnchors] 순수 단위 가드. 기대값은 사전 손계산으로 확정한 리터럴이다 —
@@ -37,7 +38,7 @@ class TextContextMenuAnchorTest {
         val pageId = PageId("page-1")
         val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
 
-        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = 0L)
+        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(0L))
 
         assertThat(result).isNotNull()
         val (top, bottom) = requireNotNull(result)
@@ -59,7 +60,7 @@ class TextContextMenuAnchorTest {
         val pageId = PageId("page-1")
         val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
 
-        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = 165_735L)
+        val result = textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(165_735L))
 
         assertThat(result).isNotNull()
         val (top, bottom) = requireNotNull(result)
@@ -75,7 +76,7 @@ class TextContextMenuAnchorTest {
         val pageId = PageId("page-1")
         val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 250_000L)
 
-        textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = -1L)
+        textContextMenuAnchors(listOf(PageAnchoredRect(pageId, rect)), bottomClearanceEmu = Emu(-1L))
     }
 
     /**
@@ -93,7 +94,7 @@ class TextContextMenuAnchorTest {
 
         val result = textContextMenuAnchors(
             listOf(PageAnchoredRect(firstPage, firstRect), PageAnchoredRect(lastPage, lastRect)),
-            bottomClearanceEmu = 0L
+            bottomClearanceEmu = Emu(0L)
         )
 
         assertThat(result).isNotNull()
@@ -111,7 +112,7 @@ class TextContextMenuAnchorTest {
      */
     @Test
     fun `empty list yields null`() {
-        val result = textContextMenuAnchors(emptyList(), bottomClearanceEmu = 0L)
+        val result = textContextMenuAnchors(emptyList(), bottomClearanceEmu = Emu(0L))
 
         assertThat(result).isNull()
     }

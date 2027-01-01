@@ -60,7 +60,7 @@ data class LiveStrokeState(
 data class EraserCursorState(
     val ownerPageId: PageId,
     val center: PointEMU,
-    val radiusEmu: Long
+    val radiusEmu: Emu
 )
 
 /**
@@ -217,7 +217,7 @@ class HandwritingViewModel(
     fun endLiveStroke(
         penType: PenType,
         color: Int,
-        baseWidth: Float
+        baseWidth: Pt
     ): StrokeElement? {
         val state = _liveStroke.value ?: return null
         val points = state.points
@@ -294,7 +294,7 @@ class HandwritingViewModel(
      * @param center 지우개 중심(owner page-local EMU).
      * @param radiusEmu 실제 히트 반경(EMU) — [eraseStrokeElementsAt] 에 전달되는 바로 그 값.
      */
-    fun updateEraserCursor(ownerPageId: PageId, center: PointEMU, radiusEmu: Long) {
+    fun updateEraserCursor(ownerPageId: PageId, center: PointEMU, radiusEmu: Emu) {
         _eraserCursor.value = EraserCursorState(ownerPageId = ownerPageId, center = center, radiusEmu = radiusEmu)
     }
 
@@ -367,9 +367,9 @@ class HandwritingViewModel(
         pageId: PageId,
         eraserCenterX: Long,
         eraserCenterY: Long,
-        eraserRadius: Long
+        eraserRadius: Emu
     ) {
-        require(eraserRadius >= 0) { "Eraser radius must be non-negative: $eraserRadius" }
+        require(eraserRadius >= Emu.ZERO) { "Eraser radius must be non-negative: ${eraserRadius.value}" }
 
         try {
             val document = editorViewModel.document.value
@@ -405,7 +405,7 @@ class HandwritingViewModel(
                     TAG,
                     "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
                 )
-                logger.debug(TAG, "  - Eraser radius: $eraserRadius EMU")
+                logger.debug(TAG, "  - Eraser radius: ${eraserRadius.value} EMU")
             }
         } catch (e: Exception) {
             logger.error(TAG, "Failed to erase stroke elements", e)
@@ -434,8 +434,8 @@ class HandwritingViewModel(
         points: List<StrokePoint>,
         penType: PenType,
         color: Int,
-        baseWidth: Float
-    ): NewStroke = StrokeElement.create(points, penType, color, Pt(baseWidth))
+        baseWidth: Pt
+    ): NewStroke = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
@@ -446,11 +446,11 @@ class HandwritingViewModel(
         element: StrokeElement,
         centerX: Long,
         centerY: Long,
-        radius: Long
+        radius: Emu
     ): Boolean {
         // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
-        val reach = radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth).value
+        val reach = (radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth)).value
         val eraserBounds = RectEMU(
             left = centerX - reach,
             top = centerY - reach,
@@ -478,7 +478,7 @@ class HandwritingViewModel(
         element: StrokeElement,
         centerX: Long,
         centerY: Long,
-        radius: Long
+        radius: Emu
     ): Boolean {
         val points = strokePointsOf(element)
         if (points.size < 2) return false
@@ -487,7 +487,7 @@ class HandwritingViewModel(
             val inkHalfWidth = Emu.max(
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i)),
                 element.penType.profile.halfWidthEmu(element.baseWidth, points.pressure(i + 1))
-            ).value
+            )
 
             if (segmentIntersectsCircle(
                     points.xEmu(i), points.yEmu(i),
@@ -528,13 +528,13 @@ class HandwritingViewModel(
         x1: Long, y1: Long,
         x2: Long, y2: Long,
         cx: Long, cy: Long,
-        radius: Long
+        radius: Emu
     ): Boolean {
         val dx = (x2 - x1).toDouble()
         val dy = (y2 - y1).toDouble()
         val fx = (x1 - cx).toDouble()
         val fy = (y1 - cy).toDouble()
-        val r = radius.toDouble()
+        val r = radius.value.toDouble()
 
         val a = dx * dx + dy * dy
         val b = 2.0 * (dx * fx + dy * fy)

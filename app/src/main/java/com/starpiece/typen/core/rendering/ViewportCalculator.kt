@@ -7,6 +7,7 @@ import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.ViewportAnchor
+import com.starpiece.typen.document.Px
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
@@ -146,7 +147,7 @@ interface ViewportCalculator {
      * @param dpi 매체 dpi.
      * @return content 공간 세로 크기 (px). 빈 pages 케이스는 0f.
      */
-    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float
+    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Px
 
     /**
      * content 공간의 가로 크기 (px) — 상하는 전 page width 의 최대(교차축), 좌우는 전 page width 와 이웃한
@@ -159,7 +160,7 @@ interface ViewportCalculator {
      * @param dpi 매체 dpi.
      * @return content 공간 가로 크기 (px). 빈 pages 케이스는 0f.
      */
-    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
+    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Px
 
     /**
      * 초기 fit 의 대상 상자 `(폭, 높이)` (px) — 주축은 **첫 page** 의 주축 길이, 교차축은 **문서
@@ -390,7 +391,7 @@ interface ViewportCalculator {
     fun constrainTransformKeepingCenterAxis(
         document: Document,
         transformState: TransformState,
-        previousCrossExtentPx: Float,
+        previousCrossExtentPx: Px,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.viewport.RectPx
+import com.starpiece.typen.document.Px
 
 /**
  * 화면 전용 페이지 구분 표시(테두리)의 시각 값 — 이 값들의 단일 출처.
@@ -21,7 +22,7 @@ import com.starpiece.typen.viewport.RectPx
 internal object PageChromeStyle {
 
     /** 테두리 두께 (화면 px). 배율과 무관하게 화면에서 이 두께다. */
-    const val BORDER_SCREEN_PX: Float = 1f
+    val BORDER_SCREEN_PX: Px = Px(1f)
 
     /** 테두리 색 `#DDDDDD`. */
     const val BORDER_COLOR: Int = 0xFFDDDDDD.toInt()
@@ -54,7 +55,8 @@ internal class PageChromePainter {
      * @param scale 편집 캔버스의 표시 배율(content px → 화면 px) — 띠 두께를 화면 px 로 맞추는 분모.
      */
     fun draw(canvas: android.graphics.Canvas, pageRects: List<RectPx>, scale: Float) {
-        val t = TransformState.screenLengthToContentPx(PageChromeStyle.BORDER_SCREEN_PX, scale)
+        // 띠 두께 — 페이지 사각형 성분과 함께 Canvas 좌표(px)에 바로 쓴다.
+        val t = TransformState.screenLengthToContentPx(PageChromeStyle.BORDER_SCREEN_PX, scale).value
         for (rect in pageRects) {
             canvas.drawRect(rect.left - t, rect.top - t, rect.right + t, rect.top, borderPaint)
             canvas.drawRect(rect.left - t, rect.bottom, rect.right + t, rect.bottom + t, borderPaint)

@@ -7,6 +7,7 @@ import com.starpiece.typen.domain.handwriting.model.PenConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.starpiece.typen.document.Pt
 
 /**
  * [PenConfigSaver] 단위 테스트 (D15=B).
@@ -26,9 +27,9 @@ class PenConfigSaverTest : BaseTest() {
         val config = PenConfig(
             penType = PenType.PRESSURE_PEN,
             color = 0xFFFF0000.toInt(),
-            baseWidth = 3.0f,
-            minWidth = 1.5f,
-            maxWidth = 4.5f,
+            baseWidth = Pt(3.0f),
+            minWidth = Pt(1.5f),
+            maxWidth = Pt(4.5f),
         )
 
         val saved = PenConfigSaver.run { with(fakeScope) { save(config) } } as List<*>
@@ -41,9 +42,9 @@ class PenConfigSaverTest : BaseTest() {
         val original = PenConfig(
             penType = PenType.ERASER,
             color = 0xFF00FF00.toInt(),
-            baseWidth = 7.0f,
-            minWidth = 10.0f,
-            maxWidth = 10.0f,
+            baseWidth = Pt(7.0f),
+            minWidth = Pt(10.0f),
+            maxWidth = Pt(10.0f),
             eraserPressureEnabled = true,
         )
 
@@ -70,7 +71,7 @@ class PenConfigSaverTest : BaseTest() {
 
         assertEquals(PenType.PEN, restored?.penType)
         assertEquals(0xFF000000.toInt(), restored?.color)
-        assertEquals(2.0f, restored?.baseWidth)
+        assertEquals(Pt(2.0f), restored?.baseWidth)
         assertEquals("6번째 자리의 Int alpha 는 필압 반영으로 읽히지 않는다", false, restored?.eraserPressureEnabled)
         assertTrue("legacy 6번째 alpha 값과 무관하게 restore 는 항상 유효해야 한다", restored?.validate() == true)
     }
@@ -83,7 +84,7 @@ class PenConfigSaverTest : BaseTest() {
         val restored = PenConfigSaver.restore(fiveFieldList)
 
         assertEquals(PenType.ERASER, restored?.penType)
-        assertEquals(9.0f, restored?.baseWidth)
+        assertEquals(Pt(9.0f), restored?.baseWidth)
         assertEquals(false, restored?.eraserPressureEnabled)
     }
 

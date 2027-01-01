@@ -65,6 +65,7 @@ import com.starpiece.typen.application.viewmodel.text.CaretPress
 import com.starpiece.typen.platform.logging.api.Logger
 import com.starpiece.typen.platform.logging.api.NoOpLogger
 import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.Emu
 
 /**
  * LAYOUT 탭 표시·재-seed 판정용 파생값 — 사이드바 하이라이트 페이지의 소유 PermanentPage 의
@@ -550,7 +551,7 @@ class EditorViewModel(
  }
 
  /** 마지막 수직 이동이 산출한 goal X 와 그것이 결합된 (Document 인스턴스, Cursor 값) 쌍 — 이 쌍이 바뀌면 goal X 를 무효화한다. */
- private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
+ private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Emu)
 
  /**
  * 수직 이동 (Up/Down) 의 목표 X — transient 세션 상태 ([pendingFormat] 과 같은 성격, UI
@@ -1015,10 +1016,9 @@ class EditorViewModel(
  // Phase 2b: MoveCursor/ExtendSelection(Up/Down) 에 유효 goal X 주입 — (document, cursor)
  // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
  // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
- val validGoalX: Long? = verticalGoal
+ val validGoal = verticalGoal
  ?.takeIf { it.document === _document.value && it.cursor == cursor }
- ?.goalXInContent
- val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
+ val effectiveCommand = if (validGoal != null) injectGoalX(pendingFormatApplied, validGoal.goalXInContent) else pendingFormatApplied
 
  // Phase 3: EditorEngine 실행 — 프레임 측정 구간(execute 는 suspend 가 아니라 한 스레드에서 열고 닫힌다).
  val result: EditorResult = trace(TraceSectionNames.DISPATCH) {
@@ -1871,13 +1871,13 @@ private fun CursorTarget.Direction.isVerticalMove(): Boolean =
  * [EditorViewModel.dispatch] Phase 2b 가 `verticalGoal` 슬롯이 유효할 때만 호출한다 —
  * goal X 없음/무효 슬롯 경로는 이 함수를 거치지 않는다.
  */
-internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = when (command) {
+internal fun injectGoalX(command: EditorCommand, goalX: Emu): EditorCommand = when (command) {
  is EditorCommand.MoveCursor ->
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
- ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
+ ?.let { command.copy(target = it.withGoalX(goalX)) } ?: command
  is EditorCommand.ExtendSelection ->
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
- ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
+ ?.let { command.copy(target = it.withGoalX(goalX)) } ?: command
  else -> command
 }
 

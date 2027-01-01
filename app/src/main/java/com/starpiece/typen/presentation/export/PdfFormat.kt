@@ -72,11 +72,11 @@ object PdfFormat {
      * PdfFormat.pageBoxPoint(7_772_400)  // = 612 (Letter 폭 8.5 inch — 정수 point)
      * ```
      *
-     * @param emu 페이지 실효 치수 한 변 (EMU, 0 이상)
+     * @param length 페이지 실효 치수 한 변 (0 이상)
      * @return 정수 point
-     * @throws IllegalArgumentException [emu] 가 음수인 경우
+     * @throws IllegalArgumentException [length] 가 음수인 경우
      * @throws ArithmeticException 결과가 `Int` 를 넘는 경우(약 2.7 × 10¹³ EMU 이상 — 실재 용지 범위 밖). 잘린 박스를
      *   조용히 쓰지 않고 실패한다
      */
-    fun pageBoxPoint(emu: Long): Int = Math.toIntExact(Emu(emu).toWholePoints())
+    fun pageBoxPoint(length: Emu): Int = Math.toIntExact(length.toWholePoints())
 }

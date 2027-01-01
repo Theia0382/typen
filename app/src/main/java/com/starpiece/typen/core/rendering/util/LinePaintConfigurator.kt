@@ -2,11 +2,11 @@ package com.starpiece.typen.core.rendering.util
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.LineCap
 import com.starpiece.typen.document.LineDash
 import com.starpiece.typen.document.LineJoin
 import com.starpiece.typen.document.LineStyle
+import com.starpiece.typen.document.Px
 
 /**
  * [LineStyle] -> [Paint] 변환 공유 유틸리티 (SSoT).
@@ -46,14 +46,15 @@ object LinePaintConfigurator {
      */
     fun configure(paint: Paint, lineStyle: LineStyle, dpi: Float) {
         paint.color = lineStyle.color
-        paint.strokeWidth = lineStyle.width.toPx(dpi).value
+        val strokeWidthPx = lineStyle.width.toPx(dpi)
+        paint.strokeWidth = strokeWidthPx.value
 
         paint.strokeCap = paintCap(lineStyle.capStyle)
         paint.strokeJoin = paintJoin(lineStyle.joinStyle)
         // 배치 판정의 잉크 돌출 산식과 같은 miter 한도(domain SSoT)를 쓴다.
         paint.strokeMiter = LineStyle.MITER_LIMIT
 
-        paint.pathEffect = dashIntervals(lineStyle.dashPattern, paint.strokeWidth)
+        paint.pathEffect = dashIntervals(lineStyle.dashPattern, strokeWidthPx)
             ?.let { DashPathEffect(it, 0f) }
     }
 
@@ -83,11 +84,12 @@ object LinePaintConfigurator {
      * - [LineDash.DASH_DOT]: `[sw * 4, sw * 2, sw, sw * 2]`
      *
      * @param dashPattern 선 패턴
-     * @param strokeWidthPx Pixel 단위 선 두께 (간격 배수의 기준)
+     * @param strokeWidthPx 선 두께 (간격 배수의 기준)
      * @return 간격 배열. [LineDash.SOLID] 이면 null.
      */
-    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Float): FloatArray? {
-        val sw = strokeWidthPx
+    fun dashIntervals(dashPattern: LineDash, strokeWidthPx: Px): FloatArray? {
+        // 간격 배열은 Paint 의 DashPathEffect 가 받는 px 수다.
+        val sw = strokeWidthPx.value
         return when (dashPattern) {
             LineDash.SOLID -> null
             LineDash.DASH -> floatArrayOf(sw * 4, sw * 2)

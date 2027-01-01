@@ -14,6 +14,7 @@ import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.FillStyle
@@ -69,7 +70,7 @@ internal sealed interface RevealBandShape {
  * 렌더러로 그린 도형 두께 `8.0`, 상수 단언 — `RevealBandGeometryRenderTest`)과 renderer Spec §23.4 의
  * 현행 값 문면을 함께 고친다.
  */
-internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
+internal val REVEAL_GLOW_MARGIN_PT: Pt = Pt(6f)
 
 /**
  * 획 글로우 면 경로의 근사 해상도 배율 — 화면 최대 배율([TransformState.MAX_SCALE])과 같다. 펼친 경로는
@@ -93,14 +94,14 @@ internal const val REVEAL_GLOW_FILL_PRECISION: Float = TransformState.MAX_SCALE
 internal fun revealGlowFillPath(
     path: Path,
     style: Paint.Style,
-    strokeWidthPx: Float,
+    strokeWidthPx: Px,
     precisionScale: Float = REVEAL_GLOW_FILL_PRECISION
 ): Path {
     val scaled = Path(path).apply { transform(Matrix().apply { setScale(precisionScale, precisionScale) }) }
     val paint = Paint().apply {
         isAntiAlias = true
         this.style = style
-        strokeWidth = strokeWidthPx * precisionScale
+        strokeWidth = (strokeWidthPx * precisionScale).value
         // 잉크(BrushPathBuilder.configureLivePaint — PEN · HIGHLIGHTER ROUND/ROUND)와 같은 끝단 · 꺾임 — BUTT 이면
         //   글로우가 중심 경로 끝점에서 잘려 잉크의 둥근 끝이 밖으로 튀어나오고, MITER 이면 필압 펜 outline 모서리에 가시가 돋는다.
         strokeCap = Paint.Cap.ROUND
@@ -127,7 +128,7 @@ internal data class RevealGlowKey(
     val body: StrokeBody?,
     val lod: StrokeLod,
     val penType: PenType,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val dpi: Float
 )
 
@@ -316,7 +317,7 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
                     val body = bodies.peek(element.body)
-                    val key = RevealGlowKey(body, element.lod, element.penType, element.baseWidth.value, dpi)
+                    val key = RevealGlowKey(body, element.lod, element.penType, element.baseWidth, dpi)
                     val fillPath = glowCache.obtain(key) {
                         spreadStrokeGlow(element, body, dpi, strokePathGenerator)
                     }
@@ -366,14 +367,14 @@ private fun spreadStrokeGlow(
     strokePathGenerator: StrokePathGenerator
 ): Path? {
     val points = strokePointsToDraw(element, body, lodAllowed = true, origin = STROKE_LOCAL_ORIGIN)
-    val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth.value, strokePathGenerator, Path())
+    val path = BrushPathBuilder.buildPath(points, element.penType, element.baseWidth, strokePathGenerator, Path())
         ?: return null
     return if (element.penType == PenType.PRESSURE_PEN) {
-        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, Pt(REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
+        revealGlowFillPath(path, Paint.Style.FILL_AND_STROKE, REVEAL_GLOW_MARGIN_PT.toPx(dpi))
     } else {
         val profile = element.penType.profile
         val inkWidth = profile.calculateWidth(element.baseWidth, 0f)
-        revealGlowFillPath(path, Paint.Style.STROKE, Pt(inkWidth.value + REVEAL_GLOW_MARGIN_PT).toPx(dpi).value)
+        revealGlowFillPath(path, Paint.Style.STROKE, (inkWidth + REVEAL_GLOW_MARGIN_PT).toPx(dpi))
     }
 }
 

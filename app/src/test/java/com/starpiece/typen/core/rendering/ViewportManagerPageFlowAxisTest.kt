@@ -25,6 +25,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * 페이지 배열 축(상하 · 좌우) 별 [ViewportManagerImpl] 의 배치 산출 — 원점 순회 · content 크기 ·
@@ -65,7 +67,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     private val b5Portrait = PageSize(widthEmu = Emu(6_336_000L), heightEmu = Emu(9_000_000L)) // 176×250 mm
 
     private val identity = { TransformState.IDENTITY }
-    private val zeroPivot = { 0f }
+    private val zeroPivot = ScreenPxProvider { Px(0f) }
 
     // ==============================
     // 원점 · content 크기 · fit 상자
@@ -99,10 +101,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun contentExtent_swapsSumAndMaxByAxis() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        assertThat(horizontal.computeCumulativeContentWidthPx(doc, dpi)).isWithin(TOL).of(6580f)
-        assertThat(horizontal.computeCumulativeContentHeightPx(doc, dpi)).isWithin(TOL).of(2970f)
-        assertThat(vertical.computeCumulativeContentWidthPx(doc, dpi)).isWithin(TOL).of(2970f)
-        assertThat(vertical.computeCumulativeContentHeightPx(doc, dpi)).isWithin(TOL).of(7200f)
+        assertThat(horizontal.computeCumulativeContentWidthPx(doc, dpi).value).isWithin(TOL).of(6580f)
+        assertThat(horizontal.computeCumulativeContentHeightPx(doc, dpi).value).isWithin(TOL).of(2970f)
+        assertThat(vertical.computeCumulativeContentWidthPx(doc, dpi).value).isWithin(TOL).of(2970f)
+        assertThat(vertical.computeCumulativeContentHeightPx(doc, dpi).value).isWithin(TOL).of(7200f)
     }
 
     /** fit 상자 — 좌우 (첫 page 폭 2100, 최대 높이 2970), 상하 (최대 폭 2970, 첫 page 높이 2970). */
@@ -374,7 +376,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
         val kept = horizontal.constrainTransformKeepingCenterAxis(
             doc,
             TransformState(scale = 1f, offsetX = 500f, offsetY = 100f),
-            previousCrossExtentPx = 2100f,
+            previousCrossExtentPx = Px(2100f),
             viewportSize = viewportSize,
             dpi = dpi
         )

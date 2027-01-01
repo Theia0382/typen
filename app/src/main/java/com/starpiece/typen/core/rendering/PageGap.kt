@@ -1,6 +1,7 @@
 package com.starpiece.typen.core.rendering
 
 import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
  * 편집 화면에서 이웃한 두 페이지 사이 주축 간격과, 그 간격을 나누는 소속 띠 규칙의 단일 출처.
@@ -17,7 +18,7 @@ import com.starpiece.typen.document.Emu
 object PageGap {
 
     /** 간격 (EMU) — 1.5 mm (`1.5 × 36,000`). */
-    const val EMU: Long = 54_000L
+    val EMU: Emu = Emu(54_000L)
 
     /**
      * 간격을 [dpi] 의 content px 로 환산한다 — page 치수 환산과 같은 [Emu.toPx] 이다. 같은 dpi 면
@@ -26,7 +27,7 @@ object PageGap {
      * @param dpi 매체 dpi (편집 화면 dpi).
      * @return 간격 (content px).
      */
-    fun contentPx(dpi: Float): Float = Emu(EMU).toPx(dpi).value
+    fun contentPx(dpi: Float): Px = EMU.toPx(dpi)
 
     /**
      * 첫 page 가 아닌 page 의 소속 띠 주축 시작 (content px) — 원점 주축 성분에서 간격 절반 앞, 즉 앞 page 와의
@@ -36,5 +37,5 @@ object PageGap {
      * @param dpi 매체 dpi — 원점을 낸 순회와 같은 값.
      * @return 소속 띠 주축 시작 (content px).
      */
-    fun bandStartMainPx(originMainPx: Float, dpi: Float): Float = originMainPx - contentPx(dpi) / 2f
+    fun bandStartMainPx(originMainPx: Float, dpi: Float): Float = originMainPx - (contentPx(dpi) / 2f).value
 }

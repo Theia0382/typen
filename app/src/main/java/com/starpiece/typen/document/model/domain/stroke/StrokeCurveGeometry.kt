@@ -1,5 +1,7 @@
 package com.starpiece.typen.document.model.domain.stroke
 
+import com.starpiece.typen.document.Px
+
 /**
  * 획 렌더 곡선의 기하 매개변수 — 렌더(점 걸러내기 · Catmull-Rom 보간 · 필압 펜 끝 캡)와 잉크 경계 산출이 같은 값을 쓴다.
  *
@@ -17,8 +19,8 @@ object StrokeCurveGeometry {
     /** 필압 펜 끝 캡의 제어점 오프셋 비율 — 오프셋 = 좌/우 외곽선 끝 사이 거리 × 이 값(반원에 가까운 둥근 끝). */
     const val CAP_CONTROL_RATIO: Float = 0.75f
 
-    /** 렌더가 연속한 점을 같은 점으로 보고 버리는 최소 거리(px) — 법선 계산의 영벡터를 막는다. */
-    const val MIN_SEGMENT_DISTANCE_PX: Float = 0.5f
+    /** 렌더가 연속한 점을 같은 점으로 보고 버리는 최소 거리 — 법선 계산의 영벡터를 막는다. */
+    val MIN_SEGMENT_DISTANCE_PX: Px = Px(0.5f)
 
     /**
      * 점 걸러내기 거리의 반폭 비례분 — 걸러내기 거리 = `max(MIN_SEGMENT_DISTANCE_PX, 두 점 반폭 중 큰 값 × 이 값)`. 반폭이 큰 점

@@ -106,8 +106,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
@@ -117,8 +117,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(document.pages[1].id)
@@ -143,8 +143,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = PointEMU(1_000_000L, 1_000_000L),
             dpi = dpi,
             transformStateProvider = { TransformState.IDENTITY },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
 
         assertThat(result).isNull()
@@ -199,8 +199,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 1165f },
-            transformOriginScreenYProvider = { 747f }
+            transformOriginScreenXProvider = { Px(1165f) },
+            transformOriginScreenYProvider = { Px(747f) }
         )
 
         assertThat(screen).isNotNull()
@@ -218,8 +218,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { 0f },
-            transformOriginScreenYProvider = { 0f }
+            transformOriginScreenXProvider = { Px(0f) },
+            transformOriginScreenYProvider = { Px(0f) }
         )
         assertThat(screenWithZeroPivot).isNotNull()
         assertThat(screenWithZeroPivot!!.x).isEqualTo(screen.x)
@@ -245,8 +245,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
@@ -256,8 +256,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(secondPageId)
@@ -288,8 +288,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         val viaPageId = viewportManager.pageLocalEmuToScreenPx(
             document = document,
@@ -297,8 +297,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
 
         assertThat(viaElementId).isNotNull()
@@ -353,8 +353,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             anchor = anchor,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(screen).isNotNull()
 
@@ -364,8 +364,8 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
             screenY = screen.y,
             dpi = dpi,
             transformStateProvider = { state },
-            transformOriginScreenXProvider = { pivot.x },
-            transformOriginScreenYProvider = { pivot.y }
+            transformOriginScreenXProvider = { Px(pivot.x) },
+            transformOriginScreenYProvider = { Px(pivot.y) }
         )
         assertThat(recovered).isNotNull()
         assertThat(recovered!!.pageId).isEqualTo(document.pages.first().id)

@@ -58,6 +58,8 @@ import com.starpiece.typen.presentation.input.InputMode
 import kotlinx.coroutines.withTimeoutOrNull
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.application.viewmodel.element.LassoKind
+import com.starpiece.typen.document.Px
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * Editor 의 통합 입력 Layer Composable.
@@ -297,8 +299,8 @@ fun EditorInputLayer(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginScreenXProvider: () -> Float = { 0f },
-    transformOriginScreenYProvider: () -> Float = { 0f },
+    transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
+    transformOriginScreenYProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
     dpi: Float,
     tickClock: () -> Long,
     onTapDispatched: () -> Unit = {},

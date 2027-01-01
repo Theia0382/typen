@@ -19,6 +19,7 @@ import com.starpiece.typen.document.model.domain.testing.absolutePoints
 import io.mockk.every
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.core.testing.BaseTest
+import com.starpiece.typen.document.Pt
 
 /**
  * 단위 테스트 — [HandwritingViewModel.endLiveStroke] 가 본문 저장소에 고정하는 획 원본의 점 목록은 진행 중
@@ -50,7 +51,7 @@ class HandwritingViewModelCommittedPointsTest : BaseTest() {
         handwritingViewModel.startLiveStroke(PageId.generate(), points[0])
         points.drop(1).forEach { handwritingViewModel.continueLiveStroke(it) }
 
-        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)
+        val element = handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))
 
         assertNotNull(element)
         val committed = TestBodies.store.peek(element!!.body)!!.points

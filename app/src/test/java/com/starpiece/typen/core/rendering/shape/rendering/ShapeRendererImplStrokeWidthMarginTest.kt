@@ -114,7 +114,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
 
-        renderer.render(canvas, arrowElement(width = 2f), mediaContext(dpi = 72f), strokeWidthMarginPt = 6f)
+        renderer.render(canvas, arrowElement(width = 2f), mediaContext(dpi = 72f), strokeWidthMarginPt = Pt(6f))
 
         // 선(line) + 화살촉(head) — ARROW 는 열린 도형이라 채움 없음.
         assertThat(snapshots).hasSize(2)
@@ -168,7 +168,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.DASH),
             mediaContext(dpi = 72f),
-            strokeWidthMarginPt = 6f
+            strokeWidthMarginPt = Pt(6f)
         )
 
         // FillType.NONE — 선 drawPath 1 회만 발생.
@@ -199,7 +199,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
                 capturingCanvas(snapshots),
                 rectangleElement(width = 2f, dashPattern = LineDash.DASH),
                 mediaContext(dpi = 72f),
-                strokeWidthMarginPt = 6f
+                strokeWidthMarginPt = Pt(6f)
             )
 
             // 독립 리터럴: 원본 2pt, dpi 72 에서 Pt.toPx 항등이라 기준 폭 2.0px(여유 6pt 무관).
@@ -222,7 +222,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.SOLID),
             mediaContext(dpi = 160f),
-            strokeWidthMarginPt = 6f
+            strokeWidthMarginPt = Pt(6f)
         )
 
         assertThat(snapshots).hasSize(1)
@@ -239,7 +239,7 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
             canvas,
             rectangleElement(width = 2f, dashPattern = LineDash.SOLID),
             mediaContext(dpi = 72f),
-            strokeWidthMarginPt = -1f
+            strokeWidthMarginPt = Pt(-1f)
         )
     }
 }

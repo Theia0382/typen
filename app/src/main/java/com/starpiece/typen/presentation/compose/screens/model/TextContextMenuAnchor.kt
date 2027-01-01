@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.model
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
+import com.starpiece.typen.document.Emu
 
 /**
  * page 귀속 rect — 텍스트 selection fragment 의 line rect 또는 caret rect.
@@ -28,7 +29,7 @@ data class PageAnchoredPoint(val pageId: PageId, val point: PointEMU)
  * 회전 핸들이 존재하지 않아 그 근거가 성립하지 않는다. 이 상수는 순수 시각 여유(2mm)로 독립
  * 산정한다.
  */
-internal const val TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU: Long = 72_000L
+internal val TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU: Emu = Emu(72_000L)
 
 /**
  * 선택 핸들 위로 메뉴가 뒤집혀(flip) 놓일 때 핸들 시각 하단과 메뉴 상단 사이에 남기는 여유(dp).
@@ -88,15 +89,15 @@ internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP: Int =
  */
 internal fun textContextMenuAnchors(
     rects: List<PageAnchoredRect>,
-    bottomClearanceEmu: Long
+    bottomClearanceEmu: Emu
 ): Pair<PageAnchoredPoint, PageAnchoredPoint>? {
-    require(bottomClearanceEmu >= 0L) { "bottomClearanceEmu must be non-negative: $bottomClearanceEmu" }
+    require(bottomClearanceEmu >= Emu.ZERO) { "bottomClearanceEmu must be non-negative: ${bottomClearanceEmu.value}" }
     return rects.firstOrNull()?.let { first ->
         val last = rects.last()
-        PageAnchoredPoint(first.pageId, first.rect.topCenter.offset(0L, -TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU)) to
+        PageAnchoredPoint(first.pageId, first.rect.topCenter.offset(0L, -TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU.value)) to
             PageAnchoredPoint(
                 last.pageId,
-                last.rect.bottomCenter.offset(0L, TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU + bottomClearanceEmu)
+                last.rect.bottomCenter.offset(0L, (TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU + bottomClearanceEmu).value)
             )
     }
 }

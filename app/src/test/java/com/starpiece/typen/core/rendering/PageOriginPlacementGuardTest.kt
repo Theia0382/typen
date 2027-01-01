@@ -33,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
 import com.starpiece.typen.document.model.domain.testing.TestBodies
+import com.starpiece.typen.viewport.ScreenPxProvider
 
 /**
  * 폭이 다른 페이지가 문서 최대 폭 중심축에 가로 정렬됨을 실측하는 오라클.
@@ -60,7 +61,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
     private lateinit var viewportManager: ViewportManagerImpl
 
     private val identityState = { TransformState.IDENTITY }
-    private val zeroPivot = { 0f }
+    private val zeroPivot = ScreenPxProvider { Px(0f) }
 
     @Before
     fun setup() {

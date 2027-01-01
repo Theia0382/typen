@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.starpiece.typen.document.Pt
 
 /**
  * [DrawTab] 이미 고른 도구 버튼을 다시 누를 때 — 두께(지우개는 크기 값)가 그대로 남는다.
@@ -78,45 +79,45 @@ class DrawTabToolReselectTest : BaseTest() {
 
     @Test
     fun `G7-1 reselecting the pen keeps its width`() {
-        host(PenConfig.default().withWidth(8f))
+        host(PenConfig.default().withWidth(Pt(8f)))
 
         composeRule.onNodeWithContentDescription("일반 펜").performClick()
         composeRule.waitForIdle()
 
         assertThat(penConfig.penType).isEqualTo(PenType.PEN)
-        assertThat(penConfig.baseWidth).isEqualTo(8f)
-        assertThat(memory.widthFor(PenType.PEN)).isEqualTo(8f)
+        assertThat(penConfig.baseWidth).isEqualTo(Pt(8f))
+        assertThat(memory.widthFor(PenType.PEN)).isEqualTo(Pt(8f))
         assertThat(callbackCount).isEqualTo(1)
     }
 
     @Test
     fun `G7-2 reselecting the eraser keeps its size`() {
-        host(PenConfig.eraser().withWidth(5f))
+        host(PenConfig.eraser().withWidth(Pt(5f)))
 
         composeRule.onNodeWithContentDescription("지우개").performClick()
         composeRule.waitForIdle()
 
         assertThat(penConfig.penType).isEqualTo(PenType.ERASER)
-        assertThat(penConfig.baseWidth).isEqualTo(5f)
-        assertThat(memory.widthFor(PenType.ERASER)).isEqualTo(5f)
+        assertThat(penConfig.baseWidth).isEqualTo(Pt(5f))
+        assertThat(memory.widthFor(PenType.ERASER)).isEqualTo(Pt(5f))
         assertThat(callbackCount).isEqualTo(1)
     }
 
     @Test
     fun `G7-3 switching to another tool still restores that tool's remembered width`() {
-        host(PenConfig.default().withWidth(8f))
+        host(PenConfig.default().withWidth(Pt(8f)))
 
         composeRule.onNodeWithContentDescription("형광펜").performClick()
         composeRule.waitForIdle()
 
         assertThat(penConfig.penType).isEqualTo(PenType.HIGHLIGHTER)
-        assertThat(penConfig.baseWidth).isEqualTo(10f)
-        assertThat(memory.widthFor(PenType.PEN)).isEqualTo(8f)
+        assertThat(penConfig.baseWidth).isEqualTo(Pt(10f))
+        assertThat(memory.widthFor(PenType.PEN)).isEqualTo(Pt(8f))
     }
 
     @Test
     fun `G7-4 reselecting the pressure pen keeps its whole config`() {
-        val start = PenConfig.pressurePen(PenColors.BLUE).withWidth(6f)
+        val start = PenConfig.pressurePen(PenColors.BLUE).withWidth(Pt(6f))
         host(start)
 
         composeRule.onNodeWithContentDescription("압력 펜").performClick()
@@ -124,14 +125,14 @@ class DrawTabToolReselectTest : BaseTest() {
 
         assertThat(penConfig).isEqualTo(start)
         assertThat(penConfig.color).isEqualTo(PenColors.BLUE)
-        assertThat(penConfig.baseWidth).isEqualTo(6f)
-        assertThat(memory.widthFor(PenType.PRESSURE_PEN)).isEqualTo(6f)
+        assertThat(penConfig.baseWidth).isEqualTo(Pt(6f))
+        assertThat(memory.widthFor(PenType.PRESSURE_PEN)).isEqualTo(Pt(6f))
         assertThat(callbackCount).isEqualTo(1)
     }
 
     @Test
     fun `G7-5 reselecting the highlighter keeps its whole config`() {
-        val start = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(14f)
+        val start = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(Pt(14f))
         host(start)
 
         composeRule.onNodeWithContentDescription("형광펜").performClick()
@@ -139,8 +140,8 @@ class DrawTabToolReselectTest : BaseTest() {
 
         assertThat(penConfig).isEqualTo(start)
         assertThat(penConfig.color).isEqualTo(HighlighterColors.GREEN)
-        assertThat(penConfig.baseWidth).isEqualTo(14f)
-        assertThat(memory.widthFor(PenType.HIGHLIGHTER)).isEqualTo(14f)
+        assertThat(penConfig.baseWidth).isEqualTo(Pt(14f))
+        assertThat(memory.widthFor(PenType.HIGHLIGHTER)).isEqualTo(Pt(14f))
         assertThat(callbackCount).isEqualTo(1)
     }
 }

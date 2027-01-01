@@ -64,7 +64,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     fun `AC1-A1 — image MIDDLE_RIGHT 는 좌변 고정·width 1축 재산출·height 불변·scale identity`() {
         // base bounds (0,0,1000,1000). MIDDLE_RIGHT +100 → 우변만 이동: (0,0,1100,1000).
         val image = squareImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.MIDDLE_RIGHT, 100, 0)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.MIDDLE_RIGHT, Emu(100L), Emu(0L))
 
         // 반대편(좌변) 고정 + width 1축 재산출 + height 불변 (변=1축, 종횡비 비강제).
         assertEquals(RectEMU(0, 0, 1100, 1000), resized.bounds)
@@ -84,7 +84,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // 새 폭/높이 = 2000·1.06 / 1000·1.06 = 2120 / 1060 → bounds (0,0,2120,1060), 종횡비 2:1 유지.
         // (2축 자유였다면 (0,0,2100,1100) 로 종횡비가 2:1 에서 이탈 — 이 리터럴이 판별.)
         val image = rectImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         assertEquals(RectEMU(0, 0, 2120, 1060), resized.bounds)
         // 원본 종횡비(W:H = 2:1) 정확 유지: newW·H_orig == newH·W_orig.
@@ -111,7 +111,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // 고정 = bottomRight (2000,1000). newLeft = 2000 − 2000·1.06 = −120, newTop = 1000 − 1000·1.06 = −60.
         // → bounds (−120,−60,2000,1000), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
         val image = rectImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_LEFT, -100, -100)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_LEFT, Emu(-100L), Emu(-100L))
 
         assertEquals(RectEMU(-120, -60, 2000, 1000), resized.bounds)
         // 고정 대각 정점 = bottomRight 좌표 불변.
@@ -132,7 +132,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // 고정 = bottomLeft (0,1000). newRight = 0 + 2000·1.06 = 2120, newTop = 1000 − 1000·1.06 = −60.
         // → bounds (0,−60,2120,1000), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
         val image = rectImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_RIGHT, 100, -100)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.TOP_RIGHT, Emu(100L), Emu(-100L))
 
         assertEquals(RectEMU(0, -60, 2120, 1000), resized.bounds)
         // 고정 대각 정점 = bottomLeft 좌표 불변.
@@ -152,7 +152,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // 고정 = topRight (2000,0). newLeft = 2000 − 2000·1.06 = −120, newBottom = 0 + 1000·1.06 = 1060.
         // → bounds (−120,0,2000,1060), 폭 2120 / 높이 1060 → 종횡비 2:1 유지.
         val image = rectImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_LEFT, -100, 100)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_LEFT, Emu(-100L), Emu(100L))
 
         assertEquals(RectEMU(-120, 0, 2000, 1060), resized.bounds)
         // 고정 대각 정점 = topRight 좌표 불변.
@@ -175,10 +175,10 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // image 는 대각선 투영 균일 스케일로 2:1 을 유지하고(2120×1060), shape 는 정점 2축 자유
         // 이동으로 2:1 을 이탈한다(2100×1100). 이 대비를 봉인해 shape 자유-리사이즈 비회귀를 방어한다.
         val image = rectImage()
-        val imageResized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, 100, 100)
+        val imageResized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         val shape = rectShape()
-        val shapeResized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, 100, 100)
+        val shapeResized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         // image: 종횡비 2:1 유지(균일 스케일).
         assertEquals(RectEMU(0, 0, 2120, 1060), imageResized.bounds)
@@ -208,7 +208,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
             mimeType = "image/png",
             transform = ElementTransform(rotation = 30f)
         )
-        val resized = imageRebuilder.rebuildResized(base, HandlePosition.BOTTOM_RIGHT, 200, 120)
+        val resized = imageRebuilder.rebuildResized(base, HandlePosition.BOTTOM_RIGHT, Emu(200L), Emu(120L))
 
         // (AC2) 잡은 핸들(BOTTOM_RIGHT)의 반대편 정점 = 로컬 topLeft 의 화면 좌표 불변.
         val anchor = PointEMU(base.bounds.left, base.bounds.top)
@@ -242,7 +242,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 90f)
         )
-        val resized = shapeRebuilder.rebuildResized(base, HandlePosition.BOTTOM_RIGHT, 200, 120)
+        val resized = shapeRebuilder.rebuildResized(base, HandlePosition.BOTTOM_RIGHT, Emu(200L), Emu(120L))
 
         val anchor = PointEMU(0, 0) // topLeft — BOTTOM_RIGHT 의 반대편 정점.
         val beforeBounds = base.geometry.calculateBounds()
@@ -262,7 +262,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     fun `AC1-A5 — image BOTTOM_CENTER 는 height 1축만 재산출 (width 불변, 종횡비 비강제)`() {
         // base (0,0,1000,1000). BOTTOM_CENTER +200(y) → (0,0,1000,1200) — height 만 변경.
         val image = squareImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_CENTER, 0, 200)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_CENTER, Emu(0L), Emu(200L))
 
         assertEquals(RectEMU(0, 0, 1000, 1200), resized.bounds)
         // width 불변(종횡비 비강제 — uniform scale 이면 width 도 변함).
@@ -280,7 +280,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
         // base (0,0,1000,1000). BOTTOM_RIGHT (-1500,-1500) → 우/하 경계가 좌/상 너머(-500,-500).
         // ensurePositive: right<=left → left+EPSILON, bottom<=top → top+EPSILON → (0,0,1,1).
         val image = squareImage()
-        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, -1500, -1500)
+        val resized = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, Emu(-1500L), Emu(-1500L))
 
         assertEquals(RectEMU(0, 0, 1, 1), resized.bounds)
         // 좌우/상하 반전 없음 (left < right, top < bottom).
@@ -302,7 +302,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
     fun `AC1-A7 — legacy scale2 이미지 resize 는 scale 을 identity 로 리셋 (bounds 가 크기 SSoT)`() {
         // scale 2 legacy 이미지, 비회전. BOTTOM_RIGHT (100,100) → bounds (0,0,1100,1100), scale→identity.
         val legacy = scaledImage(scale = 2f)
-        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, 100, 100)
+        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
@@ -327,7 +327,7 @@ class ImageResizeAnchorGuardTest : BaseTest() {
             mimeType = "image/png",
             transform = ElementTransform(rotation = 90f, scaleX = 2f, scaleY = 2f)
         )
-        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, 200, 0)
+        val resized = imageRebuilder.rebuildResized(legacy, HandlePosition.BOTTOM_RIGHT, Emu(200L), Emu(0L))
 
         // 종횡비 유지 bounds (정방 유지).
         assertEquals(RectEMU(0, 0, 900, 900), resized.bounds)

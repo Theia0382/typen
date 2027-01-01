@@ -33,6 +33,7 @@ import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.BodyKey
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.document.Pt
 
 /**
  * 편집 화면 ViewModel 의 원본 결선 가드 — 원본 조회가 설치된 저장소를 따라가고, 확정한 획마다 원본 키가 따로 생기며,
@@ -85,7 +86,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
         val points = points()
         handwritingViewModel.startLiveStroke(pageId(), points.first())
         points.drop(1).forEach { handwritingViewModel.continueLiveStroke(it) }
-        return handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)!!
+        return handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))!!
     }
 
     private fun strokesInDocument(): List<StrokeElement> =

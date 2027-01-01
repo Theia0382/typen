@@ -28,6 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.crop.DefaultImageCropGeometry
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 
 /**
  * 도형 · 이미지 · 획 렌더러가 픽셀 환산에 **매체 문맥의 dpi**([RenderMediaContext.dpi])를 쓴다는 성질 — 한 프레임의
@@ -74,10 +76,10 @@ class RendererMediaContextDpiTest : BaseTest() {
             mimeType = "image/png"
         )
         val chrome = ResolvedHandleChrome(
-            handleRadiusPx = 8f,
-            handleStrokeWidthPx = 2f,
-            boundsBorderStrokeWidthPx = 1.5f,
-            rotationHandleOffsetEmu = 180_000L
+            handleRadiusPx = Px(8f),
+            handleStrokeWidthPx = Px(2f),
+            boundsBorderStrokeWidthPx = Px(1.5f),
+            rotationHandleOffsetEmu = Emu(180_000L)
         )
 
         val first = mockk<Canvas>(relaxed = true)
@@ -107,7 +109,7 @@ class RendererMediaContextDpiTest : BaseTest() {
     fun `image renderer crop preview converts with the media context dpi of each render`() {
         val renderer = ImageRendererImpl(undecodableCache(), cropGeometry = DefaultImageCropGeometry())
         val image = probeImage()
-        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, edgeMarkLengthPx = 28f, markThicknessPx = 3f, markBackdropRadiusPx = 14f)
+        val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = Px(1.5f), markLengthPx = Px(16f), edgeMarkLengthPx = Px(28f), markThicknessPx = Px(3f), markBackdropRadiusPx = Px(14f))
 
         val first = mockk<Canvas>(relaxed = true)
         renderer.renderCropPreview(first, image, mediaContext(160f), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null)

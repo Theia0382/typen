@@ -92,7 +92,7 @@ class ShapeRendererImpl : ShapeRenderer {
         canvas: Canvas,
         element: ShapeElement,
         mediaContext: RenderMediaContext,
-        strokeWidthMarginPt: Float
+        strokeWidthMarginPt: Pt
     ) {
         // Path 캐싱 + ShapeStyle + arrow head 알고리즘에 위임한다 — 픽셀 환산은 매체 문맥의 dpi 하나.
         renderShapeElement(canvas, element, mediaContext.dpi, strokeWidthMarginPt)
@@ -273,9 +273,9 @@ class ShapeRendererImpl : ShapeRenderer {
      *   받지 않는다 — `configureLinePaint` 가 원본 폭으로 Paint 를 구성한 **뒤** `strokeWidth` 에만
      *   가산한다. 음수는 거부한다.
      */
-    fun renderShapeElement(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float = 0f) {
-        require(strokeWidthMarginPt >= 0f) {
-            "strokeWidthMarginPt must be non-negative, was $strokeWidthMarginPt"
+    fun renderShapeElement(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Pt = Pt(0f)) {
+        require(strokeWidthMarginPt.value >= 0f) {
+            "strokeWidthMarginPt must be non-negative, was ${strokeWidthMarginPt.value}"
         }
         if (!element.geometry.validate(element.shapeType)) {
             return
@@ -634,10 +634,10 @@ class ShapeRendererImpl : ShapeRenderer {
      * @param lineStyle 적용할 선 스타일
      * @param strokeWidthMarginPt 두께에만 더하는 여유(pt, 0 이상 — 음수 거부는 [renderShapeElement]).
      */
-    private fun configureLinePaint(lineStyle: LineStyle, dpi: Float, strokeWidthMarginPt: Float = 0f) {
+    private fun configureLinePaint(lineStyle: LineStyle, dpi: Float, strokeWidthMarginPt: Pt = Pt(0f)) {
         LinePaintConfigurator.configure(linePaint, lineStyle, dpi)
-        if (strokeWidthMarginPt > 0f) {
-            linePaint.strokeWidth += Pt(strokeWidthMarginPt).toPx(dpi).value
+        if (strokeWidthMarginPt.value > 0f) {
+            linePaint.strokeWidth += strokeWidthMarginPt.toPx(dpi).value
         }
     }
 
@@ -665,7 +665,7 @@ class ShapeRendererImpl : ShapeRenderer {
      * @param element ARROW 타입 ShapeElement
      * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 원본 폭 기준 무영향.
      */
-    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Float) {
+    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, dpi: Float, strokeWidthMarginPt: Pt) {
         val vertices = element.geometry.vertices
         if (vertices.size < 2) return
         renderArrowHeadFromPoints(
@@ -696,7 +696,7 @@ class ShapeRendererImpl : ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle,
         dpi: Float,
-        strokeWidthMarginPt: Float = 0f
+        strokeWidthMarginPt: Pt = Pt(0f)
     ) {
         val ex = Emu(end.x).toPx(dpi).value
         val ey = Emu(end.y).toPx(dpi).value
@@ -710,7 +710,7 @@ class ShapeRendererImpl : ShapeRenderer {
         )
 
         // 화살표 머리 길이 (Points -> Pixel)
-        val arrowLength = Pt(lineStyle.width.value * ARROW_HEAD_LENGTH_MULTIPLIER).toPx(dpi).value
+        val arrowLength = (lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER).toPx(dpi).value
 
         // 화살표 머리 Path (V자 모양)
         val arrowPath = Path().apply {

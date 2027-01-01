@@ -30,6 +30,8 @@ import org.robolectric.annotation.Config
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.document.layout.domain.DefaultElementPageTranslation
 import com.starpiece.typen.platform.logging.api.NoOpLogger
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
 
 /**
  * 지우개 한 번의 문지르기가 Undo/Redo 한 단위가 되는지 — 실 편집 엔진 · Undo 스택 위에서 손글씨 ViewModel 의 지우기와
@@ -87,11 +89,11 @@ class HandwritingViewModelEraseUndoGroupTest : BaseTest() {
         handwritingViewModel.startLiveStroke(page().id, StrokePoint(x = 100_000, y = y, pressure = 0.5f, timestamp = 0L))
         handwritingViewModel.continueLiveStroke(StrokePoint(x = 500_000, y = y, pressure = 0.5f, timestamp = 8L))
         handwritingViewModel.continueLiveStroke(StrokePoint(x = 900_000, y = y, pressure = 0.5f, timestamp = 16L))
-        return handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), 2.0f)!!
+        return handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))!!
     }
 
     private fun eraseAt(y: Long, radius: Long) =
-        handwritingViewModel.eraseStrokeElementsAt(page().id, eraserCenterX = 500_000L, eraserCenterY = y, eraserRadius = radius)
+        handwritingViewModel.eraseStrokeElementsAt(page().id, eraserCenterX = 500_000L, eraserCenterY = y, eraserRadius = Emu(radius))
 
     private fun drawThree(): Triple<StrokeElement, StrokeElement, StrokeElement> =
         Triple(drawAt(200_000L), drawAt(600_000L), drawAt(700_000L))

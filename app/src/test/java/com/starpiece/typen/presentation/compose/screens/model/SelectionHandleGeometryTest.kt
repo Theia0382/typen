@@ -6,6 +6,7 @@ import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.domain.editor.SelectionEdge
 import org.junit.Test
+import com.starpiece.typen.document.Px
 
 /**
  * [selectionHandleAnchors] · [selectionHandleCircleCenter] 순수 단위 가드. 기대값은 사전
@@ -76,7 +77,7 @@ class SelectionHandleGeometryTest {
      */
     @Test
     fun `circleCenter for Start moves left and up by radius from anchor`() {
-        val center = selectionHandleCircleCenter(Offset(100f, 200f), SelectionEdge.Start, 50f)
+        val center = selectionHandleCircleCenter(Offset(100f, 200f), SelectionEdge.Start, Px(50f))
 
         assertThat(center.x).isWithin(0.001f).of(75f)
         assertThat(center.y).isWithin(0.001f).of(225f)
@@ -88,7 +89,7 @@ class SelectionHandleGeometryTest {
      */
     @Test
     fun `circleCenter for End moves right and up by radius from anchor`() {
-        val center = selectionHandleCircleCenter(Offset(100f, 200f), SelectionEdge.End, 50f)
+        val center = selectionHandleCircleCenter(Offset(100f, 200f), SelectionEdge.End, Px(50f))
 
         assertThat(center.x).isWithin(0.001f).of(125f)
         assertThat(center.y).isWithin(0.001f).of(225f)

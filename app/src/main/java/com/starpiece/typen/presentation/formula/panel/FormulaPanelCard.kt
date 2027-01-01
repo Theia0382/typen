@@ -170,8 +170,8 @@ private fun FormulaPreview(state: FormulaPanelState, formulaRenderer: FormulaRen
         Canvas(
             modifier = Modifier
                 .fixedSizePx(
-                    widthPx = ceil(size.widthPx + paddingPx * 2).toInt(),
-                    heightPx = ceil(size.ascentPx + size.descentPx + paddingPx * 2).toInt(),
+                    widthPx = ceil(size.widthPx.value + paddingPx * 2).toInt(),
+                    heightPx = ceil((size.ascentPx + size.descentPx).value + paddingPx * 2).toInt(),
                 )
                 .alpha(if (state.previewCurrent) 1f else FormulaPanelMetrics.STALE_PREVIEW_ALPHA)
                 .testTag(FormulaPanelTestTags.PREVIEW_IMAGE),
@@ -200,7 +200,7 @@ internal fun drawFormulaPreview(
         canvas = canvas,
         layout = layout,
         originX = paddingPx,
-        baselineY = paddingPx + previewSize(layout, dpi).ascentPx,
+        baselineY = paddingPx + previewSize(layout, dpi).ascentPx.value,
         runColor = runColor,
         mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = bodies),
     )
@@ -318,13 +318,13 @@ internal class DiagnosticHighlight(
 }
 
 /** 미리보기 그림의 px 크기. */
-internal data class PreviewSize(val widthPx: Float, val ascentPx: Float, val descentPx: Float)
+internal data class PreviewSize(val widthPx: Px, val ascentPx: Px, val descentPx: Px)
 
 /** [layout] 의 EMU 크기를 미리보기 [dpi] 의 px 로 — 환산은 [Emu.toPx] 하나. */
 internal fun previewSize(layout: FormulaLayout, dpi: Float) = PreviewSize(
-    widthPx = layout.advance.toPx(dpi).value,
-    ascentPx = layout.ascent.toPx(dpi).value,
-    descentPx = layout.descent.toPx(dpi).value,
+    widthPx = layout.advance.toPx(dpi),
+    ascentPx = layout.ascent.toPx(dpi),
+    descentPx = layout.descent.toPx(dpi),
 )
 
 /**
