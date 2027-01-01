@@ -64,11 +64,11 @@ typst 수식 문법으로 쓴 수식 하나를 조판해 그림과 크기를 얻
 |---|---|
 | 렌더 스택 조립 · 매체 문맥 · sub-renderer 목록 | [Renderer Spec](../renderer/renderer-spec.md) §5 · §11 |
 | 폰트 자산 경로 상수의 소유(`FontResolver`) | [Renderer Spec](../renderer/renderer-spec.md) §9.2 |
-| pt ↔ EMU · EMU → px 환산 권위(`CoordinateSystem`) | [Overview](../../Overview.md) §5.2 |
+| pt ↔ EMU · EMU → px 환산 권위(길이 값 타입 `Emu` · `Px` · `Pt` 의 환산 멤버) | [Overview](../../Overview.md) §5.2 |
 | 번들 고지 정본(`LICENSE.txt`)과 오픈소스 라이선스 화면 | [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) |
 | 로깅 추상 · 비디버그 기록 수준 | [Foundation Spec](../foundation/foundation-spec.md) |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/typography/adapter/android/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToEMURounded`
+코드 대응: `app/src/main/java/com/starpiece/typen/typography/adapter/android/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/document/Length.kt:fromRoundedPoints`
 
 ### 1.3 종단 시나리오 [계약]
 
@@ -113,14 +113,14 @@ sequenceDiagram
 | 수식 World 폰트 원천 (자산 · 바이트 · digest) | 경로는 `FontResolver` 상수 둘뿐. 폰트 정체(digest 만)는 domain 포트로 따로 두어 레이아웃의 유효 판정이 같은 인스턴스를 받는다 | `app/src/main/java/com/starpiece/typen/formula/adapter/typst/FormulaFontSource.kt:FormulaFontSource` · `app/src/main/java/com/starpiece/typen/formula/adapter/typst/FormulaFontSource.kt:FormulaFontAssets` · `app/src/main/java/com/starpiece/typen/document/FormulaFontIdentity.kt:FormulaFontIdentity` |
 | 무효 판정 키의 digest 산식 (소스 · 바이트 SHA-256 소문자 16 진) | 어댑터 · 수식 조각의 유효 판정이 같은 한 곳을 쓴다 | `app/src/main/java/com/starpiece/typen/document/FormulaPiece.kt:sourceDigest` · `app/src/main/java/com/starpiece/typen/document/FormulaFontIdentity.kt:sha256Hex` |
 | 편집 화면 열기 채움 `fill(문서)` · 엔진 선적재 `warmUp(문서)` | 작업 스레드에서만. `fill` 은 결과가 없거나 무효인 수식만 조판해 채운 문서(없으면 같은 인스턴스, 수식 하나마다 호출 코루틴 취소 확인), 채운 결과는 다음 편집 저장에 실린다. `warmUp` 은 수식이 든 문서에서 작은 요청 하나로 엔진 적재 · World 생성을 끝낸다 | `app/src/main/java/com/starpiece/typen/application/formula/FormulaOpenFill.kt:FormulaOpenFill` · `app/src/main/java/com/starpiece/typen/document/model/FormulaLayoutFill.kt:FormulaLayoutFill` |
-| 수식 렌더러 `render(Canvas, 결과, 원점 x, baseline y, 글자 색, 매체 문맥)` | 원점은 그 Canvas 좌표(매체 px). 상태 없음 · 조판 안 함. 운영 소비자: 텍스트 렌더러(렌더 스택 조립기가 넘김, DI single) | `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/typen/formula/adapter/canvas/FormulaRendererImpl.kt:FormulaRendererImpl` |
+| 수식 렌더러 `render(Canvas, 결과, 원점 x, baseline y, 글자 색, 매체 문맥)` | 원점은 그 Canvas 좌표(매체 px — `Px`). 상태 없음 · 조판 안 함. 운영 소비자: 텍스트 렌더러(렌더 스택 조립기가 넘김, DI single) | `app/src/main/java/com/starpiece/typen/core/rendering/FormulaRenderer.kt:FormulaRenderer` · `app/src/main/java/com/starpiece/typen/formula/adapter/canvas/FormulaRendererImpl.kt:FormulaRendererImpl` |
 | 글리프 폰트 대응 | 결과의 폰트 순번 → 같은 자산의 `android.graphics.fonts.Font` | `app/src/main/java/com/starpiece/typen/formula/adapter/canvas/FormulaGlyphFonts.kt:FormulaGlyphFonts` |
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 부호 있는 pt → EMU 반올림 · EMU → px | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 (변환 함수 · 입력 정의역) · [Overview](../../Overview.md) §5.2 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToEMURounded` · `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:emuToPixel` |
+| 부호 있는 pt → EMU 반올림 `Emu.fromRoundedPoints` · EMU → px `Emu.toPx` (길이 값 타입 `Emu` · `Px`) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 (환산 멤버 · 입력 정의역) · [Overview](../../Overview.md) §5.2 | `app/src/main/java/com/starpiece/typen/document/Length.kt:fromRoundedPoints` · `app/src/main/java/com/starpiece/typen/document/Length.kt:toPx` |
 | 반 포인트 → pt | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/document/TextFormat.kt:fontSizeFromHalfPoints` |
 | 수식 폰트 · 본문 폰트 자산 경로 | [Renderer Spec](../renderer/renderer-spec.md) §9.2 | `app/src/main/java/com/starpiece/typen/typography/adapter/android/FontResolver.kt:ASSET_FORMULA_MATH` · `app/src/main/java/com/starpiece/typen/typography/adapter/android/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` |
 | 매체 문맥 (dpi) | [Renderer Spec](../renderer/renderer-spec.md) §3.2 | `app/src/main/java/com/starpiece/typen/core/rendering/RenderMediaContext.kt:RenderMediaContext` |
@@ -140,9 +140,9 @@ sequenceDiagram
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
 | FML-INV1 | **감싸기 형상** — 엔진에 넘기는 문서는 쪽 크기 자동 · 여백 0, 글자 = 수식 폰트 · 본문 폰트 · 요청 크기 · 기본 색은 표지 색 `rgb(1, 2, 3)` · 글자 위아래 경계 `bounds`(잉크), 그리고 수식 하나를 담은 `#box($소스$)`(블록은 `#box($ 소스 $)`)다. 수식 크기 · baseline 은 그 box 프레임에서 잰다 — box 없이는 단순 수식의 baseline 이 페이지 프레임에 녹아 사라지고, 기본 글자 경계로는 분모 · 첨자가 크기 밖으로 나간다. 감싸기 문자열의 정본은 Rust 쪽 한 곳이다 | `app/src/main/rust/typen-formula/src/wrap.rs` |
-| FML-INV2 | **결과 좌표계** — 모든 길이 · 위치는 EMU, +y 는 아래. 최상위 항목의 원점은 수식의 왼쪽 baseline 점, 그룹 안 항목은 그룹 좌표계 기준이고 그룹 변환(위치 포함)이 부모 좌표로 옮긴다. ascent · descent 는 잉크 경계(baseline 위 · 아래)다. 항목은 글리프 묶음 · 도형(선 · 사각형 · 곡선) · 그룹(변환 · clip 곡선)뿐이다 | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaTransform` |
+| FML-INV2 | **결과 좌표계** — 모든 길이 · 위치는 EMU(`Emu`), +y 는 아래. 최상위 항목의 원점은 수식의 왼쪽 baseline 점, 그룹 안 항목은 그룹 좌표계 기준이고 그룹 변환(위치 포함)이 부모 좌표로 옮긴다. ascent · descent 는 잉크 경계(baseline 위 · 아래)다. 항목은 글리프 묶음 · 도형(선 · 사각형 · 곡선) · 그룹(변환 · clip 곡선)뿐이다 | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayout` · `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaTransform` |
 | FML-INV3 | **실제 크기로 조판** — 요청 크기(반 포인트)를 pt 로 바꿔 그 크기로 조판한다. 정규화 크기 · 배율 방식은 쓰지 않는다(`#` 코드의 절대 길이가 비례를 깬다). 크기는 무효 판정 키에 든다 | `app/src/main/java/com/starpiece/typen/formula/adapter/typst/TypstFormulaTypesetter.kt:TypstFormulaTypesetter` |
-| FML-INV4 | **환산 한 곳** — 엔진은 pt 를 내고, 해독기가 부호 있는 대칭 반올림(0.5 는 0 에서 먼 쪽)으로만 EMU 로 바꾼다. 어댑터 · 렌더러는 12,700 을 직접 쓰지 않는다 | `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` · `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToEMURounded` |
+| FML-INV4 | **환산 한 곳** — 엔진은 pt 를 내고, 해독기가 부호 있는 대칭 반올림(0.5 는 0 에서 먼 쪽)으로만 EMU 로 바꾼다. 어댑터 · 렌더러는 12,700 을 직접 쓰지 않는다 | `app/src/main/java/com/starpiece/typen/formula/adapter/typst/engine/FormulaRecordDecoder.kt:FormulaRecordDecoder` · `app/src/main/java/com/starpiece/typen/document/Length.kt:fromRoundedPoints` |
 | FML-INV5 | **칠** — 불투명 표지 색으로 칠해진 글리프 · 선 · 채움은 "색을 정하지 않음"(렌더 시점의 글자 색), 그 밖의 단색은 소스가 정한 색 그대로다. `#line` · `#rect` 같은 도형 함수는 색을 정하지 않아도 typst 기본값 검정이다. 표지 색과 똑같은 색을 소스가 쓰면 글자 색으로 그려진다 | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaPaint` · `app/src/main/rust/typen-formula/src/record.rs` |
 | FML-INV6 | **지원 밖 내용은 소스 오류** — 이미지, 단색이 아닌 칠(그라디언트 · 타일링), 글자 외곽선, box 밖으로 빠져나간 내용(쪽이 둘 이상이거나 최상위 그림이 box 하나가 아님)은 조판하지 않고 소스 오류로 돌려준다 — 조용히 버려 소스와 다른 그림을 내지 않는다 | `app/src/main/rust/typen-formula/src/record.rs` |
 | FML-INV7 | **실패 종류 넷** — 소스 오류(문법 · 평가 오류 · FML-INV6), 시간 초과(기기 속도에 따라 갈림), 엔진 패닉(엔진 결함 — Rust 패닉 · World 생성 실패 · 엔진 호출 예외 · 형식에 맞지 않는 레코드 포함), 엔진 없음(이 기기에서 네이티브 라이브러리를 적재하지 못함 — 기기 사정). 진단은 엔진 원문 메시지와 요청 소스의 UTF-16 범위(소스 밖이면 없음)다 | `app/src/main/java/com/starpiece/typen/document/FormulaTypesetResult.kt:FormulaFailureKind` |
@@ -280,7 +280,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 |---|---|---|
 | 수식 | typst 수식 문법으로 쓴 소스 하나(`$` 없이) | `app/src/main/java/com/starpiece/typen/document/FormulaTypesetter.kt:FormulaRequest` |
 | 표시 형식 | 인라인(텍스트 줄 안) / 블록(display 형식) | `app/src/main/java/com/starpiece/typen/document/FormulaTypesetter.kt:FormulaDisplay` |
-| 조판 결과 | 수식 하나의 그림(글리프 묶음 · 도형 · 그룹)과 크기(advance · ascent · descent) — 엔진과 무관한 EMU 값 | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayout` |
+| 조판 결과 | 수식 하나의 그림(글리프 묶음 · 도형 · 그룹)과 크기(advance · ascent · descent) — 엔진과 무관한 EMU(`Emu`) 값 | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayout` |
 | 무효 판정 키 | 조판 결과를 만든 입력(소스 · 표시 형식 · 크기 · 폰트 digest · 엔진 판) | `app/src/main/java/com/starpiece/typen/document/FormulaLayout.kt:FormulaLayoutKey` |
 | 표지 색 | 감싸기의 기본 글자 색 `rgb(1, 2, 3)` — 이 색의 칠은 "색을 정하지 않음" 으로 읽는다 | `app/src/main/rust/typen-formula/src/wrap.rs` |
 | 감싸기 | 수식 하나를 엔진이 컴파일할 문서로 만드는 형상(FML-INV1) | `app/src/main/rust/typen-formula/src/wrap.rs` |
@@ -314,6 +314,7 @@ JNI 진입점은 넷이다 — World 생성(폰트 바이트 둘 → 핸들, 실
 | [ADR-0294](../../Decisions/ADR-0294-붙여넣은수식은복사한수식의서식을유지하고같이붙인텍스트는넣는자리서식을따른다.md) | 붙여 넣은 수식은 복사한 수식의 서식을 유지하고 같이 붙인 텍스트는 넣는 자리 서식을 따른다 | FML-INV17(붙여넣기 준비는 수식 서식 크기로 판정 · 조판) |
 | [ADR-0295](../../Decisions/ADR-0295-수식이든조각의붙여넣기는작업스레드에서준비하고메인에서적용한다.md) | 수식이 든 조각의 붙여넣기는 작업 스레드에서 준비하고 메인에서 적용한다 | §3 FML-INV17 |
 | [ADR-0296](../../Decisions/ADR-0296-붙여넣기표현의조판결과는해독때구조를검사하고어긋난결과만버려다시조판한다.md) | 붙여넣기 표현의 조판 결과는 해독 때 구조를 검사하고 어긋난 결과만 버려 다시 조판한다 | §3 FML-INV18 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | FML-INV2 결과 좌표의 길이 타입(`Emu`) · FML-INV4 환산 한 곳이 `Emu.fromRoundedPoints` 인 근거 · §2.1 수식 렌더러 원점의 `Px` |
 
 ---
 

@@ -52,7 +52,7 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 화면 기하 모듈 `viewport`) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem`(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 화면 기하 모듈 `viewport`) 만 사용. 길이는 단위마다 값 타입 `Emu` · `Px` · `Pt`(§3.13.6)이고, EMU ↔ Pixel 변환 책임은 Layout 모듈의 `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt` 의 환산 멤버(스칼라 · 길이 환산) · `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal`(page-local 점 · 사각형을 page 원점 위 content px 로 놓는 위치 합성) 와 `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -62,11 +62,11 @@ Typen 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domai
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
-| Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
-| `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
-| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](../../Overview.md) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (`app/src/main/java/com/starpiece/typen/document/PageTextSlice.kt:PageTextSlice`) |
-| Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — 화면 기하 모듈 `viewport` 소재, §3.13.4 / §3.13.5 가 정의 정본 |
-| 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (§3.13.6) |
+| Page-local 좌표 원점 | EMU (`Emu`) | Page 좌상단 = `(0, 0)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
+| `PageElement.bounds` | EMU (Page-local, `Emu` 성분) | Page 좌상단 기준 절대 좌표 |
+| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Emu`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](../../Overview.md) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](../layout-engine/layout-engine-spec.md) §1.4 (`app/src/main/java/com/starpiece/typen/document/PageTextSlice.kt:PageTextSlice`) |
+| Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Px` 성분) | Screen 좌상단 = `(0, 0)` — 화면 기하 모듈 `viewport` 소재, §3.13.4 / §3.13.5 가 정의 정본 |
+| 길이 값 타입 · 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt` | `Emu.PER_INCH: Int = 914,400`, `Emu.PER_CM: Int = 360,000`, `Emu.PER_MM: Int = 36,000`, `Emu.PER_PT: Int = 12,700`, `Pt.PER_INCH: Float = 72` (§3.13.6) |
 
 ---
 
@@ -425,7 +425,7 @@ class StrokeElement(
     override val zOrder: Int,
     val penType: PenType,
     val color: Int,
-    val baseWidth: Float,
+    val baseWidth: Pt,
     val body: StrokeBodyKey,     // 원본 키 (기본값 없음) — 원본은 StrokeBody (§12.2)
     val lod: StrokeLod,          // 저용량 상세판 (기본값 없음) — §12.3
 ) : PageElement {
@@ -439,7 +439,7 @@ class StrokeElement(
 | `lod` | `StrokeLod` | 원본에서 만든 저용량 상세판 — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다. 원본이 생기는 순간 만든다([ADR-0220](../../Decisions/ADR-0220-LOD는원본이생기는순간만든다.md)). 기본값 없음 |
 | `origin` | `PointEMU` (계산) | 원본 · LOD 점의 기준 원점 — `bounds` 좌상단(`originOf(bounds)`). 필드로 두지 않는다 — `bounds` 가 정본이라 둘이 어긋날 수 없다 |
 
-**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 `Long` 으로 한 번 더한 값이다(I-SP2).
+**점의 좌표 공간**: 원본 · LOD 의 점은 `origin` 기준 상대 EMU 다. 점의 page-local 절대 위치는 `origin` 과 상대 좌표를 정수 EMU(`Emu`)로 한 번 더한 값이다(I-SP2).
 
 **생성**: `StrokeElement.create(points, penType, color, baseWidth): NewStroke` — `points` 는 page-local 절대 EMU(비어 있으면 안 된다). `bounds` 는 점의 최소 · 최대(한 축 폭이 0 이면 `RectEMU.EPSILON` 덧댐), 원본은 `StrokeBody.fromAbsolute(points, originOf(bounds))`, 원본 키는 `BodyKey.newStroke()`, LOD 는 `ArrayStrokeLod.of(원본)` 이고, `zOrder` 는 손글씨 층 값이다. 반환값 `NewStroke(element, body)` 의 원본을 호출자가 그 element 의 키로 본문 저장소에 고정한 뒤 element 를 문서에 넣는다. 점 범위가 너무 넓어 상대 좌표가 `Long` · `Int` 를 넘으면 `IllegalArgumentException` 이다.
 
@@ -544,8 +544,8 @@ data class PageSettings(
 }
 
 data class PageSize(
-    val widthEmu: Long,
-    val heightEmu: Long
+    val widthEmu: Emu,
+    val heightEmu: Emu
 ) {
     /** 실효 방향의 유일 파생 술어 — 정사각(`widthEmu == heightEmu`)은 wide 가 아니다. */
     val isWide: Boolean
@@ -554,10 +554,10 @@ data class PageSize(
 }
 
 data class PageMargins(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 ) {
     /**
      * 4면 일괄 clamp — 축별 합이 `치수 − minContentEmu` 를 넘을 때만 그 축 양면을
@@ -565,10 +565,10 @@ data class PageMargins(
      * 여유이며 로드·전치·`withPageSize` 는 기본값을 쓴다 — 더 큰 본문 하한은 호출자(UI)가 주입한다.
      * 기본값보다 작은 하한은 받지 않는다 — I-P2 가 깨지는 값이면 `IllegalArgumentException`.
      */
-    fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins
+    fun clampedTo(pageSize: PageSize, minContentEmu: Emu = I_P2_MIN_CONTENT_EMU): PageMargins
 
     companion object {
-        const val I_P2_MIN_CONTENT_EMU: Long = 1L
+        val I_P2_MIN_CONTENT_EMU: Emu = Emu(1L)
     }
 }
 ```
@@ -711,23 +711,23 @@ EMU 좌표계 기반 직사각형 영역. `PageElement.bounds` 등 모델의 모
 ```kotlin
 @Serializable
 data class RectEMU(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 ) {
-    val width: Long       // right - left
-    val height: Long      // bottom - top
-    val centerX: Long     // (left + right) / 2
-    val centerY: Long     // (top + bottom) / 2
+    val width: Emu       // right - left
+    val height: Emu      // bottom - top
+    val centerX: Emu     // (left + right) / 2
+    val centerY: Emu     // (top + bottom) / 2
 
-    fun contains(x: Long, y: Long): Boolean    // 반열림 구간 — left <= x < right && top <= y < bottom
+    fun contains(x: Emu, y: Emu): Boolean    // 반열림 구간 — left <= x < right && top <= y < bottom
     fun intersects(other: RectEMU): Boolean
     fun isEmpty(): Boolean
 
     // 파생 연산
-    fun expand(delta: Long): RectEMU
-    fun offset(dx: Long, dy: Long): RectEMU
+    fun expand(delta: Emu): RectEMU
+    fun offset(dx: Emu, dy: Emu): RectEMU
     fun intersect(other: RectEMU): RectEMU
 
     companion object {
@@ -738,16 +738,16 @@ data class RectEMU(
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `left` | `Long` | 좌측 경계 (EMU, Page-local 좌상단 = `(0L, 0L)` 기준) |
-| `top` | `Long` | 상단 경계 (EMU) |
-| `right` | `Long` | 우측 경계 (EMU) |
-| `bottom` | `Long` | 하단 경계 (EMU) |
-| `width` (파생) | `Long` | `right - left` |
-| `height` (파생) | `Long` | `bottom - top` |
-| `centerX` (파생) | `Long` | `(left + right) / 2` |
-| `centerY` (파생) | `Long` | `(top + bottom) / 2` |
+| `left` | `Emu` | 좌측 경계 (EMU, Page-local 좌상단 = `(0, 0)` 기준) |
+| `top` | `Emu` | 상단 경계 (EMU) |
+| `right` | `Emu` | 우측 경계 (EMU) |
+| `bottom` | `Emu` | 하단 경계 (EMU) |
+| `width` (파생) | `Emu` | `right - left` |
+| `height` (파생) | `Emu` | `bottom - top` |
+| `centerX` (파생) | `Emu` | `(left + right) / 2` |
+| `centerY` (파생) | `Emu` | `(top + bottom) / 2` |
 
-**좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
+**좌표계**: Page-local EMU (Page 좌상단 = `(0, 0)` 기준).
 
 **책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `RectPx` 는 `contains` 를 제공하지 않음 — §3.13.4).
 
@@ -762,7 +762,7 @@ data class RectEMU(
 - `intersect(other)`: 두 영역의 교집합 (교차하지 않으면 `empty()` 반환)
 
 **factory**:
-- `empty()`: `RectEMU(0L, 0L, 0L, 0L)`
+- `empty()`: 네 변이 모두 `Emu.ZERO` 인 사각형
 
 **상세 구현 위치**: `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU`.
 
@@ -773,26 +773,26 @@ EMU 좌표계의 점.
 ```kotlin
 @Serializable
 data class PointEMU(
-    val x: Long,
-    val y: Long
+    val x: Emu,
+    val y: Emu
 ) {
     fun distanceTo(other: PointEMU): Double
-    fun offset(dx: Long, dy: Long): PointEMU
+    fun offset(dx: Emu, dy: Emu): PointEMU
     fun midpoint(other: PointEMU): PointEMU
     fun clampTo(rect: RectEMU): PointEMU
 
     companion object {
-        val ZERO: PointEMU       // PointEMU(0L, 0L)
+        val ZERO: PointEMU       // PointEMU(Emu.ZERO, Emu.ZERO)
     }
 }
 ```
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `x` | `Long` | X 좌표 (EMU) |
-| `y` | `Long` | Y 좌표 (EMU) |
+| `x` | `Emu` | X 좌표 (EMU) |
+| `y` | `Emu` | Y 좌표 (EMU) |
 
-**좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
+**좌표계**: Page-local EMU (Page 좌상단 = `(0, 0)` 기준).
 
 **책임**: Page-local 점 표현. `RectEMU` 와 호환되는 점 단위 SSoT.
 
@@ -808,17 +808,17 @@ data class PointEMU(
 
 #### 3.13.3 StrokePoint [목표 설계]
 
-손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Long EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다. 좌표가 어느 공간인지는 이 값을 담는 쪽이 정합니다 — 진행 중 획과 `.typen` wire 는 page-local 절대 EMU, 획 원본(`StrokeBody` — §12.2)은 그 획 element 원점 기준 상대 EMU 입니다.
+손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. EMU 좌표(`Emu`) + `Float` 필압 + `Long` 밀리초 timestamp 로 구성됩니다. 좌표가 어느 공간인지는 이 값을 담는 쪽이 정합니다 — 진행 중 획과 `.typen` wire 는 page-local 절대 EMU, 획 원본(`StrokeBody` — §12.2)은 그 획 element 원점 기준 상대 EMU 입니다.
 
 ```kotlin
 /**
  * 스트로크 포인트 (필압 정보 포함). 각 터치 이벤트에서 하나의 StrokePoint 가 생성.
- * x / y 는 Long EMU — 좌표 공간은 담는 쪽이 정한다(진행 중 획 · wire = page-local 절대, 획 원본 = element 원점 기준 상대).
+ * x / y 는 EMU(Emu) — 좌표 공간은 담는 쪽이 정한다(진행 중 획 · wire = page-local 절대, 획 원본 = element 원점 기준 상대).
  */
 @Serializable
 data class StrokePoint(
-    val x: Long,                                      // EMU 좌표 X
-    val y: Long,                                      // EMU 좌표 Y
+    val x: Emu,                                       // EMU 좌표 X
+    val y: Emu,                                       // EMU 좌표 Y
     val pressure: Float,                              // 0.0 ~ 1.0
     val timestamp: Long = System.currentTimeMillis()  // milliseconds
 ) {
@@ -829,16 +829,16 @@ data class StrokePoint(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Long` | EMU | X 좌표 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE`) — 공간은 담는 쪽이 정한다 |
-| `y` | `Long` | EMU | Y 좌표 |
+| `x` | `Emu` | EMU | X 좌표 (감싼 `Long` 전 범위) — 공간은 담는 쪽이 정한다 |
+| `y` | `Emu` | EMU | Y 좌표 |
 | `pressure` | `Float` | (0.0 ~ 1.0) | 필압 (0.0 = 압력 없음, 1.0 = 최대 압력) |
 | `timestamp` | `Long` | ms | 생성 시각 (`System.currentTimeMillis()` 기본) |
 
-**좌표계**: 진행 중 획 · wire 는 Page-local EMU 좌표계 (Page 좌상단 = `(0L, 0L)`), 획 원본은 element 원점 기준 상대 EMU (§3.9.1).
+**좌표계**: 진행 중 획 · wire 는 Page-local EMU 좌표계 (Page 좌상단 = `(0, 0)`), 획 원본은 element 원점 기준 상대 EMU (§3.9.1).
 
 **책임**: 진행 중 획과 획 원본(`StrokeBody.points`)의 점 sequence 단위 SSoT — 손글씨 입력 hot path 의 단일 진입점.
 
-**유효성 검증**: `validate()` 는 `pressure in 0.0f..1.0f` 를 검증. 좌표 자체는 별도 검증 없음 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE` 전 범위 허용).
+**유효성 검증**: `validate()` 는 `pressure in 0.0f..1.0f` 를 검증. 좌표 자체는 별도 검증 없음 (감싼 `Long` 전 범위 허용).
 
 **확장 여지**: 속도 (velocity) / 터치 반경 (touchRadius) / 기울기 (tilt) 추가 가능.
 
@@ -850,27 +850,27 @@ data class StrokePoint(
 
 ```kotlin
 data class RectPx(
-    val left: Float,
-    val top: Float,
-    val right: Float,
-    val bottom: Float
+    val left: Px,
+    val top: Px,
+    val right: Px,
+    val bottom: Px
 ) {
-    val width: Float       // right - left
-    val height: Float      // bottom - top
-    val centerX: Float     // (left + right) / 2f
-    val centerY: Float     // (top + bottom) / 2f
+    val width: Px          // right - left
+    val height: Px         // bottom - top
+    val centerX: Px        // (left + right) / 2f
+    val centerY: Px        // (top + bottom) / 2f
     val center: PointPx    // PointPx(centerX, centerY)
 
-    fun isEmpty(): Boolean // width <= 0f || height <= 0f
-    fun offset(dx: Float, dy: Float): RectPx
-    fun inset(dx: Float, dy: Float): RectPx
+    fun isEmpty(): Boolean // width.value <= 0f || height.value <= 0f
+    fun offset(dx: Px, dy: Px): RectPx
+    fun inset(dx: Px, dy: Px): RectPx
     fun toPageLocal(pageOrigin: PointPx): RectPx   // content px → page 원점으로 옮긴 캔버스의 page-local px (원점 빼기만)
 
     // contains(Float,Float) / contains(PointPx) 폐기 — 호출처 0 (dead method).
     // Hit test SSoT 는 RectEMU.contains (EMU 도메인) — RectPx 는 Pixel 표현 전용
 
     companion object {
-        val EMPTY = RectPx(0f, 0f, 0f, 0f)
+        val EMPTY = RectPx(Px(0f), Px(0f), Px(0f), Px(0f))
         fun fromPageLocal(rect: RectEMU, pageOrigin: PointPx, dpi: Float): RectPx   // 위치 합성 함수
     }
 }
@@ -878,14 +878,14 @@ data class RectPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `left` | `Float` | Pixel | 왼쪽 X 좌표 (content pixel space) |
-| `top` | `Float` | Pixel | 위쪽 Y 좌표 |
-| `right` | `Float` | Pixel | 오른쪽 X 좌표 |
-| `bottom` | `Float` | Pixel | 아래쪽 Y 좌표 |
-| `width` (파생) | `Float` | Pixel | `right - left` |
-| `height` (파생) | `Float` | Pixel | `bottom - top` |
-| `centerX` (파생) | `Float` | Pixel | `(left + right) / 2f` |
-| `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
+| `left` | `Px` | Pixel | 왼쪽 X 좌표 (content pixel space) |
+| `top` | `Px` | Pixel | 위쪽 Y 좌표 |
+| `right` | `Px` | Pixel | 오른쪽 X 좌표 |
+| `bottom` | `Px` | Pixel | 아래쪽 Y 좌표 |
+| `width` (파생) | `Px` | Pixel | `right - left` |
+| `height` (파생) | `Px` | Pixel | `bottom - top` |
+| `centerX` (파생) | `Px` | Pixel | `(left + right) / 2f` |
+| `centerY` (파생) | `Px` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
 **좌표계**: content pixel space (DPI 변환 후 · 페이지 원점 가산 — 뷰포트 확대 · 이동 전의 캔버스 좌표), 또는 page 원점으로 평행 이동한 캔버스의 page-local px(`RectPx.toPageLocal` 의 반환 — 원점만 뺀 같은 단위). 픽셀 타입은 공간을 구분하지 않는다. Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
@@ -900,7 +900,7 @@ data class RectPx(
 - `Rect.toRectPx(): RectPx`
 
 **기하 연산**:
-- `isEmpty()`: `width <= 0f || height <= 0f`
+- `isEmpty()`: `width` · `height` 의 값이 `0f` 이하
 - `offset(dx, dy)`: 이동된 사각형
 - `inset(dx, dy)`: 확장/축소된 사각형
 
@@ -912,17 +912,17 @@ data class RectPx(
 
 ```kotlin
 data class PointPx(
-    val x: Float,
-    val y: Float
+    val x: Px,
+    val y: Px
 ) {
-    fun distanceTo(other: PointPx): Float
-    fun offset(dx: Float, dy: Float): PointPx
+    fun distanceTo(other: PointPx): Px
+    fun offset(dx: Px, dy: Px): PointPx
 
     // 두 점의 차분(증분 벡터) — 프레임 간 pan 증분(current - previous) 등에 사용
     operator fun minus(other: PointPx): PointPx
 
     companion object {
-        val ORIGIN = PointPx(0f, 0f)
+        val ORIGIN = PointPx(Px(0f), Px(0f))
         fun fromPageLocal(point: PointEMU, pageOrigin: PointPx, dpi: Float): PointPx   // 위치 합성 함수
     }
 }
@@ -930,12 +930,12 @@ data class PointPx(
 
 | 속성 | 타입 | 단위 | 의미 |
 |------|------|------|------|
-| `x` | `Float` | Pixel | X 좌표 (좌표 공간은 아래 "좌표계") |
-| `y` | `Float` | Pixel | Y 좌표 |
+| `x` | `Px` | Pixel | X 좌표 (좌표 공간은 아래 "좌표계") |
+| `y` | `Px` | Pixel | Y 좌표 |
 
 **좌표계**: 타입이 좌표 공간을 정하지 않고 쓰는 쪽이 정한다 — 위치 합성 함수의 반환과 페이지 원점은 content pixel space(DPI 변환 후 · 페이지 원점 가산), 입력 포인터 위치(입력 어댑터가 Compose `Offset` 을 그대로 옮겨 제스처 엔진에 넘기는 값 — `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/GestureBoundaryConversions.kt:toPointPx`)는 screen pixel space(viewport 좌표)다.
 
-**책임**: 위치 합성 함수 `PointPx.fromPageLocal` 의 반환 타입(`app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/typen/viewport/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
+**책임**: 위치 합성 함수 `PointPx.fromPageLocal` 의 반환 타입(`app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal`) · 페이지 원점(`pageOriginContentPx`)의 값 타입. content↔screen 변환 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/typen/viewport/TransformState.kt:TransformState`)는 `Px` 두 성분을 받아 `PointPx` 를 돌려준다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
 **Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 렌더링 모듈(`core/rendering`)의 extension 이 담당.
 
@@ -944,52 +944,68 @@ data class PointPx(
 - `PointF.toPointPx(): PointPx`
 
 **기하 연산**:
-- `distanceTo(other)`: 두 점 사이의 거리 (Float, 픽셀)
+- `distanceTo(other)`: 두 점 사이의 거리 (`Px`)
 - `offset(dx, dy)`: 이동된 점
 - `minus(other)`: 두 점의 차분(증분 벡터)
 
 **Companion factory**: `ORIGIN` (0, 0) 만 제공.
 
-#### 3.13.6 좌표 단위 / 범위 [계약]
+#### 3.13.6 좌표 단위 / 범위 · 길이 값 타입 [계약]
 
-본 절이 다루는 픽셀 좌표 값 타입(§3.13.4 / §3.13.5)의 코드 소재는 **화면 기하 모듈**(`app/src/main/java/com/starpiece/typen/viewport/`)이며 본 절이 정의 정본이다. 본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
+본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 정리하고, 그 성분이자 모든 길이 선언의 타입인 **길이 값 타입** `Emu` · `Px` · `Pt` 와 그 환산의 정의 정본이다. 길이 값 타입의 코드는 문서 모듈 루트(`app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt`)에 있고, 픽셀 좌표 값 타입(§3.13.4 / §3.13.5)의 코드는 화면 기하 모듈(`app/src/main/java/com/starpiece/typen/viewport/`)에 있다 ([ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md)).
+
+**길이 값 타입** — 단위마다 하나이며 모두 `@Serializable @JvmInline value class` 다. 위치와 길이를 가리지 않는다 — 원점이 있는 좌표(page-local EMU · content px)도 그 원점에서 잰 길이이고, 원점 가산은 부르는 쪽 몫이다.
+
+| 타입 | 담는 값 | 직렬화 | 산술 |
+|------|------|------|------|
+| `Emu` | 정수 EMU (`Long`) | 감싼 `Long` 그대로 | 정확한 정수 연산만 — 더하기 · 빼기 · 부호 · 정수 곱 · 정수 나눗셈(0 쪽 버림) · 비교 · 절댓값 · 범위 제한(`coerceIn` · `coerceAtLeast` · `coerceAtMost`) · `Emu.min` · `Emu.max` |
+| `Px` | 매체 픽셀 (`Float`) — DPI 는 담지 않는다 | 감싼 `Float` 그대로 | 더하기 · 빼기 · 부호 · `Float` 곱 · 나눗셈 · `Px.min` · `Px.max`. 비교 연산자는 없다 — 비교는 `value` 끼리 한다 |
+| `Pt` | 타이포그래피 포인트 (`Float`) — 1 pt = 1/72 inch | 감싼 `Float` 그대로 | 더하기 · `Float` 곱 · 나눗셈 |
+
+- **단위 규칙**: 정수 EMU · px · pt 의 수를 담는 선언은 모두 이 타입이다 — 함수 인자 · 반환, 속성 · 필드(저장 필드 포함 — JSON 은 원시 필드일 때와 같다), 점 · 사각형 · 좌표 쌍의 성분, 제네릭 · nullable 자리까지. 원시 수로 남는 것은 원시 배열 버퍼(획 · LOD 의 상대 EMU 버퍼 — 버퍼에서 꺼내는 접근자는 `Emu` 를 돌려준다, §12.3)와 반올림 전의 `Double` 중간 산식뿐이다. 정수 픽셀 수(비트맵 · 이미지 크기), 단위 없는 수(분율 · 배율 · 회전각 · 필압), DPI, 반 포인트 글자 크기는 대상이 아니다
+- **섞기 금지**: 단위가 다른 길이를 더하거나 대입하는 코드는 컴파일되지 않는다. 단위 사이는 아래 환산 멤버로만 오간다. `Float` · `Double` 이 끼는 식(배율 · 회전 · 필압)은 `value` 로 벗겨 계산하고 반올림을 그 식에서 정한다 — 반올림이 연산자 안에 숨지 않는다. DPI 가 다른 px 끼리 섞는 것은 이 타입이 막지 않는다
+- **`Comparable` 아님**: 세 타입은 `Comparable` 을 구현하지 않는다 — 제네릭 `maxOf` · `coerceIn` 대신 위 표의 멤버를 쓴다. `Px` 에 비교 연산자가 없는 것은 `Float.compareTo` 가 `-0f` 와 NaN 에서 원시 `<` 와 다른 결과를 내기 때문이다
+- **문자열**: `toString` 은 감싼 수를 원시 수와 같은 표기로 낸다
+- **없을 수 있는 EMU**: 프레임 경로에서 `Emu?` 대신 `OptionalEmu`(`None` · `Some`)를 쓴다 — 갈래는 포괄 갈래 없는 `when` 으로 가르고, `Some` 은 `Emu?` 의 감싸기와 할당 수가 같아 할당을 줄이지는 않는다(`app/src/main/java/com/starpiece/typen/document/Length.kt:OptionalEmu`)
 
 | 항목 | 값 |
 |------|-----|
-| 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
-| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
-| 좌표 범위 (Float) | `Float` 전 범위 — 음수 포함 (`RectPx` · `PointPx` 강제 검증 없음 — 음수는 화면 밖 포인터 · owner page 밖 돌출) |
-| 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem`) |
-| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long`, `CoordinateSystem.pointToEMURounded(point: Double): Long`(부호 있는 pt → 가장 가까운 EMU, 정확히 .5 는 0 에서 먼 쪽 — 대칭. 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값이 쓴다 — [수식 Spec](../formula/formula-spec.md) FML-INV4), `CoordinateSystem.emuToPointRounded(emu: Long): Long`(가장 가까운 정수 point, 정확히 .5 는 올림 — Float 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](../export/export-spec.md) INV-EX7), `CoordinateSystem.pointToPixel(points: Float, dpi: Float): Float` — 입력 정의역은 아래 소표 |
-| 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0f, 0f)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0f, 0f)` — `PointPx`(입력 포인터 위치) |
+| 좌표 타입 (EMU) | 성분이 **`Emu`** — `RectEMU` / `PointEMU` / `StrokePoint` |
+| 좌표 타입 (Pixel) | 성분이 `Px` — `RectPx` / `PointPx` |
+| 좌표 범위 (EMU) | 감싼 `Long` 전 범위 (`RectEMU` · `PointEMU` · `StrokePoint` 모두 범위 검증 없음 — 음수는 owner page 밖 돌출) |
+| 좌표 범위 (Pixel) | 감싼 `Float` 전 범위 — 음수 포함 (`RectPx` · `PointPx` 강제 검증 없음 — 음수는 화면 밖 포인터 · owner page 밖 돌출) |
+| 변환 상수 | `Emu.PER_INCH: Int = 914,400`, `Emu.PER_CM: Int = 360,000`, `Emu.PER_MM: Int = 36,000`(= `PER_CM / 10`), `Emu.PER_PT: Int = 12,700`, `Pt.PER_INCH: Float = 72`, DPI 기준 · 하한 · 상한 `Px.DEFAULT_DPI = 160` · `Px.MIN_DPI = 72` · `Px.MAX_DPI = 800` |
+| 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0, 0)` — `RectEMU` / `PointEMU` / `StrokePoint` |
+| 좌표 원점 (Pixel) | content px = 콘텐츠 캔버스 좌상단 `(0, 0)` — `RectPx` / `PointPx`(위치 합성 반환 · 페이지 원점), screen px = viewport 좌상단 `(0, 0)` — `PointPx`(입력 포인터 위치) |
 
-**환산 입력 정의역** — 위 변환 함수는 아래 정의역 밖 입력을 IllegalArgumentException 으로 거부한다. 환산은 좌표 공간을 바꾸지 않는 스칼라 · 길이 비례식이라 위치와 길이 어디에나 쓰이고, 위치 좌표(page-local EMU · content px · screen px)의 부호 · 크기는 검사하지 않는다(위 "좌표 범위" 행). 거부를 매체 경계에서 어떻게 다루는지는 각 매체 계약이 정한다.
+**환산 멤버와 입력 정의역** — 환산은 그 단위 타입의 멤버이고, 아래 정의역 밖 입력을 IllegalArgumentException 으로 거부한다. 환산은 좌표 공간을 바꾸지 않는 스칼라 · 길이 비례식이라 위치와 길이 어디에나 쓰이고, 위치 좌표(page-local EMU · content px · screen px)의 부호 · 크기는 검사하지 않는다(위 "좌표 범위" 행). 거부를 매체 경계에서 어떻게 다루는지는 각 매체 계약이 정한다.
 
-| 함수 | 입력 정의역 (밖이면 거부) | 코드 |
-|------|------|------|
-| `pixelToEMU(pixel, dpi)` | pixel 유한 (NaN · 무한 거부, 부호 · 상한 무검사 — content px 는 화면 크기를 넘는다) · dpi 는 아래 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pixelToEMU` |
-| `emuToPixel(emu, dpi)` | emu 무검사 (음수 허용) · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:emuToPixel` |
-| `pointToPixel(points, dpi)` | points 무검사 · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToPixel` |
-| `pointToEMU(point)` | 유한 · 0 이상 · 10000 이하 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToEMU` |
-| `pointToEMURounded(point)` | 유한 · 절댓값 10000 이하 (음수 허용) | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:pointToEMURounded` |
-| `emuToPointRounded(emu)` | 0 이상 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:emuToPointRounded` |
-| DPI 정의역 (dpi 를 받는 위 3 함수 공통) | 유한 · 72 이상 · 800 이하 (DPI 0 은 하한으로 거부). 들어오는 DPI 는 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72 — [Renderer Spec](../renderer/renderer-spec.md) §8.2), 텍스트 측정의 정준 DPI 72, 이미지 삽입 원본 크기 DPI 96 이며 값과 권위는 [Overview](../../Overview.md) §5.2 표가 지정한다 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:requireValidDPI` |
+| 멤버 | 산식 · 반올림 | 입력 정의역 (밖이면 거부) | 코드 |
+|------|------|------|------|
+| `Emu.toPx(dpi): Px` | `value × (dpi / 914,400)` | 길이 무검사 (음수 허용) · dpi 는 아래 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toPx` |
+| `Px.toEmu(dpi): Emu` | `value × (914,400 / dpi)`, `Float` 곱 뒤 `Long` 버림 | 픽셀 유한 (NaN · 무한 거부, 부호 · 상한 무검사 — content px 는 화면 크기를 넘는다) · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toEmu` |
+| `Pt.toPx(dpi): Px` | `value × dpi / 72` | 포인트 무검사 · dpi 는 DPI 정의역 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toPx` |
+| `Pt.toEmu(): Emu` | `value × 12,700`, `Float` 곱 뒤 `Long` 버림 | 유한 · 0 이상 · 10000 이하 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toEmu` |
+| `Emu.fromRoundedPoints(points: Double): Emu` | 부호 있는 pt → 가장 가까운 EMU, 정확히 .5 는 0 에서 먼 쪽(대칭 — `f(-p) == -f(p)`). 수식 조판 결과처럼 baseline 기준 음수 위치를 담는 값이 쓴다 — [수식 Spec](../formula/formula-spec.md) FML-INV4 | 유한 · 절댓값 10000 이하 (음수 허용) | `app/src/main/java/com/starpiece/typen/document/Length.kt:fromRoundedPoints` |
+| `Emu.toWholePoints(): Long` | 가장 가까운 정수 point, 정확히 .5 는 올림 — `(value + 6,350) / 12,700`, `Float` 를 거치지 않는 정수 산식. PDF 페이지 박스가 쓴다 — [Export Spec](../export/export-spec.md) INV-EX7 | 0 이상 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toWholePoints` |
+| `Pt.toTextSizePx(dpi): Px` | `value × (dpi / 72)` — Paint 의 글자 크기 픽셀. `Pt.toPx` 와 연산 순서가 달라 래스터 DPI 에서 1 ulp 다를 수 있는 별개 계약이다(측정 정준 DPI 72 에서는 반 포인트 글자 크기마다 같다) | 검사 없음 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toTextSizePx` |
+| `Pt.toEmuExact(): Double` | `value × 12,700` 을 반올림 없이 — 반폭 · 선 돌출량처럼 결과를 직접 올림 · 반올림하는 기하 산식의 입력 | 검사 없음 | `app/src/main/java/com/starpiece/typen/document/Length.kt:toEmuExact` |
+| DPI 정의역 (dpi 를 받는 위 세 환산 공통 — `toTextSizePx` 제외) | 유한 · 72(`Px.MIN_DPI`) 이상 · 800(`Px.MAX_DPI`) 이하 (DPI 0 은 하한으로 거부). 들어오는 DPI 는 매체 래스터 DPI(화면 density × 160 · PDF · 썸네일 72 — [Renderer Spec](../renderer/renderer-spec.md) §8.2), 텍스트 측정의 정준 DPI 72, 이미지 삽입 원본 크기 DPI 96 이며 값과 권위는 [Overview](../../Overview.md) §5.2 표가 지정한다. DPI 는 길이 단위가 아니라 `Float` 그대로이고, 검증은 환산 멤버 안에서 한다 | — | `app/src/main/java/com/starpiece/typen/document/Length.kt:MIN_DPI` · `:MAX_DPI` |
 
 **2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](../renderer/renderer-spec.md) §1.5):
 
-1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
-2. **Pixel** (`Float`) — `RectPx` / `PointPx` — content px(콘텐츠 캔버스 좌상단 = `(0f, 0f)`, DPI 변환 · 페이지 원점 가산 후) 또는 screen px(viewport 좌상단 = `(0f, 0f)` — `PointPx` 의 입력 포인터 위치). 픽셀 타입은 공간을 구분하지 않는다
+1. **Page-local EMU** (`Emu`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0, 0)`
+2. **Pixel** (`Px`) — `RectPx` / `PointPx` — content px(콘텐츠 캔버스 좌상단 = `(0, 0)`, DPI 변환 · 페이지 원점 가산 후) 또는 screen px(viewport 좌상단 = `(0, 0)` — `PointPx` 의 입력 포인터 위치). 픽셀 타입은 공간을 구분하지 않는다
 
 **상세 구현 위치**:
 
+- 길이 값 타입 · 환산 · 변환 상수 SSoT: `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt`
 - EMU (Page-local): `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU`, `app/src/main/java/com/starpiece/typen/document/PointEMU.kt:PointEMU`, `app/src/main/java/com/starpiece/typen/document/StrokePoint.kt:StrokePoint`
 - Pixel: `app/src/main/java/com/starpiece/typen/viewport/RectPx.kt:RectPx`, `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:PointPx`
-- 변환 상수 SSoT: `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem`
 - 위치 합성: `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal`
-- DPI 인자 검증: `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:requireValidDPI` · `:MIN_DPI`
+- DPI 정의역의 상수: `app/src/main/java/com/starpiece/typen/document/Length.kt:MIN_DPI` · `:MAX_DPI`
 - Android 타입 변환: `app/src/main/java/com/starpiece/typen/core/rendering/AndroidGeometryConversions.kt`
+- 단위를 섞은 코드가 컴파일되지 않음의 검사: `app/src/test/java/com/starpiece/typen/document/LengthUnitMixingTest.kt` (견본 `app/src/test/resources/length-samples/`), 프레임 경로의 감싸기 0 검사: `app/src/test/java/com/starpiece/typen/architecture/LengthBoxingTest.kt`
 
 ---
 
@@ -1148,7 +1164,7 @@ I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run
 | **I-BK4** | 본문 저장소 · 비트맵 캐시는 원본 키를 약하게 쥔다 — 키를 쥔 값(문서 값 · Undo/redo 스냅샷 · 진행 중인 작업)이 모두 사라지면 그 원본이 풀린다(§12.4) (코드 ID 문자열 없음) |
 | **I-BK5** | 컨테이너 원본을 상주로 올려 두는 것은 `load` 뿐이다(고정은 `pin` · `pinRetainedOutside`) — `require` · `verify` · 저장의 출처 조회(`originOf`)는 읽은 원본을 남기지 않는다. `evictExcept` 는 올려 둔 원본만 내리고 고정 원본은 건드리지 않으며 내린 수를 돌려준다(§12.4) (코드 ID 문자열 없음) |
 | **I-SP1** | (폐기 — I-SP2 가 대체) |
-| **I-SP2** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 `Long` 으로 한 번 더한 값이며, 잉크 · 판정 · 저장 · 매체 출력의 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다. 예외는 화면 전용 강조 글로우 하나다: 위치와 무관한 경로를 다시 쓰려고 원점 0 의 상대 점 열로 펼치고 원점은 그릴 때 따로 옮긴다(차는 부동소수 반올림 수준 — [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md))(§12.2) (코드 ID 문자열 없음) |
+| **I-SP2** | 획 점의 page-local 절대 위치는 원점(`bounds` 좌상단)과 상대 좌표를 정수 EMU(`Emu`)로 한 번 더한 값이며, 잉크 · 판정 · 저장 · 매체 출력의 픽셀 변환은 그 절대 값에 한 번 한다 — 원점 · 상대를 따로 변환해 더하지 않는다. 예외는 화면 전용 강조 글로우 하나다: 위치와 무관한 경로를 다시 쓰려고 원점 0 의 상대 점 열로 펼치고 원점은 그릴 때 따로 옮긴다(차는 부동소수 반올림 수준 — [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md))(§12.2) (코드 ID 문자열 없음) |
 | **I-LOD1** | 같은 원본 → 같은 획 LOD — 생성 산식은 정수 · IEEE 기본 산술(`+` · `−` · `×`) · 비교 · 반올림만 쓴다(§12.3). 이미지 LOD 는 기기 코덱에 따라 바이트가 다를 수 있다 (코드 ID 문자열 없음) |
 
 I-BK1 ~ I-BK4 · I-SP2 · I-LOD1 은 `DocumentValidator` 가 검증하지 않는다 — 원본 키 · 저장소 · LOD 생성기의 구조와 단위 가드가 성립시킨다.
@@ -1202,7 +1218,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | Domain document model | `app/src/main/java/com/starpiece/typen/document/model/` |
 | EMU 좌표 · 변형 값 타입 (§3.13) | `app/src/main/java/com/starpiece/typen/document/PointEMU.kt` · `app/src/main/java/com/starpiece/typen/document/RectEMU.kt` · `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt` |
 | Pixel 좌표 값 타입 (§3.13.4 · §3.13.5) | `app/src/main/java/com/starpiece/typen/viewport/` |
-| 좌표 변환 SSoT | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| 길이 값 타입 · 단위 환산 SSoT (§3.13.6) | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt` |
 | 원본 키 · 원본 · LOD · 본문 저장소 (§12) | `app/src/main/java/com/starpiece/typen/document/BodyKey.kt` · `app/src/main/java/com/starpiece/typen/document/Body.kt` · `app/src/main/java/com/starpiece/typen/document/BodyLookup.kt` · `app/src/main/java/com/starpiece/typen/document/StrokeLod.kt` · `app/src/main/java/com/starpiece/typen/document/ImageLod.kt` · `app/src/main/java/com/starpiece/typen/document/model/domain/body/` |
 
 ### 8.2 관련 명세 [위임]
@@ -1250,7 +1266,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md) | 편집 화면 원본 이미지 비트맵은 그리기 밖에서 디코드하고 준비 전에는 LOD 를 그린다 | §12.3 이미지 LOD 를 원본 비트맵이 준비되기 전에도 화면이 쓴다는 쓰임, §3.9.3 `ImageElement.lod` 행 · §11 LOD 용어의 쓰임 문면 |
 | [ADR-0254](../../Decisions/ADR-0254-pagelocal좌표를content픽셀에놓는위치계산은공개위치합성함수하나가맡는다.md) | page-local 좌표를 content 픽셀에 놓는 위치 계산은 공개 위치 합성 함수 하나가 맡는다 | §3.13.1 `RectEMU` 에 값 범위 검증이 없고(음수 = owner page 밖 돌출) §3.13.6 에 최대 EMU 좌표가 없는 근거, §3.13.4 · §3.13.5 픽셀 타입이 위치 합성 함수의 반환 타입인 근거 |
 | [ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md) | Run 분할 산식은 공용 함수 하나가 맡고 서로게이트 경계 보정은 호출자가 경계 정책 인자로 고른다 | §10.1 의 Run 분할 행 — 산식이 모델 하위 모듈(`document/model`)에 있고 두 엔진이 경계 정책 인자만 달리해 부르는 근거 |
-| [ADR-0263](../../Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다.md) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 변환 함수 `CoordinateSystem.emuToPointRounded` — EMU → 정수 point 반올림 환산을 좌표계 환산 객체가 맡는 근거(박스 정책은 [Export Spec](../export/export-spec.md) INV-EX7) |
+| [ADR-0263](../../Decisions/ADR-0263-PDF페이지박스는실효치수를정수반올림한pt다.md) | PDF 페이지 박스는 실효 치수를 정수 반올림한 pt 다 | §3.13.6 환산 멤버 `Emu.toWholePoints` — EMU → 정수 point 반올림 환산을 단위 환산의 권위가 정수 산식으로 맡는 근거(박스 정책은 [Export Spec](../export/export-spec.md) INV-EX7) |
 | [ADR-0270](../../Decisions/ADR-0270-삽입이미지의원본형식은PNGJPEGWebP로닫고바이트로판별하며그밖형식은다시부호화한다.md) | 삽입 이미지의 원본 형식은 PNG · JPEG · WebP 로 닫고 바이트로 판별하며 그 밖 형식은 다시 부호화한다 | §12 `BodyKey.newMedia(format)` 가 형식(`MediaFormat`)을 받아 이름의 확장자를 정하는 근거, `ImageElement.mimeType` 의 새 이미지 값 집합 |
 | [ADR-0281](../../Decisions/ADR-0281-수식은텍스트흐름안의원자이고인라인은대체문자1자블록은수식하나의문단이며수식끼리독립이다.md) | 수식은 텍스트 흐름 안의 원자이고 인라인은 대체 문자 1 자, 블록은 수식 하나의 문단이며 수식끼리 독립이다 | §3.8 수식 Run · §5.7 I-R3 · §3.7 블록 수식 문단 · §5.6 I-PA4 |
 | [ADR-0286](../../Decisions/ADR-0286-수식조각은Run의선택키로싣고형식을41로올린다.md) | 수식 조각은 Run 의 선택 키로 싣고 형식을 4.1 로 올린다 | §3.8 `formula` 필드(메모리 형상은 넷째 필드 — wire 의 선택 키와 이어 주는 것은 Run 직렬화기 한 곳) |
@@ -1258,6 +1274,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0304](../../Decisions/ADR-0304-획강조글로우면경로는획원점기준좌표로펼쳐같은모양이면재사용하고위치는그릴때옮긴다.md) | 획 강조 글로우 면 경로는 획 원점 기준 좌표로 펼쳐 같은 모양이면 재사용하고 위치는 그릴 때 옮긴다 | §12.2 I-SP2(I-SP1 대체) — 화면 강조 글로우의 원점 따로 옮김 예외 |
 | [ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §3.9 `inkBoundsEmu` 획 갈래(ADR-0300 결정 2 의 획 경계 산식 부분 대체) · 용어 표 "잉크 경계" |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §3.13.2 `PointEMU.clampTo` — 사각형 축별 clamp helper 가 domain 점 타입의 멤버인 근거 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §3.13.6 길이 값 타입 `Emu` · `Px` · `Pt` 와 환산 멤버 · 입력 정의역, §3.13.1~§3.13.5 좌표 타입의 성분 타입, §1.4 · §3.10 의 저장 필드 타입(JSON 은 감싼 수 그대로) |
 | [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | §10 — 본 모델의 코드가 같은 모듈의 다른 하위 모듈을 쓰지 않는 하위 모듈 `document/model` 인 근거, 문서 엔티티가 문서 모듈(`document`) 밖으로 나가지 않는 규칙의 근거 |
 
 ---
@@ -1299,7 +1316,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `PageSettings` / `DocumentMetadata` | §3.10 / §3.11 | `app/src/main/java/com/starpiece/typen/document/PageSettings.kt:PageSettings` |
 | `DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId` | §3.12 | `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:ParagraphId` |
 | `RectEMU` / `PointEMU` | §3.13.1 / §3.13.2 | `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/document/PointEMU.kt:PointEMU` |
-| `CoordinateSystem.requireValidDPI` · `CoordinateSystem.MIN_DPI` (DPI 정의역의 상수와 검증) | §3.13.6 | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:requireValidDPI` · `:MIN_DPI` |
+| `Emu` / `Px` / `Pt` (길이 값 타입 — 환산 멤버 `Emu.toPx` · `Px.toEmu` · `Pt.toEmu` · `Pt.toPx` · `Emu.fromRoundedPoints` · `Emu.toWholePoints` · `Pt.toTextSizePx` · `Pt.toEmuExact`, 상수 `Emu.PER_INCH` · `PER_CM` · `PER_MM` · `PER_PT` · `Pt.PER_INCH` · `Px.DEFAULT_DPI` · `MIN_DPI` · `MAX_DPI`) · `OptionalEmu` (프레임 경로의 없을 수 있는 EMU) | §3.13.6 | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt` · `:OptionalEmu` |
 | `DocumentValidator` (invariant 검증 진입점) | §5 | `app/src/main/java/com/starpiece/typen/document/model/DocumentValidator.kt:validate` |
 
 ### 10.2 Outbound — 의존하는 타 모듈 API [계약]
@@ -1343,6 +1360,8 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | 상주 세대 (residency generation) | 본문 저장소의 고정 · 상주 맵이 고정 전환(끌어올림 · 재결선) 밖에서 바뀌었을 수 있는 호출의 횟수 — 적재 · 하나 이상 내린 축출 · 고정 · 상주를 고정으로 옮긴 끌어올림이 올리고 읽기는 올리지 않는다. 상주 계획은 이 값이 자기 동작으로 기대한 값과 같을 때만 앞 계획의 페이지 기억을 다시 쓴다(§12.4) | `app/src/main/java/com/starpiece/typen/document/BodyLookup.kt:BodyResidency` |
 | LOD (level of detail) | 원본에서 만든 저용량 상세판 — 획은 솎은 정수 상대 점 · 필압 단계, 이미지는 긴 변을 줄여 인코딩한 이미지 또는 디코드 불가 표지. 원본이 메모리에 없을 때(이미지는 원본 비트맵이 준비되기 전에도) 화면이 쓴다(§12.3). 횡단 용어 — [Overview](../../Overview.md) §5 | `app/src/main/java/com/starpiece/typen/document/model/StrokeLodFactory.kt:StrokeLodFactory` |
 | 표시 rect (display bounds) | element 가 화면에 실제로 보이는 축 정렬 외접 사각형(Page-local EMU, §3.9) — `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이며, 변환이 없는 `StrokeElement` 에서는 `bounds` 와 같다. `bounds`(변환 이전 기준 사각형)와 다른 좌표 사실이므로 사용자가 보는 위치가 필요한 소비자는 이 값을 읽는다 | `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:displayBoundsEmu` |
+| 길이 값 타입 (`Emu` · `Px` · `Pt`) | 단위마다 하나인 길이 타입(§3.13.6) — `Emu` 정수 EMU · `Px` 매체 픽셀(DPI 없음) · `Pt` 타이포그래피 포인트. 정수 EMU · px · pt 의 수를 담는 선언은 모두 이 타입이고, 단위가 다른 길이는 환산 멤버로만 오간다. 횡단 용어 — [Overview](../../Overview.md) §5.6 | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Px` · `:Pt` |
+| `OptionalEmu` | 있을 수도 없을 수도 있는 `Emu`(§3.13.6) — 프레임 경로에서 `Emu?` 대신 쓰는 닫힌 두 갈래(`None` · `Some`). `Some` 은 만들 때마다 객체 하나라 `Emu?` 의 감싸기와 할당 수가 같다 | `app/src/main/java/com/starpiece/typen/document/Length.kt:OptionalEmu` |
 
 ---
 
@@ -1362,16 +1381,16 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 
 ### 12.2 원본 · 점 열 [계약]
 
-- `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다 — 점 없는 획을 실은 파일도 열리며, 렌더 · 지우개는 점이 모자란 획을 건너뛴다. `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 `Long` 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
+- `StrokeBody(points)` — 획 원본. 점은 그 획 element 의 원점(`bounds` 좌상단 — `StrokeElement.originOf`) 기준 상대 EMU 다. 빈 목록을 허용한다 — 점 없는 획을 실은 파일도 열리며, 렌더 · 지우개는 점이 모자란 획을 건너뛴다. `StrokeBody.fromAbsolute(points, origin)` 이 절대 → 상대 변환의 한 곳이다(점마다 정수 EMU 뺄셈 한 번, 넘치면 `ArithmeticException` — 호출자가 자기 문맥의 예외로 바꾼다).
 - `MediaBody(bytes)` — 이미지 원본. `bytes` 는 `MediaBytes`(원본 배열을 내보내지 않는 래퍼 — [Image Spec](../image/image-spec.md) §13).
-- `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 만들 때 준 원점 + 상대 EMU 이고(원점이 그 획의 원점이면 page-local 절대 EMU), 원점 덧셈은 점 열 안에서 `Long` 으로 끝난다(I-SP2). 만드는 곳은 셋이다: `StrokeBody.pointSource(origin)`(원본) · `StrokeLod.pointSource(origin)`(LOD — 둘 다 원점은 보통 그 획의 원점, 화면 강조 글로우만 0) · `StrokePointSource.ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
+- `StrokePointSource` — 그릴 점 열(`size` · `xEmu(i)` · `yEmu(i)` · `pressure(i)`). `xEmu` · `yEmu` 는 만들 때 준 원점 + 상대 EMU 이고(원점이 그 획의 원점이면 page-local 절대 EMU), 원점 덧셈은 점 열 안에서 정수 EMU(`Emu`)로 끝난다(I-SP2). 만드는 곳은 셋이다: `StrokeBody.pointSource(origin)`(원본) · `StrokeLod.pointSource(origin)`(LOD — 둘 다 원점은 보통 그 획의 원점, 화면 강조 글로우만 0) · `StrokePointSource.ofAbsolute(points)`(진행 중 획 — 절대 점 그대로). 경로 생성 · 지우개 · 직렬화(상대 → 절대)가 같은 점 열을 쓴다.
 - `StrokeElement.pointSource(bodies)` — 판정용 점 열: 원본이 이 저장소에 상주하면(`peek`) 원본, 아니면 LOD. 원본을 읽어 오지 않는다. 지우개 · 올가미 판정이 함께 쓰는 단일 규칙이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/typen/document/Body.kt:StrokeBody` · `app/src/main/java/com/starpiece/typen/document/Body.kt:MediaBody` · `app/src/main/java/com/starpiece/typen/document/StrokePointSource.kt:StrokePointSource` · `app/src/main/java/com/starpiece/typen/document/StrokePointSource.kt:ofAbsolute` · `app/src/main/java/com/starpiece/typen/document/model/StrokeElement.kt:pointSource`
 
 ### 12.3 LOD [계약]
 
-- **획 LOD** `StrokeLod` — `ArrayStrokeLod.of(body)` 가 만든다(저장 계층은 `StrokeLodFactory` 로 같은 산식을 부른다). Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `ArrayStrokeLod.STROKE_TOLERANCE_EMU` — 값과 선정 근거는 그 상수의 KDoc, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 로, 필압을 `StrokeLod.PRESSURE_STEPS` 단계(`round(clamp(p, 0, 1) × PRESSURE_STEPS)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.typen` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](../storage/storage-spec.md)). 빈 원본 → 빈 LOD.
+- **획 LOD** `StrokeLod` — `ArrayStrokeLod.of(body)` 가 만든다(저장 계층은 `StrokeLodFactory` 로 같은 산식을 부른다). Ramer–Douglas–Peucker 점 솎기(두 끝점 보존, 허용 오차 `ArrayStrokeLod.STROKE_TOLERANCE_EMU` — 값과 선정 근거는 그 상수의 KDoc, 가장 먼 점이 같으면 앞 점, 거리 비교는 나눗셈 없이 `cross² ≤ tol² × len²`) 뒤 남은 점의 상대 좌표를 `Int` 버퍼로(꺼내는 접근자 `StrokeLod.x(i)` · `y(i)` 는 `Emu` 로 넓혀 돌려준다), 필압을 `StrokeLod.PRESSURE_STEPS` 단계(`round(clamp(p, 0, 1) × PRESSURE_STEPS)`)로 담는다. 산술은 정수 · IEEE 기본 연산(`+` · `−` · `×`) · 비교 · 반올림뿐이고 나눗셈 · 제곱근 · 초월 함수를 쓰지 않아 같은 원본 → 같은 LOD 다(I-LOD1). 상대 좌표가 `Int` 를 넘는 점이 있으면 `IllegalArgumentException` — 잘라서 모양을 바꾸지 않는다(`.typen` 읽기는 이를 손상 문서로 거부한다 — [Storage Spec](../storage/storage-spec.md)). 빈 원본 → 빈 LOD.
 - **이미지 LOD** `ImageLod` — `Encoded(bytes, widthPx, heightPx)`(긴 변 `ImageLod.MAX_DIMENSION` 이하로 줄여 인코딩한 이미지 — 값과 근거는 그 상수의 KDoc) 또는 `Undecodable`(원본을 디코드할 수 없음 — 화면은 원본 디코드 실패와 같은 대체 표시를 그리고, 문서는 그대로 열린다). 만드는 포트는 `ImageLodEncoder.encode(body)` 이고 구현(디코드 · 축소 · 인코딩)은 Presentation 이 소유한다([Image Spec](../image/image-spec.md)) — 기기 코덱에 따라 바이트가 다를 수 있다.
 - **생성 시점** — 원본이 생기는 순간이다: 획 확정(`StrokeElement.create`), 이미지 고름(배치 준비), `.typen` 2.x 읽기([ADR-0220](../../Decisions/ADR-0220-LOD는원본이생기는순간만든다.md)). `.typen` 3.0 은 LOD 를 파일에 담으므로 읽기가 그 LOD 를 그대로 단다. 그래서 element 의 `lod` 는 언제나 채워진 값이고 기본값이 없다.
 - **쓰임** — 원본이 메모리에 없을 때 화면 렌더와 지우개 · 올가미 판정이 쓴다. 이미지는 원본이 메모리에 있어도 화면의 원본 비트맵이 그리기 밖에서 준비되기 전에는 화면 렌더가 LOD 를 쓴다([ADR-0247](../../Decisions/ADR-0247-편집화면원본이미지비트맵은그리기밖에서디코드하고준비전에는LOD를그린다.md)). PDF · 썸네일은 원본으로만 그린다([ADR-0217](../../Decisions/ADR-0217-원본상주범위와LOD표시.md) — 매체별 처분은 [Renderer Spec](../renderer/renderer-spec.md) §26).

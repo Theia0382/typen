@@ -264,7 +264,7 @@ data class ShapeStyle(
 @Serializable
 data class LineStyle(
     val color: Int = DEFAULT_BLACK,      // ARGB (0xFF000000)
-    val width: Float = 2.0f,             // Points 단위
+    val width: Pt = Pt(2.0f),            // Points 단위
     val dashPattern: LineDash = LineDash.SOLID,
     val capStyle: LineCap = LineCap.ROUND,
     val joinStyle: LineJoin = LineJoin.ROUND
@@ -339,8 +339,8 @@ Shape / Image 등 다양한 요소 타입에서 공통으로 사용하는 아핀
 ```kotlin
 @Serializable
 data class ElementTransform(
-    val offsetX: Long = 0L,     // X 이동량 (EMU)
-    val offsetY: Long = 0L,     // Y 이동량 (EMU)
+    val offsetX: Emu = Emu.ZERO, // X 이동량 (EMU)
+    val offsetY: Emu = Emu.ZERO, // Y 이동량 (EMU)
     val rotation: Float = 0f,   // 회전 각도 (도, 시계 방향)
     val scaleX: Float = 1f,     // X 스케일
     val scaleY: Float = 1f      // Y 스케일
@@ -390,7 +390,7 @@ fun ensurePositive(): RectEMU {
 
 선(도형 외곽선 · 이미지 테두리)은 기하(선 중심)에 걸쳐 그려지므로 잉크가 표시 rect 밖으로 나갑니다. `LineStyle`(`document` 루트, 순수 값 타입)의 멤버가 그 **축 방향 최대 돌출량**의 산식을 단일 소유합니다 — 도형·이미지를 페이지 안에 두는 배치 판정의 입력(잉크 경계 — Domain Model Spec §3.9 `inkBoundsEmu`, §5.2 I-P6)과 도형 그리기의 끝점 clamp(§4.4)가 이 산식 하나를 씁니다.
 
-돌출량은 실제 렌더 잉크가 넘지 않는 **보수적 상한**입니다 — `ceil(선 폭 pt × 12,700 / 2 × max(cap 배수, join 배수) × 레거시 배율)`.
+돌출량은 실제 렌더 잉크가 넘지 않는 **보수적 상한**입니다 — `ceil(선 폭 pt × 12,700 / 2 × max(cap 배수, join 배수) × 레거시 배율)` — 선 폭의 반올림 없는 EMU 는 `Pt.toEmuExact()`.
 
 - **cap** — SQUARE cap 은 끝점에 반폭 정사각형을 덧대 모서리가 (w/2)·√2 떨어지므로 배수 √2 입니다. 끝점이 있는 경로(열린 경로 LINE · ARROW 몸통, 점선의 각 dash)에서만 그려집니다. ROUND · BUTT 는 1 입니다.
 - **join** — MITER join 의 첨점은 꼭짓점에서 이등분선 방향으로 (w/2)/sin(θ/2) 떨어지므로(θ = 두 변이 이루는 각) 배수는 모서리 비율 1/sin(θ/2) 입니다. 이 비율이 miter 한도 `MITER_LIMIT`(4)를 넘는 모서리는 렌더러가 BEVEL 로 그려 배수 1 입니다. ROUND · BEVEL 은 1 입니다.
@@ -487,7 +487,7 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` |
+| 길이 값 타입 `Emu` · `Pt` · `Px` 와 환산 멤버 `Emu.toPx` / `Pt.toPx` (EMU · pt → pixel 변환) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Pt` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Px` |
 | `TypenDocumentSerializer` (.typen 직렬화 / 영속화) | [.typen 형식 Spec](../file-format/file-format-spec.md) | `app/src/main/java/com/starpiece/typen/document/storage/adapter/typen/serializer/typen/TypenDocumentSerializer.kt:TypenDocumentSerializer` |
 | `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](../renderer/renderer-spec.md) | `app/src/main/java/com/starpiece/typen/core/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
 | `EditorInputLayer` (포인터 입력 어댑터 — 도형 그리기 입력을 `ShapeViewModel.startDrawing` / `updateDrawing` / `commitShape` / `cancelDrawing` 으로 넘긴다. 호출 방향은 어댑터 → 도형이며 도형 모듈 코드는 어댑터에 의존하지 않는다) | 판정 — [Gesture Spec](../gesture/gesture-spec.md) §11.1 (진입 라우팅의 도형 그리기 경로) · §9.2 (그리기 경로의 두 번째 손가락 핸드오프), 배치 — [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 | `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/typen/presentation/compose/screens/input/ShapeInputHandler.kt:ShapeInputHandler` |
@@ -646,7 +646,7 @@ data class LiveShapeState(
 
 ```kotlin
 interface ShapeRenderer {
-    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext, strokeWidthMarginPt: Float = 0f)
+    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext, strokeWidthMarginPt: Pt = Pt(0f))
     fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle, mediaContext: RenderMediaContext)
     fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome, mediaContext: RenderMediaContext)
     fun invalidatePath(id: ElementId)
@@ -706,7 +706,7 @@ dpi 는 생성 인자가 아니라 세 진입점(`render` · `renderLiveShape` �
 | POLYGON (2-vertex preview) | `moveTo` -> `lineTo` -> `lineTo` -> `close()` |
 | POLYGON (N-vertex) | `moveTo(v0)` -> `lineTo(v1)` -> ... -> `lineTo(vN-1)` -> `close()` |
 
-**EMU -> Pixel 변환**: 모든 좌표 변환은 `CoordinateSystem.emuToPixel(emu, dpi)` 사용. 선 두께는 `CoordinateSystem.pointToPixel(pt, dpi)` 사용 (Points -> Pixel) — 선 폭 여유도 같은 환산으로 두께에 더한다.
+**EMU -> Pixel 변환**: 모든 좌표 변환은 `Emu.toPx(dpi)` 사용. 선 두께는 `Pt.toPx(dpi)` 사용 (Points -> Pixel) — 선 폭 여유도 같은 환산으로 두께에 더한다.
 
 **LineStyle → Paint 변환**: `LinePaintConfigurator.configure` 에 위임합니다(Image 테두리와 공유하는 SSoT). dash 간격 산식(`LineDash` → 간격 배열)의 정본은 [Renderer Spec](../renderer/renderer-spec.md) §5.6 이며 본 문서는 재서술하지 않습니다. 선 폭 여유는 이 위임이 원본 선 폭으로 Paint 를 구성한 **뒤** 두께에만 더해지므로 dash 간격에 들지 않습니다 — 외곽선과 화살표 머리가 이 한 지점을 거칩니다.
 
@@ -816,9 +816,9 @@ geometry (SSoT)
 
 ### 6.3 EMU -> Pixel 변환 [목표 설계]
 
-렌더링 시 `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float` 사용.
+렌더링 시 `Emu.toPx(dpi: Float): Px` 사용.
 
-선 두께(Points 단위) 변환 시 `CoordinateSystem.pointToPixel(pt: Float, dpi: Float): Float` 사용.
+선 두께(Points 단위 `Pt`) 변환 시 `Pt.toPx(dpi: Float): Px` 사용.
 
 ---
 
@@ -894,7 +894,7 @@ class EditorDependencies(
 | [Domain Model Spec](../domain-model/domain-model-spec.md) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant, 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [Renderer Spec](../renderer/renderer-spec.md) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
 | [Editor Spec](../editor/editor-spec.md) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay / RelocateOverlay / ReorderOverlay, EditorEngine 4-step atomic, element 순서 조정 (§28) |
-| [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
+| [Layout Engine Spec](../layout-engine/layout-engine-spec.md) | PointEMU / RectEMU, hitTestOverlay |
 | [Handwriting Spec](../handwriting/handwriting-spec.md) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
 
 ---
@@ -943,6 +943,7 @@ class EditorDependencies(
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §4.3 `shapeBoundaryBlock` · `drawingBoundaryBlock` 과 §4.4 2 의 그리기 끝점 막힘 상태 — 표시 규칙의 정본은 [Editor Spec](../editor/editor-spec.md) §39 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §4.4 2 — 입력 어댑터는 무clamp 점을 넘기고 두 단계 clamp 는 `drawingEndpoint` 가 한다(ADR-0127 · ADR-0168 의 어댑터 clamp 조항 부분 대체) · §3.4 `drawingEndpoint` 행 |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §4.4 1 시작의 페이지 간격(사각형 밖) · §4.3 `shapeEphemeralOwnerPageId` 의 band(간격 중간점 기준 가까운 page) · 조작 중 표시의 owner 페이지 원점의 간격 누적 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §2.1 의 길이 타입(선 두께 `Pt` · 변형 이동량 `Emu`), §2.8 돌출량의 반올림 없는 EMU(`Pt.toEmuExact`), §5 · §6.3 의 환산 권위(`Emu.toPx` · `Pt.toPx`), Outbound 의 환산 행 |
 
 그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이(clamp 자리는 ADR-0309 가), 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0169 가, 다각형 리사이즈의 거울상 뒤집힘은 ADR-0170 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 문서 밖 그리기 끝점의 축별 clamp 는 ADR-0172 가, 포인터 band 와 문서 밖이 페이지 배열 축의 주축 기준이라는 점은 ADR-0200 이, 손가락으로 그리는 중이면 시작 창 안의 두 번째 손가락이 진행 도형을 거두고 viewport 조작으로 잇는 것은 ADR-0208 이, 도형 도구의 1회성 무장이 그리기 완결에서만 풀리는 것은 ADR-0210 이, 회전 스냅(선 · 화살표의 화면상 방향 기준 · 회전의 값 지정)은 ADR-0274 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 

@@ -113,7 +113,7 @@ class StrokeElement(
     override val zOrder: Int,
     val penType: PenType,
     val color: Int,          // ARGB
-    val baseWidth: Float,    // Points 단위
+    val baseWidth: Pt,       // Points 단위
     val body: StrokeBodyKey, // 원본 키 — 점 목록(StrokeBody)은 본문 저장소가 쥔다
     val lod: StrokeLod       // LOD — 원본이 메모리에 없을 때 화면 · 지우개가 쓴다
 ) : PageElement {
@@ -136,7 +136,7 @@ StrokeElement.create(
     points: List<StrokePoint>,   // page-local 절대 EMU
     penType: PenType,
     color: Int,
-    baseWidth: Float
+    baseWidth: Pt
 ): NewStroke                     // (element, 원본) — 호출자가 원본을 element.body 키로 고정한 뒤 문서에 넣는다
 ```
 
@@ -156,14 +156,14 @@ StrokeElement.create(
 ```kotlin
 @Serializable
 data class StrokePoint(
-    val x: Long,         // EMU — 좌표 공간은 담는 쪽이 정한다
-    val y: Long,         // EMU
+    val x: Emu,          // EMU — 좌표 공간은 담는 쪽이 정한다
+    val y: Emu,          // EMU
     val pressure: Float, // 0.0 ~ 1.0
     val timestamp: Long = System.currentTimeMillis()
 )
 ```
 
-- 좌표: Long EMU — 공간은 담는 쪽이 정한다: 진행 중 획 · wire 는 page-local 절대, 획 원본(`StrokeBody`)은 그 획 element 원점(`bounds` 좌상단) 기준 상대 ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.3)
+- 좌표: 정수 EMU(`Emu`) — 공간은 담는 쪽이 정한다: 진행 중 획 · wire 는 page-local 절대, 획 원본(`StrokeBody`)은 그 획 element 원점(`bounds` 좌상단) 기준 상대 ([Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.3)
 - 필압: `0.0f` ~ `1.0f`
 - `validate()`: pressure 범위 검증
 
@@ -199,9 +199,9 @@ ERASER 의 기본 굵기 15.0f 는 **지우개 크기 값**이다 — 획을 그
 data class PenConfig(
     val penType: PenType = PenType.PEN,
     val color: Int = 0xFF000000.toInt(),
-    val baseWidth: Float = 2.0f,
-    val minWidth: Float = 1.0f,
-    val maxWidth: Float = 4.0f,
+    val baseWidth: Pt = Pt(2.0f),
+    val minWidth: Pt = Pt(1.0f),
+    val maxWidth: Pt = Pt(4.0f),
     val eraserPressureEnabled: Boolean = false
 )
 ```
@@ -272,7 +272,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 
 | 타입 / 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): NewStroke` | 절대 point 리스트로부터 immutable `StrokeElement` 와 그 원본 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 + 원본 키 발급 · LOD 생성 (§2.1) |
+| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Pt): NewStroke` | 절대 point 리스트로부터 immutable `StrokeElement` 와 그 원본 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 + 원본 키 발급 · LOD 생성 (§2.1) |
 | `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, 원본 키 · LOD 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
 | `PenType` (enum) | `getDefaultWidth()` / `getDefaultMinWidth()` / `getDefaultMaxWidth()` / `supportsVariableWidth()` / `isEraser()` | 펜 타입별 기본값 SSoT — `PenConfig` factory 등이 참조 (§2.3) |
 | `PenConfig` companion | `default()` / `highlighter(color)` / `pressurePen(color)` / `eraser()` | 펜 설정 프리셋 팩토리 (§2.4) |
@@ -297,15 +297,15 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | `StackingTier` | Domain Model (`document`) | `StrokeElement.create` 가 배정하는 손글씨 겹침 층 값의 단일 권위 (§2.1) |
 | `StrokeBodyKey` · `BodyKey.newStroke` · `StrokeBody` · `StrokeLod` · `StrokeLodFactory` · `StrokePointSource` · `BodyLookup` / `BodyPinning` | Domain Model (`document` 루트 — [Domain Model Spec](../domain-model/domain-model-spec.md) §12) | 획 원본 키 · 원본 · LOD · 그릴 점 열 · 원본 조회 / 고정 — 획 확정(고정) · 렌더 · 지우개(조회)가 소비 (§2.1 · §4.3 · §4.5 · §5) |
 | `RectEMU` | Domain Model (`document`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
-| `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`document/model/domain/geometry`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
-| `CoordinateSystem.pointToEMU` | Layout (`document/model/domain/geometry`) | pt → EMU 변환 SSoT — `EraserSize`(지우개 반경)·`BrushProfile.halfWidthEmu`(잉크 반폭)가 소비 (§2.10·§4.5) |
+| `Emu.toPx` / `Pt.toPx` | Domain Model (`document` 루트 — 길이 값 타입, 환산 계약 정본은 [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6) | EMU → pixel / pt → pixel 환산 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
+| `Pt.toEmu` | Domain Model (`document` 루트 — [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6) | pt → EMU 환산 SSoT — `EraserSize`(지우개 반경)·`BrushProfile.halfWidthEmu`(잉크 반폭)가 소비 (§2.10·§4.5) |
 | 위치 합성 `PointPx.fromPageLocal` | 화면 기하 모듈 `viewport` | ERASER 커서 중심을 owner 페이지 원점 위 content px 로 (§5.5) |
 | `InputCoordinateResolver.pageOriginContentPx` | Rendering (`core/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 주축은 앞 page 주축 길이와 그 사이 페이지 간격의 누적, 교차축은 문서 최대 교차축 길이 중심축 정렬. 상하 배열이면 세로 누적 · 가로 최대 폭 중심축 정렬) 해석 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 | `EditorViewModel.beginEraseGroup` · `commitEraseGroup` | Editor (`application/viewmodel` — [Editor Spec](../editor/editor-spec.md) §10.7) | 지우개 문지르기 group 의 열기(첫 실제 지움 직전) · 확정(`endErasing`) (§4.5) |
 | 로깅 포트 `Logger` — 손글씨 ViewModel 이 생성자로 받는다(기본값 무동작 구현, DI 결선이 실 구현을 넘긴다) | [Foundation Spec](../foundation/foundation-spec.md) §5.3 · §3 FND-INV7 | `app/src/main/java/com/starpiece/typen/platform/logging/api/Logger.kt:Logger` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 
-코드 대응: `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/typen/document/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
+코드 대응: `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/typen/document/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/typen/document/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/typen/document/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `app/src/main/java/com/starpiece/typen/document/Length.kt:Pt` · `app/src/main/java/com/starpiece/typen/viewport/PointPx.kt:fromPageLocal` · `app/src/main/java/com/starpiece/typen/core/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/typen/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
 ### 2.10 EraserSize — 지우개 크기 산식 [계약]
 
@@ -316,7 +316,7 @@ YELLOW / GREEN / PINK / ORANGE / BLUE / PURPLE - 모두 alpha 0x80 (128).
 | 반경(pt) | 크기 값 × `RADIUS_PER_SIZE`(2) — 기본 15 → 30pt |
 | 지름(pt) | 반경 × 2 — 기본 60pt, DRAW 탭 눈금 1~20 → 4~80pt(4pt 간격) |
 | 필압 반경 | 반경 × (`MIN_PRESSURE_FACTOR`(0.2) + 0.8 × 필압) — 필압은 0..1 로 잘라 쓴다, 필압 미반영(`null`)이면 계수 1 |
-| EMU 환산 | `CoordinateSystem.pointToEMU` |
+| EMU 환산 | `Pt.toEmu()` — 반경 · 지름 · 필압 반경은 `Pt`, 지우기 히트 · 커서가 받는 반경은 `Emu` |
 
 필압 계수 하한 0.2 는 압력 펜 굵기 프로필(§2.5)과 같은 수지만 지우개 고유 상수다 — 펜 프로필을 바꿔도 지우개는 따라 바뀌지 않는다.
 
@@ -358,12 +358,12 @@ widthFactor(pressure, profile) =
 | 메서드 | 설명 | 입력 | 출력 |
 |--------|------|------|------|
 | `PenType.profile` | PenType에 대응하는 BrushProfile | PenType | BrushProfile |
-| `calculateWidth(baseWidth, pressure)` | 결정론적 선 굵기 계산 | Float, Float | Float (pt) |
-| `calculateStrokeWidth(baseWidth, averagePressure)` | 스트로크 대표 선 굵기 (균일 굵기 렌더링용) | Float, Float | Float (pt) |
-| `calculateMaxWidth(baseWidth)` | 바운딩 박스용 최대 선 굵기 (pressure=1.0) | Float | Float (pt) |
+| `calculateWidth(baseWidth, pressure)` | 결정론적 선 굵기 계산 | `Pt`, `Float` | `Pt` |
+| `calculateStrokeWidth(baseWidth, averagePressure)` | 스트로크 대표 선 굵기 (균일 굵기 렌더링용) | `Pt`, `Float` | `Pt` |
+| `calculateMaxWidth(baseWidth)` | 바운딩 박스용 최대 선 굵기 (pressure=1.0) | `Pt` | `Pt` |
 
 **입력 검증**:
-- `baseWidth >= 0f` (IllegalArgumentException)
+- `baseWidth.value >= 0f` (IllegalArgumentException)
 - `pressure in 0.0f..1.0f` (IllegalArgumentException)
 
 ### 3.5 PenType별 동작 예시 [목표 설계]
@@ -453,7 +453,7 @@ withdrawLiveStroke()                → _liveStroke = null (strokeReleases 불�
 fun endLiveStroke(
     penType: PenType,
     color: Int,
-    baseWidth: Float
+    baseWidth: Pt
 ): StrokeElement?
 ```
 
@@ -468,7 +468,7 @@ fun endLiveStroke(
 data class EraserCursorState(
     val ownerPageId: PageId,
     val center: PointEMU,   // owner page-local 절대 EMU
-    val radiusEmu: Long     // eraseStrokeElementsAt 에 전달되는 바로 그 값 — 지우개 원 자체의 반경
+    val radiusEmu: Emu      // eraseStrokeElementsAt 에 전달되는 바로 그 값 — 지우개 원 자체의 반경
 )
 ```
 
@@ -503,7 +503,7 @@ withdrawEraserCursor()                             → _eraserCursor = null (era
 
 **선분-원 교차 알고리즘** (`segmentIntersectsCircle`):
 
-좌표 영역이 EMU Long이므로 `dx * fx` 등의 연산에서 Long overflow 위험이 있습니다. 이를 방지하기 위해 전체 산술 경로를 Double로 격상합니다.
+좌표가 정수 EMU(`Emu` — `Long` 을 감싼다)이므로 `dx * fx` 등의 연산에서 Long overflow 위험이 있습니다. 이를 방지하기 위해 전체 산술 경로를 Double로 격상합니다.
 
 ```
 a = dx^2 + dy^2
@@ -571,14 +571,14 @@ StrokePoint 리스트를 Android Path로 변환합니다. 두 가지 Path 생성
 class StrokePathGenerator(private val dpi: Float)
 ```
 
-입력은 그릴 점 열(`StrokePointSource` — 원본 · LOD · 진행 중 획 어느 것이든 page-local 절대 EMU 를 낸다) + `penType` + `baseWidth` 다 — element 를 받지 않는다. 점 열의 절대 EMU 는 원점과 상대 좌표를 `Long` 으로 한 번 더한 값이고, 생성기는 그 값에 `emuToPixel` 을 한 번 부른다([Domain Model Spec](../domain-model/domain-model-spec.md) §12.2 I-SP2 — 화면 강조 글로우만 원점 0 의 점 열을 받는다).
+입력은 그릴 점 열(`StrokePointSource` — 원본 · LOD · 진행 중 획 어느 것이든 page-local 절대 EMU 를 낸다) + `penType` + `baseWidth` 다 — element 를 받지 않는다. 점 열의 절대 EMU 는 원점과 상대 좌표를 `Emu` 정수 덧셈으로 한 번 더한 값이고, 생성기는 그 값에 `Emu.toPx(dpi)` 를 한 번 부른다([Domain Model Spec](../domain-model/domain-model-spec.md) §12.2 I-SP2 — 화면 강조 글로우만 원점 0 의 점 열을 받는다).
 
 #### 5.3.1 Center Path (`generateCenterPath`) [목표 설계]
 
 PEN, HIGHLIGHTER 등 균일 굵기 PenType용. `Paint.Style.STROKE` + `strokeWidth`로 렌더링.
 
 알고리즘:
-1. EMU → Pixel 좌표 변환 (`CoordinateSystem.emuToPixel`)
+1. EMU → Pixel 좌표 변환 (`Emu.toPx`)
 2. 중복 포인트 필터링
 3. 3+ 포인트: Catmull-Rom 스플라인으로 cubicTo 곡선 생성
 
@@ -589,8 +589,8 @@ PRESSURE_PEN용 가변 굵기 외곽선 Path. `Paint.Style.FILL`로 렌더링.
 **알고리즘 개요** (6단계):
 
 1. **전처리**: EMU → Pixel 변환 + 포인트별 halfWidth 계산
-   - 위치: `CoordinateSystem.emuToPixel(Long, dpi)` (SSoT)
-   - 굵기: `BrushProfile.calculateWidth(baseWidth, pressure)` → `CoordinateSystem.pointToPixel(widthPt, dpi)` → `/2`
+   - 위치: `Emu.toPx(dpi)` (SSoT)
+   - 굵기: `BrushProfile.calculateWidth(baseWidth, pressure)` → `Pt.toPx(dpi)` → `/2`
 
 2. **중복 필터링**: 연속 근접 포인트 제거
    - 기준: 유클리드 거리 < 동적 최소 거리
@@ -675,9 +675,9 @@ internal object BrushPathBuilder
 
 | PenType | Style | Cap/Join | Width | Alpha |
 |---------|-------|----------|-------|-------|
-| PEN | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `pointToPixel` | 255 |
+| PEN | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `Pt.toPx` | 255 |
 | PRESSURE_PEN | FILL | (불필요) | (path 안 인코딩) | 255 |
-| HIGHLIGHTER | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `pointToPixel` (3.0 배는 `calculateWidth` 안 `widthMultiplier` 에 이미 포함 — §2.5 표·§3.3) | 128 |
+| HIGHLIGHTER | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `Pt.toPx` (3.0 배는 `calculateWidth` 안 `widthMultiplier` 에 이미 포함 — §2.5 표·§3.3) | 128 |
 | ERASER | (false return) | - | - | - |
 
 alpha 값 정의: §2.5 표.
@@ -708,17 +708,17 @@ fun InkPreviewLayer(
 2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageOriginContentPx` 로 owner 페이지 원점(content px, 가로·세로 2 차원)에 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](../renderer/renderer-spec.md) §18.1(본 레이어는 그 소비자다). 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 아래 두 시각화는 원점의 두 성분을 함께 적용한다.
 3. PenType 분기 시각화:
    - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `StrokePointSource.ofAbsolute(liveStroke.points)` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
-   - **ERASER 커서**: 위치 합성 함수 `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` 로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, dpi)` 로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
+   - **ERASER 커서**: 위치 합성 함수 `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` 로 중심을, `radiusEmu.toPx(dpi)`(`Emu.toPx`)로 지우개 반경(지우기 호출이 받는 바로 그 값)을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 지우기 호출의 반경이 동일 값 소비로 일치, 획마다의 잉크 반폭 여유는 §4.5 판정 안)
 
 **좌표 변환 경로**:
 
 | 좌표 | 변환 경로 | SSoT |
 |------|-----------|------|
-| Page-local EMU → Page-local pixel | StrokePathGenerator 안 `CoordinateSystem.emuToPixel` | CoordinateSystem |
+| Page-local EMU → Page-local pixel | StrokePathGenerator 안 `Emu.toPx` | `Emu.toPx` |
 | Page-local pixel → Content space pixel | `nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` | `InputCoordinateResolver.pageOriginContentPx` |
 | owner page 사각형 clip rect (page-local EMU → pixel) | `PageSize.toRectEMU()` → `RectEMU.toMediaRectF(dpi)` (translate 뒤 `clipRect`) | committed clip 과 공유 — `DefaultPageRenderer` 의 page bounds clip 과 같은 산출점·같은 `dpi` |
 | ERASER 커서 중심(EMU) → Content space pixel | `PointPx.fromPageLocal(center, ownerPageOriginContentPx, dpi)` — 원점 가산과 환산을 한 번에 | 위치 합성 함수 + `InputCoordinateResolver.pageOriginContentPx` |
-| ERASER 커서 반경(EMU) → pixel | `CoordinateSystem.emuToPixel(radiusEmu, dpi)` | CoordinateSystem, 중심과 같은 레이어 `dpi` |
+| ERASER 커서 반경(EMU) → pixel | `radiusEmu.toPx(dpi)` | `Emu.toPx`, 중심과 같은 레이어 `dpi` |
 
 **GC 최적화**:
 
@@ -741,7 +741,7 @@ ERASER cursor **스타일** 정책 SSoT.
 | `ALPHA` | `0.5f` | 커서 투명도 |
 | `OUTLINE_STROKE_WIDTH_PX` | `2f` | 커서 외곽선 굵기 |
 
-커서의 **반경은 이 상수군이 소유하지 않는다** — 반경은 `EraserCursorState.radiusEmu`(= `eraseStrokeElementsAt` 에 넘어가는 지우개 반경, 산출원 `EraserSize`)를 `CoordinateSystem.emuToPixel` 로 환산한 값이다. 스타일과 크기의 소유를 분리해 두어야 "커서 원 = 실제 지워지는 범위" 정합이 스타일 상수 변경과 무관하게 유지된다.
+커서의 **반경은 이 상수군이 소유하지 않는다** — 반경은 `EraserCursorState.radiusEmu`(= `eraseStrokeElementsAt` 에 넘어가는 지우개 반경, 산출원 `EraserSize`)를 `Emu.toPx` 로 환산한 값이다. 스타일과 크기의 소유를 분리해 두어야 "커서 원 = 실제 지워지는 범위" 정합이 스타일 상수 변경과 무관하게 유지된다.
 
 ### 5.7 영구-실시간 시각 동등성 보장 [목표 설계]
 
@@ -752,7 +752,7 @@ ERASER cursor **스타일** 정책 SSoT.
 | Path 산출 | BrushPathBuilder.buildPath(절대 점 열) | BrushPathBuilder.buildPath(원본 점 열 — 원점 + 상대) | 동등 (같은 절대 EMU) |
 | Paint Style | BrushPathBuilder.configureLivePaint | BrushPathBuilder.configureLivePaint | 동등 |
 | strokeCap/Join | ROUND/ROUND | ROUND/ROUND | 동등 |
-| strokeWidth | calculateWidth(pressure=0f) → pointToPixel | 동일 | 동등 |
+| strokeWidth | calculateWidth(pressure=0f) → `Pt.toPx` | 동일 | 동등 |
 | color | element.color | element.color | 동등 |
 | alpha | profile.alpha | profile.alpha | 동등 |
 | 표시 범위 | owner page 사각형 clip(`toMediaRectF`) | 동일 | 동등 |
@@ -765,50 +765,50 @@ ERASER cursor **스타일** 정책 SSoT.
 
 | 단위 | 용도 | 영역 |
 |------|------|------|
-| Page-local EMU (Long) | 진행 중 획 / 직렬화(wire) / 그릴 점 열 | `LiveStrokeState.points` 의 StrokePoint, wire 의 점, `StrokePointSource.xEmu` · `yEmu` |
-| element-local 상대 EMU (Long) | 획 원본 · LOD 저장 — 원점(`bounds` 좌상단) 기준 | `StrokeBody.points` 의 StrokePoint, `StrokeLod` 좌표(`Int`) |
-| Points (Float) | 펜 굵기 | PenConfig.baseWidth, BrushProfile.calculateWidth 출력 |
-| Pixel (Float) | 화면 렌더링 | StrokePathGenerator 내부 |
+| Page-local EMU (`Emu`) | 진행 중 획 / 직렬화(wire) / 그릴 점 열 | `LiveStrokeState.points` 의 StrokePoint, wire 의 점, `StrokePointSource.xEmu` · `yEmu` |
+| element-local 상대 EMU (`Emu`) | 획 원본 · LOD 저장 — 원점(`bounds` 좌상단) 기준 | `StrokeBody.points` 의 StrokePoint, `StrokeLod` 좌표(버퍼는 `Int` 상대 EMU, 접근자 `x(i)` · `y(i)` 는 `Emu`) |
+| Points (`Pt`) | 펜 굵기 | PenConfig.baseWidth, BrushProfile.calculateWidth 출력 |
+| Pixel (`Px`) | 화면 렌더링 | StrokePathGenerator 내부 |
 
 ### 6.2 변환 경로 [목표 설계]
 
 **EMU → Pixel** (렌더링 시):
 ```
-pixel = CoordinateSystem.emuToPixel(emu: Long, dpi: Float)
-      = emu * (dpi / EMU_PER_INCH)
+pixel = Emu.toPx(dpi): Px
+      = value * (dpi / Emu.PER_INCH)
 ```
 
 **Points → Pixel** (선 굵기 변환):
 ```
-pixel = CoordinateSystem.pointToPixel(points: Float, dpi: Float)
-      = points * dpi / POINTS_PER_INCH
+pixel = Pt.toPx(dpi): Px
+      = value * dpi / Pt.PER_INCH
 ```
 
 **Pixel → EMU** (입력 좌표 저장):
 ```
-emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
-    = pixel * (EMU_PER_INCH / dpi)
+emu = Px.toEmu(dpi): Emu
+    = value * (Emu.PER_INCH / dpi)   (Long 으로 버림)
 ```
 
-### 6.3 상수 (CoordinateSystem SSoT) [목표 설계]
+### 6.3 상수 (길이 값 타입의 동반 객체 SSoT) [목표 설계]
 
 | 상수 | 값 | 설명 |
 |------|----|------|
-| `EMU_PER_INCH` | 914,400 | ISO/IEC 29500 |
-| `EMU_PER_PT` | 12,700 | 타이포그래피 |
-| `POINTS_PER_INCH` | 72f | Adobe/DTP 표준 |
-| `DEFAULT_DPI` | 160f | Android mdpi 기준 |
+| `Emu.PER_INCH` | 914,400 | ISO/IEC 29500 |
+| `Emu.PER_PT` | 12,700 | 타이포그래피 |
+| `Pt.PER_INCH` | 72f | Adobe/DTP 표준 |
+| `Px.DEFAULT_DPI` | 160f | Android mdpi 기준 |
 
 ### 6.4 좌표 변환 주체별 경로 [목표 설계]
 
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
-| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePointSource`(점 열) | 원점 + 상대를 `Long` 한 번 더하기 (I-SP2) |
-| 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
-| 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `PointPx.fromPageLocal` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 CoordinateSystem.emuToPixel 호출 |
-| 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with 레이어 `dpi` | 중심과 **같은 dpi** 를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
-| baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
-| 사용자 입력 화면 px → Page-local EMU | 입력 어댑터 EditorInputLayer (호출자) — [Renderer Spec](../renderer/renderer-spec.md) §11.9.2 의 역변환에 위임: 첫 점과 지우개 점은 `screenPixelToPageLocalEMU`(그 점의 hit page 기준), 펜 스트로크의 이후 점은 `screenPixelToOwnerPageLocalEMU`(첫 점 page 기준, clamp 없음 — §4.3) | 역변환 안에서 `TransformState.screenToContent` 뒤 `CoordinateSystem.pixelToEMU` 를 합성한다 — 손글씨 · 지우개 경로에서 어댑터는 `pixelToEMU` 를 직접 부르지 않는다. 어댑터의 입력 판정은 [Gesture Spec](../gesture/gesture-spec.md) §11.1 · §9.1, 배치는 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 |
+| 원본 · LOD 상대 EMU → page-local 절대 EMU | `StrokePointSource`(점 열) | 원점 + 상대를 `Emu` 정수 덧셈으로 한 번 더하기 (I-SP2) |
+| 점 열 절대 EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | `Emu.toPx` SSoT 활용 |
+| 커서 중심 EMU → Content pixel (ERASER cursor) | 위치 합성 함수 `PointPx.fromPageLocal` (owner 페이지 원점 `pageOriginContentPx` · 레이어 `dpi`) | 내부적으로 `Emu.toPx` 호출 |
+| 커서 반경 EMU → pixel (ERASER cursor) | `Emu.toPx` with 레이어 `dpi` | 중심과 **같은 dpi** 를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
+| baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | `Pt.toPx` SSoT 활용 |
+| 사용자 입력 화면 px → Page-local EMU | 입력 어댑터 EditorInputLayer (호출자) — [Renderer Spec](../renderer/renderer-spec.md) §11.9.2 의 역변환에 위임: 첫 점과 지우개 점은 `screenPixelToPageLocalEMU`(그 점의 hit page 기준), 펜 스트로크의 이후 점은 `screenPixelToOwnerPageLocalEMU`(첫 점 page 기준, clamp 없음 — §4.3) | 역변환 안에서 `TransformState.screenToContent` 뒤 `Px.toEmu` 를 합성한다 — 손글씨 · 지우개 경로에서 어댑터는 `Px.toEmu` 를 직접 부르지 않는다. 어댑터의 입력 판정은 [Gesture Spec](../gesture/gesture-spec.md) §11.1 · §9.1, 배치는 [UI 조립 Spec](../ui-assembly/ui-assembly-spec.md) §14 |
 
 ---
 
@@ -934,6 +934,7 @@ graph TD
 | [ADR-0305](../../Decisions/ADR-0305-올가미경로의시작창은시간만으로닫고손가락의페이지밖시작은시작창동안처분을미룬다.md) | 올가미 경로의 시작 창은 시간만으로 닫고, 손가락의 페이지 밖 시작은 시작 창 동안 처분을 미룬다 | §4.3 시작 정의역 — 같은 시작 게이트를 쓰는 올가미 손가락의 처분 시점 |
 | [ADR-0306](../../Decisions/ADR-0306-획잉크경계는LOD렌더곡선의제어점상한으로element만으로산출한다.md) | 획 잉크 경계는 LOD 렌더 곡선의 제어점 상한으로 element 만으로 산출한다 | §5.3 렌더 곡선 매개변수(`StrokeCurveGeometry`)를 경계 산출과 공유 |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §4.3 시작 정의역의 페이지 간격(사각형 밖) · 지우개 band 의 간격 앞 · 뒤 절반, §5.5 owner 페이지 원점의 간격 누적 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §2.1 · §2.2 · §2.3 · §2.10 · §3.4 의 길이 타입(굵기 `Pt` · 좌표와 반경 `Emu`), §5.3 · §5.5 · §6 의 환산 권위(`Emu.toPx` · `Pt.toPx` · `Pt.toEmu` · `Px.toEmu`)와 상수(동반 객체) |
 
 ---
 

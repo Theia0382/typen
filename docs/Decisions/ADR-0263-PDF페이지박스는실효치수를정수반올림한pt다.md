@@ -50,3 +50,4 @@ PDF 페이지는 Android `PdfDocument.PageInfo` 로 만들며 이 API 는 페이
 
 - 이슈: [DOCUNOTE-313](https://starpiecenet.atlassian.net/browse/DOCUNOTE-313) / commit: 등재 시점 topic 기점 `e33da4696`
 - 관련 결정: [ADR-0089](ADR-0089-페이지방향의실효치수저장모델채택.md) (박스 · 배경 · element clip 이 실효 치수 원값 하나를 공유한다 — 환산 방식은 정하지 않으며 이 결정과 충돌하지 않는다)
+- 후속 기록 (2027-01-01): Decision Outcome 2항의 좌표계 환산 객체 `CoordinateSystem` 의 정수 pt 반올림 환산(`emuToPointRounded`)은 `document` 루트의 길이 값 타입 멤버 `Emu.toWholePoints` 로 옮겨졌다. 정수 산식과, 환산은 단위 환산의 권위가 맡고 PDF 형식 상수 객체(`PdfFormat.pageBoxPoint`)가 그것을 불러 매체 정책을 소유한다는 책임 분담은 그대로다 — [ADR-0329](ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) ([#68](https://github.com/Theia0382/typen/issues/68), commit: 445745204)

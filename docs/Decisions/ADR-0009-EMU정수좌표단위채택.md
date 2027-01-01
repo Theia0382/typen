@@ -43,3 +43,4 @@
 - Worklog: /Worklogs/Archive/202510/07/182641-design-architect-레이아웃모듈LLD작성 `:75-85`
 - 코드 대응(대조 리비전 `refactor/DOCUNOTE-161-ui-rebuild` @ `0eb9e6e9`): `domain/layout/CoordinateSystem.kt:45`(`EMU_PER_INCH`), `:55`(`EMU_PER_CM`), `:82`(`EMU_PER_MM`), `:91`(`EMU_PER_PT`)
 - `.claude/tech-stack.md` "표준 준수" 절 (워크스페이스 저장소)
+- 후속 기록 (2027-01-01): 단위 환산과 상수의 자리가 전역 객체 `CoordinateSystem` 에서 `document` 루트의 길이 값 타입 `Emu` · `Px` · `Pt` 로 옮겨졌다 — 상수는 동반 객체(`EMU_PER_INCH` · `EMU_PER_CM` · `EMU_PER_MM` · `EMU_PER_PT` → `Emu.PER_INCH` · `Emu.PER_CM` · `Emu.PER_MM` · `Emu.PER_PT`), 환산은 멤버다. 정수 EMU 와 상수 값, 변환을 Layout 모듈(`document` 루트)이 단독으로 소유한다는 결정은 그대로다 — [ADR-0329](ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) ([#68](https://github.com/Theia0382/typen/issues/68), commit: 445745204)

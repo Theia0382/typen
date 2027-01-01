@@ -2030,9 +2030,11 @@ sealed interface CursorTarget {
     data class Direction(
         val direction: MoveDirection,
         val granularity: MoveGranularity,
-        val goalXInContent: Long? = null   // 수직 이동(Up/Down + Line)의 목표 X — contentArea-local EMU.
+        val goalXInContent: Emu? = null    // 수직 이동(Up/Down + Line)의 목표 X — contentArea-local EMU.
                                             //   null 이면 엔진이 현재 caret X 를 새로 캡처한다(§23.2)
-    ) : CursorTarget
+    ) : CursorTarget {
+        fun withGoalX(goalX: Emu): Direction   // goalXInContent 를 채운 사본 — nullable 칸에 넣는 감싸기가 이 타입 안에서 일어난다
+    }
 }
 
 enum class MoveDirection { Up, Down, Left, Right, LineStart, LineEnd, ParagraphStart, ParagraphEnd, DocumentStart, DocumentEnd }
@@ -2092,7 +2094,7 @@ class EditorViewModel(
 
     // 수직 이동(Up/Down) 목표 X — pendingFormat 과 같은 transient 세션 상태. UI 소비자가 없어
     // StateFlow 로 노출하지 않는다. 유효 조건은 (document 인스턴스, cursor 값) 쌍 결합(§23.2).
-    private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
+    private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Emu)
     private var verticalGoal: VerticalGoal? = null
 
     val document:        StateFlow<Document>          = _document.asStateFlow()
@@ -2141,10 +2143,10 @@ class EditorViewModel(
             // 쌍 결합. 쌍이 불일치하거나 슬롯이 없으면 재작성하지 않는다 — 엔진이 현재 caret X 를
             // 새로 캡처한다. 순수 함수 injectGoalX(command, goalX) 가 명령 종류를 보존한 채 수직
             // CursorTarget.Direction 을 실은 두 명령에만 주입한다(§23.6 — 결선과 goal X 주입).
-            val validGoalX: Long? = verticalGoal
+            val validGoal = verticalGoal
                 ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
-                ?.goalXInContent
-            val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
+            val effectiveCommand =
+                if (validGoal != null) injectGoalX(pendingFormatApplied, validGoal.goalXInContent) else pendingFormatApplied
 
             // Phase 3: EditorEngine 실행
             val result: EditorResult = editorEngine.execute(
@@ -2234,7 +2236,7 @@ EditorScreen 의 HOME 툴바(ToolbarPanel → HomeTab)는 선택이 있으면 �
 | 필드 | 의미 | 혼합(선택 범위에서 값이 섞임) |
 |---|---|---|
 | `isBold` · `isItalic` · `isUnderline` · `isStrikethrough` | 토글 버튼 켜짐 표시 | `false` — 범위 전체가 그 속성일 때만 `true` |
-| `fontSize: Float?` | 글자 크기(pt) | `null` — 크기 칸 빈 칸 |
+| `fontSize: Pt?` | 글자 크기(pt) | `null` — 크기 칸 빈 칸 |
 | `color: Int?` | 글자 색(ARGB) | `null` — 팔레트의 "현재 색 없음"(§18.9) |
 | `customStartColor: Int` | 사용자 지정 색 편집 시작 색 | 범위 첫 보이는 글자의 색(혼합이 아니면 `color` 와 같음) |
 | `currentAlignment: TextAlignment?` | 문단 정렬 — HOME 정렬 버튼 4종의 켜짐 표시 | `null` — 범위 문단의 정렬이 섞이면 정렬 버튼이 모두 꺼진다(§11.4.5) |
@@ -2546,7 +2548,7 @@ data class EditorResult(
     val cursor:    Cursor,
     val selection: Selection,
     val outcome:   ExecutionOutcome,
-    val goalXInContent: Long? = null,  // 수직 이동(Up/Down) 결과의 실효 목표 X (캡처 또는 clamp 보존값).
+    val goalXInContent: Emu? = null,   // 수직 이동(Up/Down) 결과의 실효 목표 X (캡처 또는 clamp 보존값).
                                         //   그 외 명령·NoOp 은 null (§23.2) — 목표 설계, 아래 참조
     val revealTarget: RevealTarget? = null
                                         // Undo / Redo 가 복원한 변경 지점 — 화면 노출 신호 (§10.4).
@@ -2975,6 +2977,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0308](../../Decisions/ADR-0308-element조작이페이지벽에막히면막힌변의접촉구간을파랑네온으로잠깐밝힌다.md) | element 조작이 페이지 벽에 막히면 막힌 변의 접촉 구간을 파랑 네온으로 잠깐 밝힌다 | §39 전체(막힌 변 · 막힘 상태 · 표시) · §30 머리 · §38.4 막힘 표시 문장 |
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §30 머리의 그리기 끝점 clamp 소유 문장 · §39.1 그리기 끝점의 막힌 변 |
 | [ADR-0310](../../Decisions/ADR-0310-편집화면의이웃페이지사이에간격을두고간격안포인터는가까운페이지의사각형밖으로처분한다.md) | 편집 화면의 이웃 페이지 사이에 간격을 두고, 간격 안 포인터는 가까운 페이지의 사각형 밖으로 처분한다 | §18.5 페이지 사각형 한 축 술어 행의 주축 간격 표지 · §18.8 · §22 · §24.5 의 페이지 밖 tap(여백 tap ①)의 세 번째 형상 페이지 간격, §24.10 · §35.7 수식 tap 의 사각형 밖 선판정, §30.1 · §30.2 의 간격 안 끌기와 band, §39.3 이웃 페이지를 마주한 변의 빛 |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §11.4.1 표시 상태의 글자 크기 `Pt`, §23 수직 이동 목표 X(`goalXInContent`)의 `Emu` 와 감싸기를 한 곳에 모은 `CursorTarget.Direction.withGoalX` |
 
 ---
 

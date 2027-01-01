@@ -7,7 +7,7 @@
 | Date | 2026-08-10 |
 | Status | Stable |
 | Scope | LayoutEngine 동적 알고리즘 (Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱) |
-| Bounded Context | 문서 흐름을 페이지에 분배하고 EMU 좌표를 산출하는 경계 (`document/model/domain/geometry` 의 좌표 환산 · `document/layout`(줄바꿈 포함) · 텍스트 측정의 Android 구현 `typography`) |
+| Bounded Context | 문서 흐름을 페이지에 분배하고 EMU 좌표를 산출하는 경계 (`document` 루트의 길이 값 타입과 그 환산 · `document/layout`(줄바꿈 포함) · 텍스트 측정의 Android 구현 `typography`) |
 | Related | [Domain Model Spec](../domain-model/domain-model-spec.md) |
 
 ---
@@ -66,7 +66,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 
 - **Android 비의존**: `LayoutEngine` 인터페이스는 문서 모듈의 루트(`document`)에, `LayoutEngineImpl` 구현체와 줄바꿈 구현을 포함한 협력 객체(`document.layout.domain.engine`)는 하위 모듈 layout 의 엔티티 층(`document/layout/domain`)에 있어 `android.*` / `androidx.*` 를 쓰면 구조 검사의 `layer-direction` 이 실패합니다. 좌표는 자체 `RectEMU` / `PointEMU` 만 사용합니다. 코드 대응: `app/src/main/java/com/starpiece/typen/document/layout/domain/LayoutEngineImpl.kt:LayoutEngineImpl`.
 - **측정·줄바꿈 추상화**: 텍스트 폭 / 높이 / baseline 측정은 `TextMeasurement` 로, 줄 분할은 `ILineBreaker` 로 위임합니다. 두 인터페이스는 문서 모듈의 루트에 있습니다. **줄 분할 알고리즘(`LineBreaker`)과 수식 상자 산식(`FormulaBoxMeasurer`)은 이 모듈 안에 있고**, Android 구현이 필요한 것은 텍스트 측정뿐입니다 — 그 구현(`AndroidTextMeasurement`)은 글자 측정 모듈(`typography`)에 있으며 서식과 문자열만 받아 문서 엔티티를 모릅니다 (§13.3 / §13.4, [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md)).
-- **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU 입니다. 변환 상수의 SSoT 는 `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem`.
+- **EMU 단위**: 모든 좌표 / 기하 / 측정 값은 EMU(`Emu`)입니다. 길이는 단위마다 값 타입(`Emu` · `Px` · `Pt`)이고 변환 상수 · 환산의 SSoT 는 `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` 의 동반 객체와 세 타입의 환산 멤버입니다(정의 정본: [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6).
 - **PermanentPage 별 격리**: 한 PermanentPage 의 reflow 는 자기 흐름과 자식 EphemeralPage 들로만 cascading 합니다. 다른 PermanentPage 에 영향 0.
 - **연쇄 (cascading) 알고리즘**: 자동 생성 / 자동 소멸 / reflow 모두 boundary 수렴 시까지 자기 자식 chain 안에서 반복합니다.
 - **atomicity 는 staged Document 로 구현**: 격상은 함수 local 의 staged `Document` 를 빌드한 뒤 검증을 통과할 때만 반환합니다. 별도의 transaction 추상 (`beginTransaction` / `commit` / `rollback`) 은 존재하지 않으며, 실패 시 입력 `Document` 가 그대로 보존되는 것이 부분 적용 차단의 기제입니다 (§7.2).
@@ -84,7 +84,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | 문단 배치 Y (TextBlock-local) | EMU | `PageTextSlice.topYInContent` — spaceBefore 가산 후 첫 표시 line 상단 (`app/src/main/java/com/starpiece/typen/document/PageTextSlice.kt:topYInContent`) |
 | line 내 baseline | EMU (line-local) | `ParagraphLineLayout.baselineOffset` — line.top 상대 (`app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt:ParagraphLineLayout`) |
 | TextBlock-local ↔ Page-local 가산 규칙 | EMU | `pageLocal.y = contentArea.top + topYInContent`(역: `topYInContent = pageLocal.y − contentArea.top`). 정변환 소비자 = 렌더(DefaultPageRenderer)·caret·selection 산출, 역변환 = `hitTestText`. 권위 = `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:computePageTextSlice` + `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:computeContentArea` — **본 행이 가산 규칙의 유일 정본** |
-| 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
+| 변환 상수 SSoT | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` | `Emu.PER_INCH = 914,400`, `Emu.PER_PT = 12,700`, `Emu.PER_CM = 360,000` |
 
 LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Renderer 호출 측 책임이며, LayoutEngine 은 EMU 결과만 제공합니다.
 
@@ -103,22 +103,22 @@ LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `TextMeasu
 ```kotlin
 interface TextMeasurement {
     /** 단일 Run 의 전체 텍스트 폭 (EMU). 동일 format 의 텍스트 측정 단위. */
-    fun measureTextWidth(format: TextFormat, text: String): Long
+    fun measureTextWidth(format: TextFormat, text: String): Emu
 
     /** Run 의 부분 범위 [start, end) 텍스트 폭 (EMU). 줄 분할 / cursor 좌표 산출. */
-    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long
+    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Emu
 
     /** format 의 텍스트 높이 (descent - ascent, EMU). Run 한 줄 minimum height. */
-    fun getTextHeight(format: TextFormat): Long
+    fun getTextHeight(format: TextFormat): Emu
 
     /** format 의 baseline 오프셋 (line top 기준, EMU). Renderer baseline alignment. */
-    fun getBaselineOffset(format: TextFormat): Long
+    fun getBaselineOffset(format: TextFormat): Emu
 
     /**
-     * 주어진 maxWidthEmu 에 들어가는 최대 문자 수 반환.
+     * 주어진 maxWidth 에 들어가는 최대 문자 수 반환.
      * 줄바꿈(LineBreaker)이 쓰는 Android Paint.breakText() 추상화.
      */
-    fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
+    fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidth: Emu): Int
 }
 ```
 
@@ -149,6 +149,7 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | `PageElement.inCompositionOrder(elements)` — overlay 합성 순서(겹침 층 → 층 안 리스트 순서). `hitTestOverlay` 가 그 역순을 훑는다 (§11.2 — 렌더와 같은 권위) | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 | `app/src/main/java/com/starpiece/typen/document/model/PageElement.kt:inCompositionOrder` |
 | `Document.findParentPermanentPage(pageId)` — 자식 EphemeralPage 의 부모 검색 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/Document.kt:findParentPermanentPage` |
 | `PageSize.toRectEMU()` — page bounds `(0, 0, widthEmu, heightEmu)` 산식 (적중 게이트의 `∩ page bounds` 항, §11.1 — 렌더의 텍스트 clip 과 같은 산식) | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/document/PageSettings.kt:toRectEMU` |
+| 길이 값 타입 `Emu` · `Pt` 와 환산 멤버(`Pt.toEmu` · `Emu.fromRoundedPoints` 등) · `OptionalEmu` — 측정 포트의 반환 · 레이아웃 산출 · 저장 필드의 길이 타입. 이 모듈은 단위 산식을 따로 두지 않는다 | [Domain Model Spec](../domain-model/domain-model-spec.md) §3.13.6 | `app/src/main/java/com/starpiece/typen/document/Length.kt:Emu` · `:Pt` · `:OptionalEmu` |
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](../domain-model/domain-model-spec.md) | `app/src/main/java/com/starpiece/typen/document/model/DocumentValidator.kt:validate` |
 | `Paragraph.splitRunsAtCharOffset(runs, charOffset, boundary)` · `RunSplitBoundary` — 격상 문단 범위 추출(§7.2 Step 1)의 Run 분할 산식. 서로게이트 쌍을 보존하도록 `RunSplitBoundary.SurrogatePairSafe` 로 부른다([ADR-0259](../../Decisions/ADR-0259-Run분할산식은공용함수하나가맡고서로게이트경계보정은호출자가경계정책인자로고른다.md)) | [Domain Model Spec](../domain-model/domain-model-spec.md) §10.1 | `app/src/main/java/com/starpiece/typen/document/model/Paragraph.kt:splitRunsAtCharOffset` · `app/src/main/java/com/starpiece/typen/document/model/RunSplit.kt:RunSplitBoundary` |
 | `TextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | 글자 측정 모듈(`typography`)의 구현체 — 계약은 본 문서 §13.3 | `app/src/main/java/com/starpiece/typen/typography/adapter/android/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
@@ -196,7 +197,7 @@ paragraph 의 `runs: List<Run>` 를 왼쪽 → 오른쪽으로 순회하며 cont
 **의사코드**:
 
 ```
-fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout
+fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Emu): ParagraphLineLayout
     // 방어 1 — contentWidth 하한 (MIN_CONTENT_WIDTH_EMU = 1)
     val safeWidth   = max(contentWidthEmu, MIN_CONTENT_WIDTH_EMU)
     // 방어 2 — lineSpacing 하한 (ParagraphFormat.MIN_LINE_SPACING = 0.5 — 줄 간격 값의 단일 정의)
@@ -263,16 +264,16 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
-    val lineHeight: Long,        // lineSpacing 적용 후 (EMU)
-    val baselineOffset: Long,    // line top 기준 (EMU) — leading 포함
-    val width: Long,             // segment 폭 합 (EMU) — 들여쓰기 · 양쪽 정렬 간격 미포함, 강제 1문자 line 은 contentWidthEmu 초과 가능
+    val lineHeight: Emu,         // lineSpacing 적용 후 (EMU)
+    val baselineOffset: Emu,     // line top 기준 (EMU) — leading 포함
+    val width: Emu,              // segment 폭 합 (EMU) — 들여쓰기 · 양쪽 정렬 간격 미포함, 강제 1문자 line 은 contentWidthEmu 초과 가능
     val endCharOffset: Int,      // paragraph 안 절대 char offset (exclusive) — boundary 검출 §3.4 에서 사용
-    val leading: Long = 0L,      // 줄 간격으로 늘어난 공간 (EMU, 줄 박스 위쪽) — ILineBreaker 가 채운다
-    val startX: Long = 0L,       // 줄 시작 X (contentArea-local EMU) — §3.2.2 가로 배치가 채운다
-    val justifyGap: Long = 0L,   // 양쪽 정렬 분배 단위 사이 간격 (EMU) — §3.2.2
+    val leading: Emu = Emu.ZERO, // 줄 간격으로 늘어난 공간 (EMU, 줄 박스 위쪽) — ILineBreaker 가 채운다
+    val startX: Emu = Emu.ZERO,  // 줄 시작 X (contentArea-local EMU) — §3.2.2 가로 배치가 채운다
+    val justifyGap: Emu = Emu.ZERO, // 양쪽 정렬 분배 단위 사이 간격 (EMU) — §3.2.2
     val justifyUnitStarts: List<Int> = emptyList()  // 간격이 앞에 드는 단위의 줄 안 시작 offset (0 제외)
 ) {
-    val visualWidth: Long get() = width + justifyGap * justifyUnitStarts.size   // 줄이 화면에 차지하는 폭
+    val visualWidth: Emu get() = width + justifyGap * justifyUnitStarts.size   // 줄이 화면에 차지하는 폭
 }
 
 data class LineSegment(
@@ -281,7 +282,7 @@ data class LineSegment(
     val runText: String,         // 그 Run 의 텍스트 (참조 — 복사하지 않는다)
     val startOffset: Int,        // runText 안 시작 offset (inclusive)
     val endOffset: Int,          // runText 안 끝 offset (exclusive)
-    val widthEMU: Long,
+    val widthEMU: Emu,
     val formula: FormulaBox? = null,           // 수식 segment 의 상자 — 줄바꿈 시점에 한 번 정해 hit · 렌더가 쓴다 (§22)
     val formulaPiece: FormulaPiece? = null     // 수식 segment 의 수식 조각 (Run.formula) — 렌더의 자리 표지 · 결과 그리기가 쓴다
 )
@@ -425,7 +426,7 @@ viewport 형에서 `startChar > 0` 인 첫 문단의 시작 line 과 말미 경�
 
 **페이지 수는 본문 줄 수에 비례하며 상한이 없습니다.** 퇴화 구성에서 한 페이지가 담는 line 은 1 개이므로 EphemeralPage 수가 남은 줄 수와 같아지고, §4.2 의 cascading 루프에는 페이지 수 cap 이 없습니다. 폭 축까지 퇴화하면(§3.2.1 강제 1문자) 줄 수 자체가 문자 수만큼 늘어납니다. 진행과 종료는 보장되지만 자원 소비는 보장되지 않으며, 회복은 여백·용지를 되돌리는 편집 하나입니다.
 
-이 구성은 **도달 가능** 하며 경로는 둘입니다. ⑴ **폰트 축** — 페이지 설정 UI 는 용지 치수의 하한을 100mm 로, 본문을 가로·세로 각각 20mm 이상으로 강제하므로 ([Editor Spec](../editor/editor-spec.md) §26.4) 화면 조작만으로 만들 수 있는 본문 높이의 하한이 20mm 인데, 폰트 크기 프리셋의 상한 72pt (`app/src/main/java/com/starpiece/typen/document/TextFormat.kt:fontSizePresets`) 는 줄 높이 비율을 1.0 em 으로만 잡아도 25.4mm 라 그 하한을 넘습니다 — 예컨대 A5 가로(높이 148mm) + 하 여백 40mm + 상 여백 88mm(여백 편집 상한 100mm (`app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MAX_MARGIN_EMU`) 로 입력한 값이 본문 보장으로 접힌 결과) 조합은 본문 높이가 정확히 20mm 이고, 여기에 72pt 를 얹으면 `contentArea.height < 첫 line 높이` 가 됩니다. ⑵ **로드 경로** — 구세대 wire 의 가로 문서를 로드할 때 실효 치수 정규화가 여백을 새 높이 대비 clamp 하면 ([typen Format Spec](../file-format/file-format-spec.md) §6.7) 같은 결과에 닿고, 화면 입력 범위 밖 치수나 본문 20mm 미만 여백을 가진 문서도 보정 없이 실치수 그대로 열립니다 — 상류의 강제는 화면 발행 경계의 것이고 로드 경로는 I-P2 만 요구합니다.
+이 구성은 **도달 가능** 하며 경로는 둘입니다. ⑴ **폰트 축** — 페이지 설정 UI 는 용지 치수의 하한을 100mm 로, 본문을 가로·세로 각각 20mm 이상으로 강제하므로 ([Editor Spec](../editor/editor-spec.md) §26.4) 화면 조작만으로 만들 수 있는 본문 높이의 하한이 20mm 인데, 폰트 크기 프리셋의 상한 72pt (`app/src/main/java/com/starpiece/typen/document/TextFormat.kt:fontSizePreset`) 는 줄 높이 비율을 1.0 em 으로만 잡아도 25.4mm 라 그 하한을 넘습니다 — 예컨대 A5 가로(높이 148mm) + 하 여백 40mm + 상 여백 88mm(여백 편집 상한 100mm (`app/src/main/java/com/starpiece/typen/presentation/compose/toolbar/LayoutTab.kt:MAX_MARGIN_EMU`) 로 입력한 값이 본문 보장으로 접힌 결과) 조합은 본문 높이가 정확히 20mm 이고, 여기에 72pt 를 얹으면 `contentArea.height < 첫 line 높이` 가 됩니다. ⑵ **로드 경로** — 구세대 wire 의 가로 문서를 로드할 때 실효 치수 정규화가 여백을 새 높이 대비 clamp 하면 ([typen Format Spec](../file-format/file-format-spec.md) §6.7) 같은 결과에 닿고, 화면 입력 범위 밖 치수나 본문 20mm 미만 여백을 가진 문서도 보정 없이 실치수 그대로 열립니다 — 상류의 강제는 화면 발행 경계의 것이고 로드 경로는 I-P2 만 요구합니다.
 
 **본 명세는 퇴화 구성을 계약 대상 구성으로 규정합니다.** LayoutEngine 은 I-P2 를 만족하는 어떤 치수·어떤 폰트 크기에서도 레이아웃을 종료하고 산출을 냅니다 — `computeFitRange` 는 빈 범위를 반환하지 않고, `hitTestText` 는 적중 게이트(§11.1) 안 탭에 대해 슬라이스의 가시 line 으로 clamp 합니다. 소비자는 퇴화 구성 전용 fail-safe 를 둘 필요가 없으며, 여백·폰트·용지 치수의 하한을 상류에서 강제하는 것도 계약에 포함되지 않습니다(상류 UI 가 두 축을 좁히더라도 엔진은 그 강제에 의존하지 않습니다). 페이지 경계까지 보이는 첫 줄(contentArea 를 넘어 여백에 그려지며, 페이지 밖으로 나가는 부분만 잘린다)과 줄 수에 비례하는 페이지 수는 이 계약이 수용하는 귀결입니다. §4.4 의 I-LE1 검증은 존치합니다 — 진행 없는 line(`endCharOffset` 이 시작 char 와 같은 line)을 내는 결함 `ILineBreaker` 구현에 대한 방어선이며, 정상 breaker 아래에서는 강제 배치가 매 페이지 전진을 보장하므로 그 위반 상태 자체가 만들어지지 않습니다.
 
@@ -1354,7 +1355,7 @@ interface TextGeometryQuery : PageTextLayout {
         charOffset: Int,
         affinity: CursorAffinity,
         direction: VerticalDirection,
-        goalXInContent: Long
+        goalXInContent: Emu
     ): VisualLineNeighbor?
 
     /**
@@ -1400,7 +1401,7 @@ interface TextGeometryQuery : PageTextLayout {
      * 선형 advance)이며, 줄바꿈·wrap 을 고려하지 않는 단순 합이다 — 여러 줄에 걸쳤을 텍스트의 실제
      * 표시 폭보다 클 수 있으므로 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 0.
      */
-    fun measureRunsWidth(runs: List<Run>): Long
+    fun measureRunsWidth(runs: List<Run>): Emu
 }
 
 /** 엔진 전체 계약 — 두 역할의 합성 + 문서 layout · reflow · 격상 · overlay hit test · 캐시 무효화. */
@@ -1491,7 +1492,7 @@ class PromotionFailureException(message: String, cause: Throwable? = null) : Run
 data class CaretPosition(
     val pageId: PageId,
     val rect: RectEMU,           // Page-local EMU
-    val baselineOffsetEmu: Long  // caret rect.top(줄 top + leading) 기준 baseline 오프셋
+    val baselineOffsetEmu: Emu   // caret rect.top(줄 top + leading) 기준 baseline 오프셋
 )
 
 /** selection 의 PageId 별 partial bounds. selection 이 여러 PageId 에 걸치는 경우 list. */
@@ -1525,7 +1526,7 @@ data class VisualLineBounds(
     val lineIndex: Int,               // ParagraphLineLayout.lines 안 0-based 인덱스 (findLineIndexForOffset 결과)
     val lineStartCharOffset: Int,     // 이 라인의 시작 offset (lineStartCharOffset 결과)
     val lineEndCaretOffset: Int,      // 이 라인 위에 그려지는 마지막 caret offset (lineEndCaretOffset 결과, I-EE8)
-    val xInContent: Long,             // 입력 charOffset 의 caret X — contentArea-local EMU
+    val xInContent: Emu,              // 입력 charOffset 의 caret X — contentArea-local EMU
     val lineEndAffinity: CursorAffinity  // lineEndCaretOffset 의 시각 축 — affinityForLine(lineIndex, lineEndCaretOffset) 의 압축값: 비말단이며 0자 줄이 아니면 Upstream, 말단이거나 0자 줄이면 Downstream. End 명령의 (offset, affinity) 조립 통로. 기본값 없음
 )
 
@@ -1557,8 +1558,8 @@ data class ParagraphSliceEntry(
     // 하나로 고정 — 원인은 lines.isEmpty() 문단 / 경계 스냅 절단 2종이며, 두 경우 모두
     // partialHeight = 0 이고 spaceBefore · spaceAfter 를 소비하지 않는다 (§3.4.1 / §13.5)
     val visibleLines: IntRange,
-    val topYInContent: Long,     // visibleLines.first line 의 top Y (EMU, contentArea.top 기준, spaceBefore 가산 후)
-    val partialHeight: Long      // visibleLines 구간 line height 합 (EMU) — spaceBefore/After 불포함
+    val topYInContent: Emu,      // visibleLines.first line 의 top Y (EMU, contentArea.top 기준, spaceBefore 가산 후)
+    val partialHeight: Emu       // visibleLines 구간 line height 합 (EMU) — spaceBefore/After 불포함
 )
 ```
 
@@ -1609,11 +1610,11 @@ data class LayoutCacheConfig(
 
 ```kotlin
 interface TextMeasurement {
-    fun measureTextWidth(format: TextFormat, text: String): Long
-    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long
-    fun getTextHeight(format: TextFormat): Long
-    fun getBaselineOffset(format: TextFormat): Long
-    fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidthEmu: Long): Int
+    fun measureTextWidth(format: TextFormat, text: String): Emu
+    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Emu
+    fun getTextHeight(format: TextFormat): Emu
+    fun getBaselineOffset(format: TextFormat): Emu
+    fun breakText(format: TextFormat, text: String, start: Int, end: Int, maxWidth: Emu): Int
 }
 ```
 
@@ -1661,7 +1662,7 @@ interface ILineBreaker {
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | `TextGeometryQuery` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:locateVisualLine` |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | `TextGeometryQuery` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](../editor/editor-spec.md) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | `LayoutEngine` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/typen/document/LayoutEngine.kt:invalidateAllCaches` |
-| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` · `.translationRegion(visible, page, xAxis, yAxis)` · `.bundleMoveDelta(grabVisible, page, intent, allowance)` · `.blockedSides(candidate, page)` · `.drawingEndpoint(pointer, page, outsetAt)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) · 올가미 묶음 이동의 변별 비악화 벽(결과 `BundleMove` · 허용 초과량 `Overflow`) · 조작이 막힌 변(§19.8) · 도형 그리기 끝점의 두 단계 clamp(결과 `DrawingEndpoint`, §19.9) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` · 변 집합 `PageSides` · `PageSide` 는 같은 패키지다 | `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:ElementPagePlacement` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` · `.translationRegion(visible, page, xAxis, yAxis)` · `.bundleMoveDelta(grabVisible, page, intent, allowance)` · `.blockedSides(candidate, page)` · `.drawingEndpoint(pointer, page, outsetAt)` | — | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) · 올가미 묶음 이동의 변별 비악화 벽(결과 `BundleMove` · 허용 초과량 `Overflow`) · 조작이 막힌 변(§19.8) · 도형 그리기 끝점의 두 단계 clamp(결과 `DrawingEndpoint`, §19.9) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` · 변 집합 `PageSides` · `PageSide` 는 같은 패키지다. 길이는 `Emu`, 함수 인자는 감싸지 않는 함수형 인터페이스 `DisplacementBounds` · `DisplacementAllowed` · `AxisExcess` · `EndpointOutset`, 선 탐색의 있을 수 있는 값은 `OptionalEmu` 다(§19 머리 · §19.4) | `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:ElementPagePlacement` |
 | `ElementTransform.snappedRotation(rotationDegrees, baseAxisDegrees)` · `.normalizeRotation(degrees)` · 상수 `SNAP_STEP_DEGREES` · `SNAP_TOLERANCE_DEGREES` | — | 도형·이미지 회전 스냅 — 화면상 각도(고유 축 + 저장 회전)를 목표(90° 배수)에 허용각 안에서 붙인 저장 회전과, 회전 결과의 [0, 360) 정규화 (§20) — `LayoutEngine` 밖, `ElementTransform` 의 companion | `app/src/main/java/com/starpiece/typen/document/ElementTransform.kt:snappedRotation` |
 | `ConvexRegion(halfPlanes)` · `.nearestPoint(p)` · `.contains(p)` · `.intersect(other)` · `HalfPlane` · `Vec2` | — | 반평면 교집합과 그 안의 가장 가까운 점(밖이면 경계 위, 비면 null) — crop 산식의 제약 투영 (§21) — `LayoutEngine` 밖의 순수 값 타입 | `app/src/main/java/com/starpiece/typen/document/ConvexRegion.kt:ConvexRegion` |
 
@@ -1700,7 +1701,7 @@ interface ILineBreaker {
 | TextMeasurement 인터페이스 | `app/src/main/java/com/starpiece/typen/document/TextMeasurement.kt` |
 | ILineBreaker 인터페이스 | `app/src/main/java/com/starpiece/typen/document/ILineBreaker.kt` |
 | ILineBreaker 구현 (줄 분할 알고리즘) | `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/LineBreaker.kt` |
-| 좌표 변환 SSoT | `app/src/main/java/com/starpiece/typen/document/model/domain/geometry/CoordinateSystem.kt` |
+| 길이 값 타입 · 단위 환산 SSoT | `app/src/main/java/com/starpiece/typen/document/Length.kt` |
 | ParagraphLineLayout / LineInfo / LineSegment | `app/src/main/java/com/starpiece/typen/document/ParagraphLineLayout.kt` |
 | 수식 상자 · 산식 (§22) | `app/src/main/java/com/starpiece/typen/document/FormulaBox.kt` · `app/src/main/java/com/starpiece/typen/document/layout/domain/engine/FormulaBoxMeasurer.kt` |
 | PromotionResult (`promote` 반환 표면) | `app/src/main/java/com/starpiece/typen/document/layout/PromotionResult.kt` |
@@ -1823,12 +1824,13 @@ interface ILineBreaker {
 | [ADR-0309](../../Decisions/ADR-0309-도형그리기끝점clamp는배치산식한함수가하고사각형clamphelper는domain에둔다.md) | 도형 그리기 끝점 clamp 는 배치 산식 한 함수가 하고 사각형 clamp helper 는 domain 에 둔다 | §19.9 `drawingEndpoint` 와 `PointEMU.clampTo` 의 domain 거처 |
 | [ADR-0321](../../Decisions/ADR-0321-앱패키지아래의폴더를모듈로삼고모듈안에서층을나눈다.md) | 앱 패키지 아래의 폴더를 모듈로 삼고 모듈 안에서 층을 나눈다 | 레이아웃 계산(문서 모듈의 하위 모듈 `document/layout`)과 텍스트 측정의 Android 구현(`typography` 모듈)의 의존이 한 방향인 근거(§1.3 · §13.3 · §13.4) |
 | [ADR-0328](../../Decisions/ADR-0328-줄바꿈은문서레이아웃에화면기하는viewport모듈에파일연산은files모듈에둔다.md) | 줄바꿈은 문서 레이아웃에, 화면 기하는 viewport 모듈에, 파일 연산은 files 모듈에 둔다 | 줄바꿈 알고리즘 `LineBreaker` 와 수식 상자 산식이 이 모듈에 있고 텍스트 측정 인터페이스가 서식과 문자열만 받는 근거, 줄 조각 `LineSegment` 가 `Run` 엔티티 대신 값을 싣는 근거(§1.3 · §2.1 · §3.2.1 · §13.3 · §13.4 · §22.1) |
+| [ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) | 길이는 단위마다 값 타입으로 나타내고 환산은 그 타입의 멤버가 맡는다 | §1.4 의 변환 상수 SSoT, §2.1 · §13.3 측정 포트의 `Emu` 반환 · `maxWidth: Emu`, §19 머리의 감싸지 않는 함수형 인터페이스와 §19.4 의 `OptionalEmu` |
 
 ---
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6). 그 판정·집행 산식은 `ElementPagePlacement`(포트는 `document` 루트, 구현은 `document/layout`) 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `app/src/main/java/com/starpiece/typen/document/layout/ElementPageTranslation.kt:translatedIntoPage` 경유 — 종류마다 옮길지를 정하고 잉크 경계로 §19.1 을 부른다. 손글씨는 옮기지 않는다) · 이미지 삽입 배치(`ImagePlacement.place` — §19.1 만 쓴다, [Image Spec](../image/image-spec.md) §12.2) · 올가미 묶음 이동(§19.7) · 도형 그리기 끝점(§19.9)이 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](../domain-model/domain-model-spec.md) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](../domain-model/domain-model-spec.md) §5.2 I-P6). 그 판정·집행 산식은 `ElementPagePlacement`(포트는 `document` 루트, 구현은 `document/layout`) 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `app/src/main/java/com/starpiece/typen/document/layout/ElementPageTranslation.kt:translatedIntoPage` 경유 — 종류마다 옮길지를 정하고 잉크 경계로 §19.1 을 부른다. 손글씨는 옮기지 않는다) · 이미지 삽입 배치(`ImagePlacement.place` — §19.1 만 쓴다, [Image Spec](../image/image-spec.md) §12.2) · 올가미 묶음 이동(§19.7) · 도형 그리기 끝점(§19.9)이 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다. 길이는 모두 `Emu` 이고, 함수 인자는 함수 타입이 아니라 감싸지 않는 함수형 인터페이스다 — 변위 → 후보 경계 `DisplacementBounds`(§19.3 `boundsAt`) · 변위 허용 판정 `DisplacementAllowed`(§19.5 `allowed`) · 매개변수 → 초과량 `AxisExcess`(§19.4 `excessAt`) · 끝점 → 선 잉크 돌출량 `EndpointOutset`(§19.9 `outsetAt`). 끌기 중 프레임마다 도는 풀이라 길이 값 타입을 객체로 감싸지 않게 한 것이다([ADR-0329](../../Decisions/ADR-0329-길이는단위마다값타입으로나타내고환산은그타입의멤버가맡는다.md) 4항). 람다를 그대로 넘길 수 있다. 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
 
 조작이 벽에 막혔는지와 **막힌 변**(포인터를 그대로 따른 후보 — 벽 적용 전 — 가 그 산식의 벽을 넘는 쪽의 변)도 이 object 가 판정한다 — 평행 이동 계열은 §19.8 `blockedSides`, 벽 따라 미끄러짐은 `WallSlide.blocked`(§19.3), 묶음 이동은 `BundleMove.blocked`(§19.7), 그리기 끝점은 `DrawingEndpoint.blocked`(§19.9). 결과 값은 변 집합 `PageSides(left, top, right, bottom)`(변은 `PageSide`)다 — 넘은 양(`Overflow`, §19.7)과는 의미가 달라 서로 파생하지 않는다. 경계에 딱 닿은 자리는 막힘이 아니고, 페이지보다 큰 축은 덮는 범위에 빈틈이 생기는 쪽 변이다. 막힌 변의 화면 표시는 [Editor Spec](../editor/editor-spec.md) §39 가 소유한다.
 
@@ -1860,9 +1862,9 @@ interface ILineBreaker {
 
 탐색 폭 · 모서리 보폭 · 민감도 할선 폭 등 상수는 코드 KDoc 이, 한 프레임의 경계 함수 호출 수 상한은 단위 테스트가 정본이다.
 
-### 19.4 `solveAxisLine(target, hint, excessAt): Long?` [계약]
+### 19.4 `solveAxisLine(target, hint, excessAt): OptionalEmu` [계약]
 
-한 축 위의 허용 매개변수 가운데 `target` 에 가장 가까운 값이다 — §19.3 선 풀이의 원형. `excessAt` 은 매개변수 → 초과량(0 이하면 허용)이며, 허용 집합이 한 구간이고 초과량이 그 밖으로 단조라고 가정한다. 먼저 허용점 하나를 찾는다 — `hint` 가 허용이면 그것, 아니면 `target` 둘레 탐색으로 만난 첫 허용점이며, 찾지 못하면 null 이다. 허용점이 있으면 `target` 이 허용일 때 `target` 그대로, 아니면 그 허용점에서 `target` 쪽으로 1 까지 이분한 가장 먼 허용 값을 낸다.
+한 축 위의 허용 매개변수 가운데 `target` 에 가장 가까운 값이다 — §19.3 선 풀이의 원형. `excessAt` 은 매개변수 → 초과량(0 이하면 허용)이며, 허용 집합이 한 구간이고 초과량이 그 밖으로 단조라고 가정한다. 먼저 허용점 하나를 찾는다 — `hint` 가 있고(`OptionalEmu.Some`) 허용이면 그것, 아니면 `target` 둘레 탐색으로 만난 첫 허용점이며, 찾지 못하면 `OptionalEmu.None` 이다. 허용점이 있으면 `target` 이 허용일 때 `target` 그대로, 아니면 그 허용점에서 `target` 쪽으로 1 까지 이분한 가장 먼 허용 값을 낸다.
 
 ### 19.5 `limitMove(previous, rule, allowed): WallSlide` [계약]
 
@@ -1870,7 +1872,7 @@ interface ILineBreaker {
 
 한도가 걸린 동안 표시 결과는 규칙 결과보다 뒤처지고, 포인터가 멈추면 그 자리에 머문다. 뒤처진 동안 표시 결과는 규칙 결과 쪽으로 움직이므로, 따라가는 성분도 그 사이 손가락이 움직인 방향과 반대로 갈 수 있다. 한도는 드문 전환(벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀜 · 이어가기에서 규칙 결과로 돌아옴 · 벽에 딱 붙은 변의 절사 잡음이 선 위 허용 집합을 조각냄 등)에서 걸리며, 그런 조작(무작위 조작 약 0.1~0.6%)에서 손을 떼면 최대 약 5cm 뒤처진 모양으로 확정될 수 있다. 벽 쪽으로 끄는 동안에는 뒤처진 모양도 벽에 닿아 있지만, 손가락이 안쪽으로 돌아오는 도중에 놓으면 벽에서 떨어진 채 확정될 수 있다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:solveAxisLine` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:limitMove` · `app/src/main/java/com/starpiece/typen/document/WallSlide.kt:WallSlide`
+**코드 대응**: `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:solveAxisLine` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:limitMove` · `app/src/main/java/com/starpiece/typen/document/WallSlide.kt:WallSlide` · `app/src/main/java/com/starpiece/typen/document/ElementPagePlacement.kt:DisplacementBounds` · `:DisplacementAllowed` · `:AxisExcess` · `:EndpointOutset` · `app/src/main/java/com/starpiece/typen/document/Length.kt:OptionalEmu`
 
 관련 ADR: [ADR-0162](../../Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환.md) · [ADR-0169](../../Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장.md)(§19.3 ~ §19.5) · [ADR-0171](../../Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유.md)(§19.3 허용 영역 · §19.5 뒤처짐) · [ADR-0168](../../Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영.md)(판정 입력 = 잉크 경계)(§18).
 
