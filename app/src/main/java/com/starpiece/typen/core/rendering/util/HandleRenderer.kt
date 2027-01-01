@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.HandlePosition
 import com.starpiece.typen.core.rendering.ResolvedHandleChrome
@@ -162,10 +163,10 @@ class HandleRenderer {
         ) {
             // 선택 영역 테두리 (bounds 4변 파란색 실선) — 핸들보다 먼저 그려 핸들이 위에 오도록.
             // transform 이 이미 블록에 적용되어 회전 element 의 테두리도 자동 회전 정합.
-            val borderLeft = Emu(bounds.left).toPx(dpi).value
-            val borderTop = Emu(bounds.top).toPx(dpi).value
-            val borderRight = Emu(bounds.right).toPx(dpi).value
-            val borderBottom = Emu(bounds.bottom).toPx(dpi).value
+            val borderLeft = bounds.left.toPx(dpi).value
+            val borderTop = bounds.top.toPx(dpi).value
+            val borderRight = bounds.right.toPx(dpi).value
+            val borderBottom = bounds.bottom.toPx(dpi).value
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 꼭짓점 · 변 중점(includeEdgeMidpoints) · 회전 핸들 — 회전 오프셋도 화면 상수(chrome) 를 그대로 쓴다.
@@ -173,8 +174,8 @@ class HandleRenderer {
             for ((_, point) in handles) {
                 renderHandleCircle(
                     canvas,
-                    Emu(point.x).toPx(dpi).value,
-                    Emu(point.y).toPx(dpi).value,
+                    point.x.toPx(dpi),
+                    point.y.toPx(dpi),
                     chrome
                 )
             }
@@ -191,12 +192,12 @@ class HandleRenderer {
      * @param centerY 원 중심 y(px).
      * @param chrome 표시 시점 배율로 역보정된 반지름 · 테두리 두께.
      */
-    fun renderHandleCircle(canvas: Canvas, centerX: Float, centerY: Float, chrome: ResolvedHandleChrome) {
+    fun renderHandleCircle(canvas: Canvas, centerX: Px, centerY: Px, chrome: ResolvedHandleChrome) {
         handlePaint.strokeWidth = chrome.handleStrokeWidthPx.value
         // 흰색 채우기 원 (배경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx.value, handleFillPaint)
+        canvas.drawCircle(centerX.value, centerY.value, chrome.handleRadiusPx.value, handleFillPaint)
         // 파란색 테두리 원 (전경)
-        canvas.drawCircle(centerX, centerY, chrome.handleRadiusPx.value, handlePaint)
+        canvas.drawCircle(centerX.value, centerY.value, chrome.handleRadiusPx.value, handlePaint)
     }
 
     /**

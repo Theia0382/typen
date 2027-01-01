@@ -664,8 +664,8 @@ class PdfExporterInstrumentedTest {
         val stack = assembler.assembleIsolated(document)
         val pageSettings = stack.document.pages.first().pageSettings
         val contentArea = stack.layoutEngine.computeContentArea(pageSettings)
-        val contentAreaTopPt = emuToPdfPoint(contentArea.top)
-        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom)
+        val contentAreaTopPt = emuToPdfPoint(contentArea.top.value)
+        val contentAreaBottomPt = emuToPdfPoint(contentArea.bottom.value)
 
         // sanity — 걸침 유도가 실제로 문단 중간에서 페이지를 끊었는지. 어떤 EphemeralPage 도
         // 문단 중간(visibleLines.first > 0)에서 시작하지 않으면 이하 ①③ 단언은 걸침 유무와
@@ -907,7 +907,7 @@ class PdfExporterInstrumentedTest {
     private fun contentAreaTopPt(document: Document): Float {
         val stack = assembler.assembleIsolated(document)
         val contentArea = stack.layoutEngine.computeContentArea(stack.document.pages.first().pageSettings)
-        return emuToPdfPoint(contentArea.top)
+        return emuToPdfPoint(contentArea.top.value)
     }
 
     /**

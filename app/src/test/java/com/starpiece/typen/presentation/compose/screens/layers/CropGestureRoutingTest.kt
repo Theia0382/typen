@@ -119,10 +119,10 @@ class CropGestureRoutingTest : BaseTest() {
         ctx.imageSpy.select(image.id)
         ctx.imageSpy.enterCropMode()
 
-        val down = PointPx(500f, 500f)
-        val end = PointPx(560f, 620f)
+        val down = PointPx(Px(500f), Px(500f))
+        val end = PointPx(Px(560f), Px(620f))
         ctx.grab(document, image.id, pageId = document.pages[0].id, downPx = down, handle = HandlePosition.CROP_TOP_LEFT)
-        listOf(down, PointPx(530f, 560f), end).forEach { ctx.drag(document, it) }
+        listOf(down, PointPx(Px(530f), Px(560f)), end).forEach { ctx.drag(document, it) }
 
         // crop 라우팅 활성 — 매 프레임 crop 호출, resize 오라우팅 0.
         verify(exactly = 3) { ctx.imageSpy.crop(HandlePosition.CROP_TOP_LEFT, any(), any()) }
@@ -132,11 +132,11 @@ class CropGestureRoutingTest : BaseTest() {
         // (grab-base, IDENTITY transform).
         val lastDeltaX = ctx.cropCur.last().x - ctx.cropGrab.last().x
         val lastDeltaY = ctx.cropCur.last().y - ctx.cropGrab.last().y
-        val expectedDx = Px(end.x - down.x).toEmu(dpi).value
-        val expectedDy = Px(end.y - down.y).toEmu(dpi).value
+        val expectedDx = (end.x - down.x).toEmu(dpi).value
+        val expectedDy = (end.y - down.y).toEmu(dpi).value
         val tol = 24_000L
-        assertThat(kotlin.math.abs(lastDeltaX - expectedDx)).isAtMost(tol)
-        assertThat(kotlin.math.abs(lastDeltaY - expectedDy)).isAtMost(tol)
+        assertThat(kotlin.math.abs((lastDeltaX - Emu(expectedDx)).value)).isAtMost(tol)
+        assertThat(kotlin.math.abs((lastDeltaY - Emu(expectedDy)).value)).isAtMost(tol)
     }
 
     // ==============================
@@ -160,16 +160,16 @@ class CropGestureRoutingTest : BaseTest() {
         ctx.imageSpy.enterCropMode()
 
         // 본체(bounds 내부) grab — grabbedHandle = null.
-        val down = PointPx(500f, 500f)
+        val down = PointPx(Px(500f), Px(500f))
         ctx.grab(document, image.id, pageId = document.pages[0].id, downPx = down, handle = null)
-        listOf(down, PointPx(560f, 560f), PointPx(640f, 640f)).forEach { ctx.drag(document, it) }
+        listOf(down, PointPx(Px(560f), Px(560f)), PointPx(Px(640f), Px(640f))).forEach { ctx.drag(document, it) }
 
         // crop rect 이동 — move 미호출, mode CROPPING 유지, dispatch 0, crop rect 가 source 끝까지 옮겨짐.
         verify(exactly = 0) { ctx.imageSpy.move(any(), any()) }
         assertThat(ctx.imageSpy.mode.value).isEqualTo(ElementTransformMode.CROPPING)
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand>()) }
         assertThat(ctx.imageSpy.selectedElement.value!!.bounds)
-            .isEqualTo(RectEMU(700_000L, 700_000L, 1_700_000L, 1_700_000L))
+            .isEqualTo(RectEMU(Emu(700_000L), Emu(700_000L), Emu(1_700_000L), Emu(1_700_000L)))
     }
 
     // ==============================
@@ -228,7 +228,7 @@ class CropGestureRoutingTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, crop: ImageCrop? = null): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",

@@ -86,14 +86,14 @@ class HandwritingViewModelEraseUndoGroupTest : BaseTest() {
 
     /** y 에 가로 획 하나를 생산 확정 경로로 그린다. */
     private fun drawAt(y: Long): StrokeElement {
-        handwritingViewModel.startLiveStroke(page().id, StrokePoint(x = 100_000, y = y, pressure = 0.5f, timestamp = 0L))
-        handwritingViewModel.continueLiveStroke(StrokePoint(x = 500_000, y = y, pressure = 0.5f, timestamp = 8L))
-        handwritingViewModel.continueLiveStroke(StrokePoint(x = 900_000, y = y, pressure = 0.5f, timestamp = 16L))
+        handwritingViewModel.startLiveStroke(page().id, StrokePoint(x = Emu(100_000), y = Emu(y), pressure = 0.5f, timestamp = 0L))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = Emu(500_000), y = Emu(y), pressure = 0.5f, timestamp = 8L))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = Emu(900_000), y = Emu(y), pressure = 0.5f, timestamp = 16L))
         return handwritingViewModel.endLiveStroke(PenType.PEN, 0xFF000000.toInt(), Pt(2.0f))!!
     }
 
     private fun eraseAt(y: Long, radius: Long) =
-        handwritingViewModel.eraseStrokeElementsAt(page().id, eraserCenterX = 500_000L, eraserCenterY = y, eraserRadius = Emu(radius))
+        handwritingViewModel.eraseStrokeElementsAt(page().id, eraserCenterX = Emu(500_000L), eraserCenterY = Emu(y), eraserRadius = Emu(radius))
 
     private fun drawThree(): Triple<StrokeElement, StrokeElement, StrokeElement> =
         Triple(drawAt(200_000L), drawAt(600_000L), drawAt(700_000L))

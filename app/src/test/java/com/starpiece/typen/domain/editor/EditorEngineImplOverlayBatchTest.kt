@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
@@ -173,8 +174,8 @@ class EditorEngineImplOverlayBatchTest {
     @Test
     fun `ReplaceOverlays swaps in place keeping list positions and one Undo restores`() {
         val s = scenario(sourceOverlays = listOf(a, b, c))
-        val movedC = EditorEngineFixtures.newImageOverlay(elementId = ElementId("c"), bounds = RectEMU(610, 110, 810, 410))
-        val movedA = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("a"), bounds = RectEMU(310, 110, 510, 310))
+        val movedC = EditorEngineFixtures.newImageOverlay(elementId = ElementId("c"), bounds = RectEMU(Emu(610), Emu(110), Emu(810), Emu(410)))
+        val movedA = EditorEngineFixtures.newShapeOverlay(elementId = ElementId("a"), bounds = RectEMU(Emu(310), Emu(110), Emu(510), Emu(310)))
 
         val replaced = s.run(EditorCommand.ReplaceOverlays(s.sourcePageId, listOf(movedC, movedA)))
 

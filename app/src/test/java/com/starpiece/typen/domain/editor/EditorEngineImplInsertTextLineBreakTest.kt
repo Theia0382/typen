@@ -55,7 +55,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         // 다른 명령 경로가 참조할 수 있는 stub 의 단순 echo 응답 기본값.
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = com.starpiece.typen.document.PageId.generate(),
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
     }
@@ -75,7 +75,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 
@@ -114,7 +114,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 
@@ -153,7 +153,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 
@@ -191,7 +191,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 
@@ -283,7 +283,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 
@@ -316,7 +316,7 @@ class EditorEngineImplInsertTextLineBreakTest {
         val ownerPageId = builder.permanentPageIds[0]
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = ownerPageId,
-            rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
             baselineOffsetEmu = Emu(0)
         )
 

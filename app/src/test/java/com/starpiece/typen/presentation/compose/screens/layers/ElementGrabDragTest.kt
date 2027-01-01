@@ -88,10 +88,10 @@ class ElementGrabDragTest : BaseTest() {
         ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
 
     private fun bodyHit(elementId: ElementId, pageId: PageId = ownerPageId) =
-        HitTarget.Element(elementId, null, GrabBase(pageId, PointEMU(500, 500)))
+        HitTarget.Element(elementId, null, GrabBase(pageId, PointEMU(Emu(500), Emu(500))))
 
     private fun handleHit(elementId: ElementId, pageId: PageId = ownerPageId) =
-        HitTarget.Element(elementId, HandlePosition.BOTTOM_RIGHT, GrabBase(pageId, PointEMU(500, 500)))
+        HitTarget.Element(elementId, HandlePosition.BOTTOM_RIGHT, GrabBase(pageId, PointEMU(Emu(500), Emu(500))))
 
     // ---------- resolveGrabController (직접 매핑) ----------
 
@@ -178,13 +178,13 @@ class ElementGrabDragTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -194,7 +194,7 @@ class ElementGrabDragTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",

@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -52,7 +53,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
     }
 
     private fun newStrokeOverlay(): StrokeElement {
-        val bounds = RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L)
+        val bounds = RectEMU(left = Emu(100L), top = Emu(100L), right = Emu(200L), bottom = Emu(200L))
         return testStroke(
             id = ElementId.generate(),
             bounds = bounds,
@@ -174,7 +175,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         assertThat(geometry).isNotNull()
         assertThat(geometry!!.bandPageId).isEqualTo(e1Id)
-        assertThat(geometry.bandRect).isEqualTo(RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L))
+        assertThat(geometry.bandRect).isEqualTo(RectEMU(left = Emu(100L), top = Emu(100L), right = Emu(200L), bottom = Emu(200L)))
         assertThat(geometry.resolution).isEqualTo(RevealResolution.OVERLAY)
     }
 
@@ -193,7 +194,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
         val selection0 = Selection.collapsed(cursor0)
 
         val elementId = ElementId.generate()
-        val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
+        val bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100L), bottom = Emu(100L))
         val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,
@@ -241,7 +242,7 @@ class EditorEngineImplUndoRevealCrossPageTest {
         val selection0 = Selection.collapsed(cursor0)
 
         val elementId = ElementId.generate()
-        val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
+        val bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100L), bottom = Emu(100L))
         val s0 = testStroke(
             id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
             color = 0xFF000000.toInt(), baseWidth = 1f,

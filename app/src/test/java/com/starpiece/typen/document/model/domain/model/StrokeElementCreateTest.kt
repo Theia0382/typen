@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model.domain.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.document.RectEMU
@@ -25,7 +26,7 @@ import com.starpiece.typen.document.ElementId
 class StrokeElementCreateTest {
 
     private fun point(x: Long, y: Long): StrokePoint =
-        StrokePoint(x = x, y = y, pressure = 0.5f, timestamp = 0L)
+        StrokePoint(x = Emu(x), y = Emu(y), pressure = 0.5f, timestamp = 0L)
 
     // ===== 정상 생성 =====
 
@@ -44,10 +45,10 @@ class StrokeElementCreateTest {
             baseWidth = 2.0f
         )
 
-        assertThat(element.bounds.left).isEqualTo(100_000)
-        assertThat(element.bounds.top).isEqualTo(200_000)
-        assertThat(element.bounds.right).isEqualTo(500_000)
-        assertThat(element.bounds.bottom).isEqualTo(800_000)
+        assertThat(element.bounds.left).isEqualTo(Emu(100_000))
+        assertThat(element.bounds.top).isEqualTo(Emu(200_000))
+        assertThat(element.bounds.right).isEqualTo(Emu(500_000))
+        assertThat(element.bounds.bottom).isEqualTo(Emu(800_000))
     }
 
     @Test
@@ -125,12 +126,12 @@ class StrokeElementCreateTest {
             baseWidth = 2.0f
         )
 
-        assertThat(element.bounds.left).isEqualTo(500_000)
-        assertThat(element.bounds.top).isEqualTo(500_000)
-        assertThat(element.bounds.right).isEqualTo(500_000 + RectEMU.EPSILON)
-        assertThat(element.bounds.bottom).isEqualTo(500_000 + RectEMU.EPSILON)
-        assertThat(element.bounds.width).isGreaterThan(0)
-        assertThat(element.bounds.height).isGreaterThan(0)
+        assertThat(element.bounds.left).isEqualTo(Emu(500_000))
+        assertThat(element.bounds.top).isEqualTo(Emu(500_000))
+        assertThat(element.bounds.right).isEqualTo(Emu(500_000) + RectEMU.EPSILON)
+        assertThat(element.bounds.bottom).isEqualTo(Emu(500_000) + RectEMU.EPSILON)
+        assertThat(element.bounds.width.value).isGreaterThan(0)
+        assertThat(element.bounds.height.value).isGreaterThan(0)
     }
 
     @Test
@@ -147,12 +148,12 @@ class StrokeElementCreateTest {
             baseWidth = 2.0f
         )
 
-        assertThat(element.bounds.left).isEqualTo(100_000)
-        assertThat(element.bounds.right).isEqualTo(500_000)
-        assertThat(element.bounds.top).isEqualTo(300_000)
-        assertThat(element.bounds.bottom).isEqualTo(300_000 + RectEMU.EPSILON)
-        assertThat(element.bounds.width).isGreaterThan(0)
-        assertThat(element.bounds.height).isGreaterThan(0)
+        assertThat(element.bounds.left).isEqualTo(Emu(100_000))
+        assertThat(element.bounds.right).isEqualTo(Emu(500_000))
+        assertThat(element.bounds.top).isEqualTo(Emu(300_000))
+        assertThat(element.bounds.bottom).isEqualTo(Emu(300_000) + RectEMU.EPSILON)
+        assertThat(element.bounds.width.value).isGreaterThan(0)
+        assertThat(element.bounds.height.value).isGreaterThan(0)
     }
 
     @Test
@@ -169,12 +170,12 @@ class StrokeElementCreateTest {
             baseWidth = 2.0f
         )
 
-        assertThat(element.bounds.left).isEqualTo(200_000)
-        assertThat(element.bounds.right).isEqualTo(200_000 + RectEMU.EPSILON)
-        assertThat(element.bounds.top).isEqualTo(100_000)
-        assertThat(element.bounds.bottom).isEqualTo(600_000)
-        assertThat(element.bounds.width).isGreaterThan(0)
-        assertThat(element.bounds.height).isGreaterThan(0)
+        assertThat(element.bounds.left).isEqualTo(Emu(200_000))
+        assertThat(element.bounds.right).isEqualTo(Emu(200_000) + RectEMU.EPSILON)
+        assertThat(element.bounds.top).isEqualTo(Emu(100_000))
+        assertThat(element.bounds.bottom).isEqualTo(Emu(600_000))
+        assertThat(element.bounds.width.value).isGreaterThan(0)
+        assertThat(element.bounds.height.value).isGreaterThan(0)
     }
 
     // ===== 빈 points =====

@@ -75,12 +75,12 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `이동이 오른쪽 변에 막히면 오른쪽 변과 결과 경계를 내고 되돌리면 끈다`() = runTest {
-        val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L))))
 
         controller.move(Emu(1_000_000L), Emu(0L))
 
         assertEquals(
-            BoundaryBlock(page1, right, RectEMU(5_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)),
+            BoundaryBlock(page1, right, RectEMU(Emu(5_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))),
             controller.boundaryBlock.value
         )
 
@@ -91,7 +91,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `모서리로 이동하면 두 변이 막힌다`() = runTest {
-        val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L))))
 
         controller.move(Emu(1_000_000L), Emu(9_000_000L))
 
@@ -103,7 +103,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `문서 위 밖으로 이동하면 위 변이 막힌다`() = runTest {
-        val controller = grabbed(image(RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L))))
 
         controller.move(Emu(0L), Emu(-1_500_000L))
 
@@ -111,7 +111,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
             BoundaryBlock(
                 page1,
                 PageSides(left = false, top = true, right = false, bottom = false),
-                RectEMU(1_000_000L, 0L, 2_000_000L, 1_000_000L)
+                RectEMU(Emu(1_000_000L), Emu(0L), Emu(2_000_000L), Emu(1_000_000L))
             ),
             controller.boundaryBlock.value
         )
@@ -123,7 +123,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
      */
     @Test
     fun `페이지가 바뀌면 새 페이지의 진입 변이 막힌다`() = runTest {
-        val controller = grabbed(image(RectEMU(1_000_000L, 9_000_000L, 3_000_000L, 10_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(1_000_000L), Emu(9_000_000L), Emu(3_000_000L), Emu(10_000_000L))))
         controller.move(Emu(0L), Emu(1_000_000L))
         assertEquals(page1, controller.boundaryBlock.value!!.pageId)
 
@@ -138,13 +138,13 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `리사이즈가 오른쪽 벽에 막히면 오른쪽 변과 결과 잉크 경계를 낸다`() = runTest {
-        val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L))))
 
         controller.resize(HandlePosition.MIDDLE_RIGHT, Emu(1_000_000L), Emu(0L))
 
         val block = controller.boundaryBlock.value!!
         assertEquals(right, block.sides)
-        assertEquals(7_560_000L, block.contactBounds.right)
+        assertEquals(Emu(7_560_000L), block.contactBounds.right)
         assertEquals(controller.selectedElement.value!!.inkBoundsEmu(), block.contactBounds)
     }
 
@@ -155,24 +155,24 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
      */
     @Test
     fun `회전 이미지 리사이즈가 오른쪽 벽에 막히면 오른쪽 변만 막힌다`() = runTest {
-        val controller = grabbed(image(RectEMU(5_000_000L, 4_000_000L, 7_000_000L, 5_000_000L), rotation = 30f))
+        val controller = grabbed(image(RectEMU(Emu(5_000_000L), Emu(4_000_000L), Emu(7_000_000L), Emu(5_000_000L)), rotation = 30f))
 
         controller.resize(HandlePosition.MIDDLE_RIGHT, Emu(3_000_000L), Emu(0L))
 
         val block = controller.boundaryBlock.value!!
         assertEquals(right, block.sides)
         assertEquals(controller.selectedElement.value!!.inkBoundsEmu(), block.contactBounds)
-        assertTrue(block.contactBounds.right in 7_116_026L..7_560_000L)
+        assertTrue(block.contactBounds.right.value in 7_116_026L..7_560_000L)
     }
 
     @Test
     fun `crop 마크를 페이지 밖으로 넓히면 오른쪽 변이 막힌다`() = runTest {
         // crop rect 폭 1 400 000 · crop 0.25~0.75 → source 폭 2 800 000, x 5 300 000 ~ 8 100 000 — crop rect 를 넓힐 여지는
         // source 쪽에 있지만 페이지 오른 변(7 560 000)이 막는다.
-        val controller = cropping(croppedImage(RectEMU(6_000_000L, 1_000_000L, 7_400_000L, 2_000_000L)))
+        val controller = cropping(croppedImage(RectEMU(Emu(6_000_000L), Emu(1_000_000L), Emu(7_400_000L), Emu(2_000_000L))))
         controller.beginTransform()
 
-        controller.crop(HandlePosition.CROP_MIDDLE_RIGHT, PointEMU(7_400_000L, 1_500_000L), PointEMU(8_300_000L, 1_500_000L))
+        controller.crop(HandlePosition.CROP_MIDDLE_RIGHT, PointEMU(Emu(7_400_000L), Emu(1_500_000L)), PointEMU(Emu(8_300_000L), Emu(1_500_000L)))
 
         assertEquals(right, controller.boundaryBlock.value!!.sides)
     }
@@ -184,14 +184,14 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
      */
     @Test
     fun `crop rect 이동은 페이지가 결과를 바꿨을 때만 막힘이다`() = runTest {
-        val controller = cropping(croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)))
+        val controller = cropping(croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))))
         controller.beginTransform()
 
-        controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        controller.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
         assertEquals(right, controller.boundaryBlock.value!!.sides)
 
-        controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(5_000_000L, 1_500_000L))
-        assertEquals(RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L), controller.selectedElement.value!!.bounds)
+        controller.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(5_000_000L), Emu(1_500_000L)))
+        assertEquals(RectEMU(Emu(6_060_000L), Emu(1_000_000L), Emu(7_060_000L), Emu(2_000_000L)), controller.selectedElement.value!!.bounds)
         assertNull(controller.boundaryBlock.value)
     }
 
@@ -203,13 +203,13 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
     @Test
     fun `crop rect 이동에서 페이지 영역과 source 영역이 겹치지 않으면 막힘이 아니다`() = runTest {
         val controller = cropping(
-            croppedImage(RectEMU(7_000_000L, 1_000_000L, 8_000_000L, 2_000_000L), ImageCrop(0f, 0.25f, 0.5f, 0.75f))
+            croppedImage(RectEMU(Emu(7_000_000L), Emu(1_000_000L), Emu(8_000_000L), Emu(2_000_000L)), ImageCrop(0f, 0.25f, 0.5f, 0.75f))
         )
         controller.beginTransform()
 
-        controller.translateCrop(PointEMU(7_500_000L, 1_500_000L), PointEMU(7_800_000L, 1_500_000L))
+        controller.translateCrop(PointEMU(Emu(7_500_000L), Emu(1_500_000L)), PointEMU(Emu(7_800_000L), Emu(1_500_000L)))
 
-        assertEquals(RectEMU(7_300_000L, 1_000_000L, 8_300_000L, 2_000_000L), controller.selectedElement.value!!.bounds)
+        assertEquals(RectEMU(Emu(7_300_000L), Emu(1_000_000L), Emu(8_300_000L), Emu(2_000_000L)), controller.selectedElement.value!!.bounds)
         assertNull(controller.boundaryBlock.value)
     }
 
@@ -253,8 +253,8 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `다른 element 선택은 끈다`() = runTest {
-        val other = image(RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L))
-        val blocked = image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L))
+        val other = image(RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L)))
+        val blocked = image(RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L)))
         documentFlow.value = documentWith(listOf(blocked, other))
         val controller = newController(backgroundScope)
         controller.select(blocked.id)
@@ -278,15 +278,15 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `crop 끌기를 놓거나 취소하면 끈다`() = runTest {
-        val controller = cropping(croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)))
+        val controller = cropping(croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))))
         controller.beginTransform()
-        controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        controller.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
         assertNotNull(controller.boundaryBlock.value)
         controller.finishTransform()
         assertNull(controller.boundaryBlock.value)
 
         controller.beginTransform()
-        controller.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        controller.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
         assertNotNull(controller.boundaryBlock.value)
         controller.cancelTransform()
         assertNull(controller.boundaryBlock.value)
@@ -294,16 +294,16 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     @Test
     fun `crop 세션 커밋과 세션 취소는 끈다`() = runTest {
-        val committed = cropping(croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)))
+        val committed = cropping(croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))))
         committed.beginTransform()
-        committed.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        committed.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
         assertNotNull(committed.boundaryBlock.value)
         committed.commitCrop()
         assertNull(committed.boundaryBlock.value)
 
-        val cancelled = cropping(croppedImage(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L)))
+        val cancelled = cropping(croppedImage(RectEMU(Emu(6_560_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))))
         cancelled.beginTransform()
-        cancelled.translateCrop(PointEMU(7_000_000L, 1_500_000L), PointEMU(7_500_000L, 1_800_000L))
+        cancelled.translateCrop(PointEMU(Emu(7_000_000L), Emu(1_500_000L)), PointEMU(Emu(7_500_000L), Emu(1_800_000L)))
         assertNotNull(cancelled.boundaryBlock.value)
         cancelled.cancelCrop()
         assertNull(cancelled.boundaryBlock.value)
@@ -313,7 +313,7 @@ class ElementTransformControllerBoundaryBlockTest : BaseTest() {
 
     /** 오른쪽 변에 막힌 채 끌고 있는 controller — 수명 leg 의 출발점(켜짐을 먼저 단언한다). */
     private fun TestScope.blockedController(): ElementTransformController<ImageElement> {
-        val controller = grabbed(image(RectEMU(5_000_000L, 1_000_000L, 7_000_000L, 2_000_000L)))
+        val controller = grabbed(image(RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L))))
         controller.move(Emu(1_000_000L), Emu(0L))
         assertNotNull(controller.boundaryBlock.value)
         return controller

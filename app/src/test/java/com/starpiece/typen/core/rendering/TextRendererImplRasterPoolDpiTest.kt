@@ -74,7 +74,7 @@ class TextRendererImplRasterPoolDpiTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = singleLine(paragraph),
             visibleLines = 0..0,
-            paragraphTopPageLocal = PointEMU(0L, 0L),
+            paragraphTopPageLocal = PointEMU(Emu(0L), Emu(0L)),
             mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
         )
         return sizes.single()

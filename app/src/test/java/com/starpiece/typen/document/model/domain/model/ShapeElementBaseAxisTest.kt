@@ -3,6 +3,7 @@ package com.starpiece.typen.document.model.domain.model
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ShapeGeometry
 import com.starpiece.typen.document.ShapeStyle
@@ -37,7 +38,7 @@ class ShapeElementBaseAxisTest {
         )
     }
 
-    private val thirtyDegrees = listOf(PointEMU(0L, 0L), PointEMU(866_025L, 500_000L))
+    private val thirtyDegrees = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(866_025L), Emu(500_000L)))
 
     @Test
     fun `line axis is the start to end direction`() {
@@ -51,19 +52,19 @@ class ShapeElementBaseAxisTest {
 
     @Test
     fun `downward vertical line is 90 degrees`() {
-        val vertical = listOf(PointEMU(0L, 0L), PointEMU(0L, 1_000_000L))
+        val vertical = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(0L), Emu(1_000_000L)))
         assertThat(shape(ShapeType.LINE, vertical).baseAxisDegrees()).isEqualTo(90.0)
     }
 
     @Test
     fun `zero length line has no axis`() {
-        val point = listOf(PointEMU(500_000L, 500_000L), PointEMU(500_000L, 500_000L))
+        val point = listOf(PointEMU(Emu(500_000L), Emu(500_000L)), PointEMU(Emu(500_000L), Emu(500_000L)))
         assertThat(shape(ShapeType.LINE, point).baseAxisDegrees()).isEqualTo(0.0)
     }
 
     @Test
     fun `non uniform scale is applied before the direction`() {
-        val diagonal = listOf(PointEMU(0L, 0L), PointEMU(1_000_000L, 1_000_000L))
+        val diagonal = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1_000_000L), Emu(1_000_000L)))
         val scaled = shape(ShapeType.LINE, diagonal, ElementTransform(scaleY = 2f))
         assertThat(scaled.baseAxisDegrees()).isWithin(1e-3).of(63.4349)
     }
@@ -71,15 +72,15 @@ class ShapeElementBaseAxisTest {
     /** 왼쪽 수평선은 180°, 음수 scaleY 가 세로 차를 −0.0 으로 만들면 −180° — 범위 양 끝. */
     @Test
     fun `leftward horizontal line is 180 or minus 180 under negative scaleY`() {
-        val leftward = listOf(PointEMU(1_000_000L, 0L), PointEMU(0L, 0L))
+        val leftward = listOf(PointEMU(Emu(1_000_000L), Emu(0L)), PointEMU(Emu(0L), Emu(0L)))
         assertThat(shape(ShapeType.LINE, leftward).baseAxisDegrees()).isEqualTo(180.0)
         assertThat(shape(ShapeType.LINE, leftward, ElementTransform(scaleY = -1f)).baseAxisDegrees()).isEqualTo(-180.0)
     }
 
     @Test
     fun `other shape kinds have zero axis`() {
-        val box = listOf(PointEMU(0L, 0L), PointEMU(866_025L, 500_000L))
-        val triangle = listOf(PointEMU(0L, 0L), PointEMU(866_025L, 500_000L), PointEMU(0L, 500_000L))
+        val box = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(866_025L), Emu(500_000L)))
+        val triangle = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(866_025L), Emu(500_000L)), PointEMU(Emu(0L), Emu(500_000L)))
         assertThat(shape(ShapeType.RECTANGLE, box).baseAxisDegrees()).isEqualTo(0.0)
         assertThat(shape(ShapeType.ELLIPSE, box).baseAxisDegrees()).isEqualTo(0.0)
         assertThat(shape(ShapeType.TEXT_BOX, box).baseAxisDegrees()).isEqualTo(0.0)

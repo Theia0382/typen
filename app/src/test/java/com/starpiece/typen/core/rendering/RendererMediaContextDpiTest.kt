@@ -70,7 +70,7 @@ class RendererMediaContextDpiTest : BaseTest() {
         val renderer = ImageRendererImpl(ImageBitmapCache(), cropGeometry = DefaultImageCropGeometry())
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, inch, inch),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(inch), Emu(inch)),
             zOrder = 0,
             media = testMedia("dpi-probe.png"),
             mimeType = "image/png"
@@ -125,14 +125,14 @@ class RendererMediaContextDpiTest : BaseTest() {
         val renderer = HandwritingRenderer()
         val stroke = testStroke(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, inch, inch),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(inch), Emu(inch)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 0L, y = 0L, pressure = 1.0f, timestamp = 0L),
-                StrokePoint(x = inch, y = inch, pressure = 1.0f, timestamp = 1L)
+                StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 1.0f, timestamp = 0L),
+                StrokePoint(x = Emu(inch), y = Emu(inch), pressure = 1.0f, timestamp = 1L)
             )
         )
 
@@ -154,7 +154,7 @@ class RendererMediaContextDpiTest : BaseTest() {
     /** (0,0)-(914,400, 914,400) EMU 이미지 — LOD 없음(디코딩 불가). */
     private fun probeImage() = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(0L, 0L, inch, inch),
+        bounds = RectEMU(Emu(0L), Emu(0L), Emu(inch), Emu(inch)),
         zOrder = 0,
         media = testMedia("dpi-probe.png"),
         mimeType = "image/png"

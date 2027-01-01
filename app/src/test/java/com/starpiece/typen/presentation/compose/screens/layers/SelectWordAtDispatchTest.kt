@@ -2,6 +2,8 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
@@ -48,15 +50,15 @@ class SelectWordAtDispatchTest : BaseTest() {
     /** G31 — hit 성립 시 단어 선택을 보낸다. 이어지는 드래그가 열리는 것은 실 좌표 변환을 쓰는 [TapOutsidePageRectRealResolverTest] 가 본다. */
     @Test
     fun `hit resolved dispatches SelectWordAt with literal pageId and point`() {
-        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val expectedPoint = PointEMU(Emu(123_000L), Emu(456_000L))
         val resolver = mockk<InputCoordinateResolver>()
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = recordingEditor(ExecutionOutcome.WordSelected)
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -66,15 +68,15 @@ class SelectWordAtDispatchTest : BaseTest() {
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(123_000L, 456_000L)
+        } returns PointEMU(Emu(123_000L), Emu(456_000L))
 
         var onDispatchedCalls = 0
 
@@ -83,7 +85,7 @@ class SelectWordAtDispatchTest : BaseTest() {
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ })
         )
-        text.longPress(PointPx(40f, 50f), PointerType.Touch, tapCount = 1, TapSession(), text.newDrag(PointPx(40f, 50f)))
+        text.longPress(PointPx(Px(40f), Px(50f)), PointerType.Touch, tapCount = 1, TapSession(), text.newDrag(PointPx(Px(40f), Px(50f))))
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
@@ -100,15 +102,15 @@ class SelectWordAtDispatchTest : BaseTest() {
      */
     @Test
     fun `sentence unit dispatches SelectTextUnitAt with sentence literal`() {
-        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val expectedPoint = PointEMU(Emu(123_000L), Emu(456_000L))
         val resolver = mockk<InputCoordinateResolver>()
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = recordingEditor(ExecutionOutcome.Success)
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -118,15 +120,15 @@ class SelectWordAtDispatchTest : BaseTest() {
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(123_000L, 456_000L)
+        } returns PointEMU(Emu(123_000L), Emu(456_000L))
 
         var onDispatchedCalls = 0
 
@@ -134,10 +136,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-            anchors = { handleAnchorsAt(pageId, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(pageId, PointEMU(Emu(0L), Emu(0L))) }
         )
         val tap = TapSession()
-        text.multiTap(PointPx(40f, 50f), count = 2, touchUpAt(PointPx(40f, 50f)), tap)
+        text.multiTap(PointPx(Px(40f), Px(50f)), count = 2, touchUpAt(PointPx(Px(40f), Px(50f))), tap)
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
@@ -157,15 +159,15 @@ class SelectWordAtDispatchTest : BaseTest() {
     /** G31 — `unit = Paragraph` 도 같은 어휘로 `SelectTextUnitAt` 을 dispatch 한다. */
     @Test
     fun `paragraph unit dispatches SelectTextUnitAt with paragraph literal`() {
-        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val expectedPoint = PointEMU(Emu(123_000L), Emu(456_000L))
         val resolver = mockk<InputCoordinateResolver>()
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = recordingEditor(ExecutionOutcome.Success)
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -175,15 +177,15 @@ class SelectWordAtDispatchTest : BaseTest() {
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(123_000L, 456_000L)
+        } returns PointEMU(Emu(123_000L), Emu(456_000L))
 
         var onDispatchedCalls = 0
 
@@ -191,10 +193,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-            anchors = { handleAnchorsAt(pageId, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(pageId, PointEMU(Emu(0L), Emu(0L))) }
         )
         val tap = TapSession()
-        text.multiTap(PointPx(40f, 50f), count = 3, touchUpAt(PointPx(40f, 50f)), tap)
+        text.multiTap(PointPx(Px(40f), Px(50f)), count = 3, touchUpAt(PointPx(Px(40f), Px(50f))), tap)
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
@@ -235,10 +237,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-            anchors = { handleAnchorsAt(pageId, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(pageId, PointEMU(Emu(0L), Emu(0L))) }
         )
-        val drag = text.newDrag(downPx = PointPx(999f, 999f))
-        text.longPress(PointPx(999f, 999f), PointerType.Touch, tapCount = 1, TapSession(), drag)
+        val drag = text.newDrag(downPx = PointPx(Px(999f), Px(999f)))
+        text.longPress(PointPx(Px(999f), Px(999f)), PointerType.Touch, tapCount = 1, TapSession(), drag)
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         assertThat(onDispatchedCalls).isEqualTo(0)
@@ -254,26 +256,26 @@ class SelectWordAtDispatchTest : BaseTest() {
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = -10f,
-                screenY = 100f,
+                screenX = Px(-10f),
+                screenY = Px(100f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PageLocalHit(pageId, PointEMU(0L, 500_000L))
+        } returns PageLocalHit(pageId, PointEMU(Emu(0L), Emu(500_000L)))
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = -10f,
-                screenY = 100f,
+                screenX = Px(-10f),
+                screenY = Px(100f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(-57_150L, 500_000L)
+        } returns PointEMU(Emu(-57_150L), Emu(500_000L))
 
         var onDispatchedCalls = 0
 
@@ -281,10 +283,10 @@ class SelectWordAtDispatchTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = editorViewModel,
             callbacks = testTextInputCallbacks(onTextSelectionDispatched = { onDispatchedCalls++ }),
-            anchors = { handleAnchorsAt(pageId, PointEMU(0L, 0L)) }
+            anchors = { handleAnchorsAt(pageId, PointEMU(Emu(0L), Emu(0L))) }
         )
-        val drag = text.newDrag(downPx = PointPx(-10f, 100f))
-        text.longPress(PointPx(-10f, 100f), PointerType.Touch, tapCount = 1, TapSession(), drag)
+        val drag = text.newDrag(downPx = PointPx(Px(-10f), Px(100f)))
+        text.longPress(PointPx(Px(-10f), Px(100f)), PointerType.Touch, tapCount = 1, TapSession(), drag)
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         assertThat(onDispatchedCalls).isEqualTo(0)

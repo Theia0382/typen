@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.image
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -67,9 +68,9 @@ object ImagePlacement {
         require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
         require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
 
-        val widthEmu = Px(widthPixels.toFloat()).toEmu(NATURAL_SIZE_DPI).value
-        val heightEmu = Px(heightPixels.toFloat()).toEmu(NATURAL_SIZE_DPI).value
-        return RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
+        val widthEmu = Px(widthPixels.toFloat()).toEmu(NATURAL_SIZE_DPI)
+        val heightEmu = Px(heightPixels.toFloat()).toEmu(NATURAL_SIZE_DPI)
+        return RectEMU(left = Emu.ZERO, top = Emu.ZERO, right = widthEmu, bottom = heightEmu)
     }
 
     /**
@@ -95,9 +96,11 @@ object ImagePlacement {
         contentArea: RectEMU,
         placement: ElementPagePlacement,
     ): RectEMU {
-        require(natural.left == 0L && natural.top == 0L) { "natural must be an origin rect (got $natural)" }
-        require(natural.width >= 1L && natural.height >= 1L) { "natural must be at least 1 EMU per axis (got $natural)" }
-        require(contentArea.width >= 1L && contentArea.height >= 1L) { "contentArea must be at least 1 EMU per axis (got $contentArea)" }
+        require(natural.left == Emu.ZERO && natural.top == Emu.ZERO) { "natural must be an origin rect (got $natural)" }
+        require(natural.width.value >= 1L && natural.height.value >= 1L) { "natural must be at least 1 EMU per axis (got $natural)" }
+        require(contentArea.width.value >= 1L && contentArea.height.value >= 1L) {
+            "contentArea must be at least 1 EMU per axis (got $contentArea)"
+        }
 
         val fitBox = contentAreaWithinPage(contentArea, page)
         val (width, height) = fittedSize(natural.width, natural.height, fitBox.width, fitBox.height)
@@ -123,14 +126,17 @@ object ImagePlacement {
      * 곱의 한 인자는 본문 치수(용지 상한 1,500 mm = 54,000,000 EMU 이하), 다른 인자는 원본 크기다 — 원본
      * 크기가 약 1.7 × 10¹¹ EMU(약 4.7 km) 미만이면 곱이 Long 범위 안이다.
      */
-    private fun fittedSize(w: Long, h: Long, cw: Long, ch: Long): Pair<Long, Long> {
-        if (w <= cw && h <= ch) return w to h
-        return if (cw * h <= ch * w) {
+    private fun fittedSize(w: Emu, h: Emu, cw: Emu, ch: Emu): FittedSize {
+        if (w <= cw && h <= ch) return FittedSize(w, h)
+        return if (cw.value * h.value <= ch.value * w.value) {
             // 폭이 제한 축 — 폭을 본문 폭에 맞춘다.
-            cw to (h * cw / w).coerceAtLeast(1L)
+            FittedSize(cw, Emu((h.value * cw.value / w.value).coerceAtLeast(1L)))
         } else {
             // 높이가 제한 축 — 높이를 본문 높이에 맞춘다.
-            (w * ch / h).coerceAtLeast(1L) to ch
+            FittedSize(Emu((w.value * ch.value / h.value).coerceAtLeast(1L)), ch)
         }
     }
+
+    /** [fittedSize] 의 결과 — 맞춘 폭 · 높이 (EMU). */
+    private data class FittedSize(val width: Emu, val height: Emu)
 }

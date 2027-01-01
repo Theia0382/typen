@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -116,10 +117,10 @@ class PlacementRoutingTest : BaseTest() {
         }
 
         assertThat(ghosts).containsExactly(
-            firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 962_000L)
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(3_810_000L)),
+            secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L))
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L)))
     }
 
     @Test
@@ -136,7 +137,7 @@ class PlacementRoutingTest : BaseTest() {
 
     @Test
     fun `배치 모드 - 문서 위 밖으로 끌어 떼면 첫 페이지 기준 음수 Y 로 확정한다`() {
-        host(placementActive = true, transformState = TransformState(offsetY = -200f)) {
+        host(placementActive = true, transformState = TransformState(offsetY = Px(-200f))) {
             // 노드 (100, 300) = content (100, 100) — 첫 페이지 안. 노드 (100, 100) = content (100, −100) — 문서 위 밖.
             down(Offset(100f, 300f))
             moveTo(Offset(100f, 100f))
@@ -144,10 +145,10 @@ class PlacementRoutingTest : BaseTest() {
         }
 
         assertThat(ghosts).containsExactly(
-            firstPageId to PointEMU(1_270_000L, 1_270_000L),
-            firstPageId to PointEMU(1_270_000L, -1_270_000L)
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(1_270_000L)),
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(-1_270_000L))
         ).inOrder()
-        assertThat(commits).containsExactly(firstPageId to PointEMU(1_270_000L, -1_270_000L))
+        assertThat(commits).containsExactly(firstPageId to PointEMU(Emu(1_270_000L), Emu(-1_270_000L)))
     }
 
     @Test
@@ -181,10 +182,10 @@ class PlacementRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertThat(ghosts).containsExactly(
-            firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 962_000L)
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(3_810_000L)),
+            secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L))
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L)))
     }
 
     @Test
@@ -197,10 +198,10 @@ class PlacementRoutingTest : BaseTest() {
         stylus(MotionEvent.ACTION_UP, 1_048L, 100f, 800f)
 
         assertThat(ghosts).containsExactly(
-            firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            secondPageId to PointEMU(1_270_000L, 962_000L)
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(3_810_000L)),
+            secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L))
         ).inOrder()
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L)))
     }
 
     @Test
@@ -224,7 +225,7 @@ class PlacementRoutingTest : BaseTest() {
         assertThat(ghostClears).isEqualTo(0)
         // 스타일러스를 뗀 점 (100, 800) px — 둘째 페이지(y 720 + 간격 4.251969 부터) 안 (100, 75.748031) px =
         //   (1,270,000, 1,016,000 − 간격 54,000 = 962,000) EMU.
-        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 962_000L))
+        assertThat(commits).containsExactly(secondPageId to PointEMU(Emu(1_270_000L), Emu(962_000L)))
     }
 
     @Test
@@ -240,7 +241,7 @@ class PlacementRoutingTest : BaseTest() {
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
         composeTestRule.waitForIdle()
 
-        assertThat(ghosts).containsExactly(firstPageId to PointEMU(1_270_000L, 3_810_000L))
+        assertThat(ghosts).containsExactly(firstPageId to PointEMU(Emu(1_270_000L), Emu(3_810_000L)))
         assertThat(ghostClears).isEqualTo(1)
         assertThat(commits).isEmpty()
     }
@@ -255,7 +256,7 @@ class PlacementRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         // 두 번째 손가락 전 — 고스트가 끈 점까지 따라와 있다.
-        assertThat(ghosts.last()).isEqualTo(firstPageId to PointEMU(1_270_000L, 5_080_000L))
+        assertThat(ghosts.last()).isEqualTo(firstPageId to PointEMU(Emu(1_270_000L), Emu(5_080_000L)))
         assertThat(ghostClears).isEqualTo(0)
 
         composeTestRule.onNodeWithTag(tag).performTouchInput {
@@ -279,7 +280,7 @@ class PlacementRoutingTest : BaseTest() {
             up()
         }
         composeTestRule.waitForIdle()
-        assertThat(commits).containsExactly(firstPageId to PointEMU(2_540_000L, 1_270_000L))
+        assertThat(commits).containsExactly(firstPageId to PointEMU(Emu(2_540_000L), Emu(1_270_000L)))
     }
 
     @Test
@@ -293,8 +294,8 @@ class PlacementRoutingTest : BaseTest() {
         composeTestRule.waitForIdle()
         // 취소 전 — 고스트가 누른 점에서 끈 점으로 따라와 있다.
         assertThat(ghosts).containsExactly(
-            firstPageId to PointEMU(1_270_000L, 3_810_000L),
-            firstPageId to PointEMU(1_270_000L, 5_080_000L)
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(3_810_000L)),
+            firstPageId to PointEMU(Emu(1_270_000L), Emu(5_080_000L))
         ).inOrder()
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
@@ -310,7 +311,7 @@ class PlacementRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        assertThat(commits).containsExactly(firstPageId to PointEMU(2_540_000L, 1_270_000L))
+        assertThat(commits).containsExactly(firstPageId to PointEMU(Emu(2_540_000L), Emu(1_270_000L)))
     }
 
     // ========================================================================

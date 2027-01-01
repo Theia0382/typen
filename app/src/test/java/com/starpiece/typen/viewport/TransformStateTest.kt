@@ -1,5 +1,6 @@
 package com.starpiece.typen.viewport
 
+import com.starpiece.typen.document.Px
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -21,8 +22,8 @@ class TransformStateTest {
 
         // Then
         assertEquals(1.0f, state.scale, 0.001f)
-        assertEquals(0f, state.offsetX, 0.001f)
-        assertEquals(0f, state.offsetY, 0.001f)
+        assertEquals(0f, state.offsetX.value, 0.001f)
+        assertEquals(0f, state.offsetY.value, 0.001f)
     }
 
     @Test
@@ -79,7 +80,7 @@ class TransformStateTest {
         val state = TransformState(scale = 1.0f)
 
         // When
-        val zoomed = state.zoom(factor = 2.0f, pivotX = 0f, pivotY = 0f)
+        val zoomed = state.zoom(factor = 2.0f, pivotX = Px(0f), pivotY = Px(0f))
 
         // Then
         assertEquals(2.0f, zoomed.scale, 0.001f)
@@ -91,7 +92,7 @@ class TransformStateTest {
         val state = TransformState(scale = 2.0f)
 
         // When
-        val zoomed = state.zoom(factor = 0.5f, pivotX = 0f, pivotY = 0f)
+        val zoomed = state.zoom(factor = 0.5f, pivotX = Px(0f), pivotY = Px(0f))
 
         // Then
         assertEquals(1.0f, zoomed.scale, 0.001f)
@@ -103,7 +104,7 @@ class TransformStateTest {
         val state = TransformState(scale = 3.0f)
 
         // When - try to zoom beyond max
-        val zoomed = state.zoom(factor = 2.0f, pivotX = 0f, pivotY = 0f)
+        val zoomed = state.zoom(factor = 2.0f, pivotX = Px(0f), pivotY = Px(0f))
 
         // Then
         assertEquals(TransformState.MAX_SCALE, zoomed.scale, 0.001f)
@@ -115,7 +116,7 @@ class TransformStateTest {
         val state = TransformState(scale = 0.5f)
 
         // When - try to zoom below min
-        val zoomed = state.zoom(factor = 0.1f, pivotX = 0f, pivotY = 0f)
+        val zoomed = state.zoom(factor = 0.1f, pivotX = Px(0f), pivotY = Px(0f))
 
         // Then
         assertEquals(TransformState.MIN_SCALE, zoomed.scale, 0.001f)
@@ -127,7 +128,7 @@ class TransformStateTest {
         val state = TransformState(scale = TransformState.MAX_SCALE)
 
         // When - zoom at max
-        val zoomed = state.zoom(factor = 2.0f, pivotX = 100f, pivotY = 100f)
+        val zoomed = state.zoom(factor = 2.0f, pivotX = Px(100f), pivotY = Px(100f))
 
         // Then - should return same instance (no change)
         assertSame(state, zoomed)
@@ -139,21 +140,21 @@ class TransformStateTest {
         // 유지하므로 (viewport 중앙 screen pivot 중앙 보정은 presentation viewportCascade 귀속),
         // 이 round-trip 항등은 center-pivot 전환 후에도 green 불변이다.
         // Given
-        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f))
         val pivotX = 500f  // Screen coordinates
         val pivotY = 300f
 
         // Find the content point that is visible at the pivot before zoom
-        val (contentXBefore, contentYBefore) = state.screenToContent(pivotX, pivotY)
+        val (contentXBefore, contentYBefore) = state.screenToContent(Px(pivotX), Px(pivotY))
 
         // When - zoom 2x around pivot
-        val zoomed = state.zoom(factor = 2.0f, pivotX = pivotX, pivotY = pivotY)
+        val zoomed = state.zoom(factor = 2.0f, pivotX = Px(pivotX), pivotY = Px(pivotY))
 
         // Then - the same content point should still appear at the pivot position
         // The content that was at the pivot should still be at the pivot after zoom
         val (screenX, screenY) = zoomed.contentToScreen(contentXBefore, contentYBefore)
-        assertEquals(pivotX, screenX, 0.01f)
-        assertEquals(pivotY, screenY, 0.01f)
+        assertEquals(pivotX, screenX.value, 0.01f)
+        assertEquals(pivotY, screenY.value, 0.01f)
     }
 
     @Test
@@ -164,11 +165,11 @@ class TransformStateTest {
         val pivotY = 200f
 
         // When
-        val zoomed = state.zoom(factor = 1.5f, pivotX = pivotX, pivotY = pivotY)
+        val zoomed = state.zoom(factor = 1.5f, pivotX = Px(pivotX), pivotY = Px(pivotY))
 
         // Then
-        assertEquals(pivotX, zoomed.pivotX, 0.001f)
-        assertEquals(pivotY, zoomed.pivotY, 0.001f)
+        assertEquals(pivotX, zoomed.pivotX.value, 0.001f)
+        assertEquals(pivotY, zoomed.pivotY.value, 0.001f)
     }
 
     // ========================================================================
@@ -178,27 +179,27 @@ class TransformStateTest {
     @Test
     fun `pan adds delta to offset`() {
         // Given
-        val state = TransformState(offsetX = 100f, offsetY = 50f)
+        val state = TransformState(offsetX = Px(100f), offsetY = Px(50f))
 
         // When
-        val panned = state.pan(deltaX = 25f, deltaY = 75f)
+        val panned = state.pan(deltaX = Px(25f), deltaY = Px(75f))
 
         // Then
-        assertEquals(125f, panned.offsetX, 0.001f)
-        assertEquals(125f, panned.offsetY, 0.001f)
+        assertEquals(125f, panned.offsetX.value, 0.001f)
+        assertEquals(125f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan with negative delta subtracts from offset`() {
         // Given
-        val state = TransformState(offsetX = 100f, offsetY = 100f)
+        val state = TransformState(offsetX = Px(100f), offsetY = Px(100f))
 
         // When
-        val panned = state.pan(deltaX = -50f, deltaY = -30f)
+        val panned = state.pan(deltaX = Px(-50f), deltaY = Px(-30f))
 
         // Then
-        assertEquals(50f, panned.offsetX, 0.001f)
-        assertEquals(70f, panned.offsetY, 0.001f)
+        assertEquals(50f, panned.offsetX.value, 0.001f)
+        assertEquals(70f, panned.offsetY.value, 0.001f)
     }
 
     @Test
@@ -207,7 +208,7 @@ class TransformStateTest {
         val state = TransformState(scale = 2.5f)
 
         // When
-        val panned = state.pan(deltaX = 100f, deltaY = 100f)
+        val panned = state.pan(deltaX = Px(100f), deltaY = Px(100f))
 
         // Then
         assertEquals(2.5f, panned.scale, 0.001f)
@@ -216,14 +217,14 @@ class TransformStateTest {
     @Test
     fun `pan with zero delta returns equivalent state`() {
         // Given
-        val state = TransformState(offsetX = 100f, offsetY = 50f)
+        val state = TransformState(offsetX = Px(100f), offsetY = Px(50f))
 
         // When
-        val panned = state.pan(deltaX = 0f, deltaY = 0f)
+        val panned = state.pan(deltaX = Px(0f), deltaY = Px(0f))
 
         // Then
-        assertEquals(state.offsetX, panned.offsetX, 0.001f)
-        assertEquals(state.offsetY, panned.offsetY, 0.001f)
+        assertEquals(state.offsetX.value, panned.offsetX.value, 0.001f)
+        assertEquals(state.offsetY.value, panned.offsetY.value, 0.001f)
     }
 
     // ========================================================================
@@ -235,41 +236,41 @@ class TransformStateTest {
     fun `pan screen overload with scale 0_5 doubles content delta`() {
         // Given - scale = 0.5 (50% zoom out)
         // 동일 screen delta 가 content delta 2배로 매핑 (zoom out 시 panning 빠름)
-        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 0.5f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(50f), scale = 0.5f)
 
         // Then - deltaContent = deltaScreen / scale = 100/0.5 = 200, 50/0.5 = 100
-        assertEquals(200f, panned.offsetX, 0.001f)
-        assertEquals(100f, panned.offsetY, 0.001f)
+        assertEquals(200f, panned.offsetX.value, 0.001f)
+        assertEquals(100f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload with scale 1_0 same content delta`() {
         // Given - scale = 1.0 (100%, identity zoom)
-        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 1.0f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(50f), scale = 1.0f)
 
         // Then - deltaContent = deltaScreen / 1.0 = 그대로
-        assertEquals(100f, panned.offsetX, 0.001f)
-        assertEquals(50f, panned.offsetY, 0.001f)
+        assertEquals(100f, panned.offsetX.value, 0.001f)
+        assertEquals(50f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload with scale 2_0 halves content delta`() {
         // Given - scale = 2.0 (200% zoom in)
         // 동일 screen delta 가 content delta 절반으로 매핑 (zoom in 시 panning 느림)
-        val state = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 2.0f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(50f), scale = 2.0f)
 
         // Then - deltaContent = deltaScreen / scale = 100/2 = 50, 50/2 = 25
-        assertEquals(50f, panned.offsetX, 0.001f)
-        assertEquals(25f, panned.offsetY, 0.001f)
+        assertEquals(50f, panned.offsetX.value, 0.001f)
+        assertEquals(25f, panned.offsetY.value, 0.001f)
     }
 
     @Test
@@ -281,50 +282,50 @@ class TransformStateTest {
         // → scale 인자가 큰 값일 때 산식 검증 (4.0 사용)
 
         // Given - state.scale = 4.0 (MAX_SCALE), scale 인자 = 4.0
-        val state = TransformState(scale = 4.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 4.0f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 4.0f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(50f), scale = 4.0f)
 
         // Then - deltaContent = deltaScreen / scale = 100/4 = 25, 50/4 = 12.5
-        assertEquals(25f, panned.offsetX, 0.001f)
-        assertEquals(12.5f, panned.offsetY, 0.001f)
+        assertEquals(25f, panned.offsetX.value, 0.001f)
+        assertEquals(12.5f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload preserves negative sign of deltaScreenX`() {
         // Given - 부호 정합 검증: 부호 반전은 호출자 책임 ( 정합)
-        val state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 100f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(100f), offsetY = Px(100f))
 
         // When - 음의 deltaScreenX (drag 좌측)
-        val panned = state.pan(deltaScreenX = -200f, deltaScreenY = -100f, scale = 2.0f)
+        val panned = state.pan(deltaScreenX = Px(-200f), deltaScreenY = Px(-100f), scale = 2.0f)
 
         // Then - deltaContent = -200/2 = -100, -100/2 = -50
         // offset = 100 + (-100) = 0, 100 + (-50) = 50
-        assertEquals(0f, panned.offsetX, 0.001f)
-        assertEquals(50f, panned.offsetY, 0.001f)
+        assertEquals(0f, panned.offsetX.value, 0.001f)
+        assertEquals(50f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload with mixed sign deltas`() {
         // Given - X+ Y- 혼합 (대각선 panning 시나리오)
-        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = -50f, scale = 1.0f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(-50f), scale = 1.0f)
 
         // Then - 부호 그대로 content delta 적용
-        assertEquals(100f, panned.offsetX, 0.001f)
-        assertEquals(-50f, panned.offsetY, 0.001f)
+        assertEquals(100f, panned.offsetX.value, 0.001f)
+        assertEquals(-50f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload preserves scale (no scale mutation)`() {
         // Given
-        val state = TransformState(scale = 2.5f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
-        val panned = state.pan(deltaScreenX = 50f, deltaScreenY = 50f, scale = 2.5f)
+        val panned = state.pan(deltaScreenX = Px(50f), deltaScreenY = Px(50f), scale = 2.5f)
 
         // Then - scale 보존 (panning 만 수행)
         assertEquals(2.5f, panned.scale, 0.001f)
@@ -333,63 +334,63 @@ class TransformStateTest {
     @Test
     fun `pan screen overload with zero delta returns equivalent offsets`() {
         // Given
-        val state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(100f), offsetY = Px(50f))
 
         // When
-        val panned = state.pan(deltaScreenX = 0f, deltaScreenY = 0f, scale = 2.0f)
+        val panned = state.pan(deltaScreenX = Px(0f), deltaScreenY = Px(0f), scale = 2.0f)
 
         // Then - delta = 0 → offset 동일
-        assertEquals(100f, panned.offsetX, 0.001f)
-        assertEquals(50f, panned.offsetY, 0.001f)
+        assertEquals(100f, panned.offsetX.value, 0.001f)
+        assertEquals(50f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload accumulates with existing offset`() {
         // Given - 기존 offset 누적 동작 검증
-        val state = TransformState(scale = 2.0f, offsetX = 200f, offsetY = 100f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(200f), offsetY = Px(100f))
 
         // When - deltaContent = 100/2 = 50, 50/2 = 25
-        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 2.0f)
+        val panned = state.pan(deltaScreenX = Px(100f), deltaScreenY = Px(50f), scale = 2.0f)
 
         // Then - 기존 offset 에 누적: 200 + 50 = 250, 100 + 25 = 125
-        assertEquals(250f, panned.offsetX, 0.001f)
-        assertEquals(125f, panned.offsetY, 0.001f)
+        assertEquals(250f, panned.offsetX.value, 0.001f)
+        assertEquals(125f, panned.offsetY.value, 0.001f)
     }
 
     @Test
     fun `pan screen overload delegates to pan content overload (DRY)`() {
         // Given - 두 overload 가 동일 결과 산출 검증 (DRY 정합)
-        val state = TransformState(scale = 2.0f, offsetX = 50f, offsetY = 25f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(50f), offsetY = Px(25f))
         val deltaScreenX = 200f
         val deltaScreenY = 100f
         val scale = 2.0f
 
         // When - screen overload 호출
-        val viaScreenOverload = state.pan(deltaScreenX, deltaScreenY, scale)
+        val viaScreenOverload = state.pan(Px(deltaScreenX), Px(deltaScreenY), scale)
 
         // And - 동등한 content overload 직접 호출 (deltaScreen / scale)
         val viaContentOverload = state.pan(
-            deltaX = deltaScreenX / scale,
-            deltaY = deltaScreenY / scale
+            deltaX = Px(deltaScreenX / scale),
+            deltaY = Px(deltaScreenY / scale)
         )
 
         // Then - 동일 결과
-        assertEquals(viaContentOverload.offsetX, viaScreenOverload.offsetX, 0.001f)
-        assertEquals(viaContentOverload.offsetY, viaScreenOverload.offsetY, 0.001f)
+        assertEquals(viaContentOverload.offsetX.value, viaScreenOverload.offsetX.value, 0.001f)
+        assertEquals(viaContentOverload.offsetY.value, viaScreenOverload.offsetY.value, 0.001f)
         assertEquals(viaContentOverload.scale, viaScreenOverload.scale, 0.001f)
     }
 
     @Test
     fun `pan content overload preserved (LSP — existing call sites unaffected)`() {
         // Given - 기존 pan(deltaX, deltaY) overload LSP 보존 검증
-        val state = TransformState(scale = 2.5f, offsetX = 100f, offsetY = 50f)
+        val state = TransformState(scale = 2.5f, offsetX = Px(100f), offsetY = Px(50f))
 
         // When - 기존 시그니처 그대로 호출
-        val panned = state.pan(deltaX = 30f, deltaY = 20f)
+        val panned = state.pan(deltaX = Px(30f), deltaY = Px(20f))
 
         // Then - 기존 동작 유지: content pixel 단위 직접 갱신
-        assertEquals(130f, panned.offsetX, 0.001f)
-        assertEquals(70f, panned.offsetY, 0.001f)
+        assertEquals(130f, panned.offsetX.value, 0.001f)
+        assertEquals(70f, panned.offsetY.value, 0.001f)
         assertEquals(2.5f, panned.scale, 0.001f) // scale 보존
     }
 
@@ -402,10 +403,10 @@ class TransformStateTest {
         // T4 — 실기기 viewport 2330x1494, A4 first page contentW=2314.96 / pageHeight=3274.02,
         // m=0.92. widthFit=0.926, heightFit=0.4198 → min = heightFit (세로 지배).
         val fitScale = TransformState.computeFitScale(
-            viewportWidthPx = 2330f,
-            viewportHeightPx = 1494f,
-            fitWidthPx = 2314.96f,
-            fitHeightPx = 3274.02f,
+            viewportWidthPx = Px(2330f),
+            viewportHeightPx = Px(1494f),
+            fitWidthPx = Px(2314.96f),
+            fitHeightPx = Px(3274.02f),
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -419,10 +420,10 @@ class TransformStateTest {
         // widthFit = (1000*0.92)/4000 = 0.23, heightFit = (2000*0.92)/1000 = 1.84
         // → min = widthFit = 0.23, 단 MIN_SCALE(0.25) floor 적용 → 0.25.
         val fitScale = TransformState.computeFitScale(
-            viewportWidthPx = 1000f,
-            viewportHeightPx = 2000f,
-            fitWidthPx = 4000f,
-            fitHeightPx = 1000f,
+            viewportWidthPx = Px(1000f),
+            viewportHeightPx = Px(2000f),
+            fitWidthPx = Px(4000f),
+            fitHeightPx = Px(1000f),
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -436,10 +437,10 @@ class TransformStateTest {
         // widthFit = (2000*0.92)/500 = 3.68, heightFit = (1500*0.92)/600 = 2.3
         // → raw = min = 2.3 (> 1.0) → min(raw, DEFAULT_SCALE) = 1.0.
         val fitScale = TransformState.computeFitScale(
-            viewportWidthPx = 2000f,
-            viewportHeightPx = 1500f,
-            fitWidthPx = 500f,
-            fitHeightPx = 600f,
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(1500f),
+            fitWidthPx = Px(500f),
+            fitHeightPx = Px(600f),
             marginFactor = TransformState.MARGIN_FACTOR
         )
 
@@ -457,7 +458,7 @@ class TransformStateTest {
             floatArrayOf(800f, 600f, 100000f, 100000f)      // 극단 과축소 (floor)
         )
         cases.forEach { (vw, vh, cw, ph) ->
-            val fitScale = TransformState.computeFitScale(vw, vh, cw, ph)
+            val fitScale = TransformState.computeFitScale(Px(vw), Px(vh), Px(cw), Px(ph))
             assertTrue(
                 "fitScale($fitScale) must be in [${TransformState.MIN_SCALE}, ${TransformState.MAX_SCALE}]",
                 fitScale in TransformState.MIN_SCALE..TransformState.MAX_SCALE
@@ -471,34 +472,34 @@ class TransformStateTest {
         // 표면에서 직접 관측한다. 위임을 되돌리거나 require 를 걷어내면 이 가드가 RED 가 된다.
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
-                viewportWidthPx = 0f,
-                viewportHeightPx = 1494f,
-                fitWidthPx = 2314.96f,
-                fitHeightPx = 3274.02f
+                viewportWidthPx = Px(0f),
+                viewportHeightPx = Px(1494f),
+                fitWidthPx = Px(2314.96f),
+                fitHeightPx = Px(3274.02f)
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
-                viewportWidthPx = 2330f,
-                viewportHeightPx = 0f,
-                fitWidthPx = 2314.96f,
-                fitHeightPx = 3274.02f
+                viewportWidthPx = Px(2330f),
+                viewportHeightPx = Px(0f),
+                fitWidthPx = Px(2314.96f),
+                fitHeightPx = Px(3274.02f)
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
-                viewportWidthPx = 2330f,
-                viewportHeightPx = 1494f,
-                fitWidthPx = 0f,
-                fitHeightPx = 3274.02f
+                viewportWidthPx = Px(2330f),
+                viewportHeightPx = Px(1494f),
+                fitWidthPx = Px(0f),
+                fitHeightPx = Px(3274.02f)
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             TransformState.computeFitScale(
-                viewportWidthPx = 2330f,
-                viewportHeightPx = 1494f,
-                fitWidthPx = 2314.96f,
-                fitHeightPx = -1f
+                viewportWidthPx = Px(2330f),
+                viewportHeightPx = Px(1494f),
+                fitWidthPx = Px(2314.96f),
+                fitHeightPx = Px(-1f)
             )
         }
     }
@@ -507,16 +508,16 @@ class TransformStateTest {
     fun `computeFitScale uses MARGIN_FACTOR default`() {
         // T4 — marginFactor 생략 시 MARGIN_FACTOR(0.92) 적용 (default 와 명시값 동치).
         val withDefault = TransformState.computeFitScale(
-            viewportWidthPx = 2330f,
-            viewportHeightPx = 1494f,
-            fitWidthPx = 2314.96f,
-            fitHeightPx = 3274.02f
+            viewportWidthPx = Px(2330f),
+            viewportHeightPx = Px(1494f),
+            fitWidthPx = Px(2314.96f),
+            fitHeightPx = Px(3274.02f)
         )
         val withExplicit = TransformState.computeFitScale(
-            viewportWidthPx = 2330f,
-            viewportHeightPx = 1494f,
-            fitWidthPx = 2314.96f,
-            fitHeightPx = 3274.02f,
+            viewportWidthPx = Px(2330f),
+            viewportHeightPx = Px(1494f),
+            fitWidthPx = Px(2314.96f),
+            fitHeightPx = Px(3274.02f),
             marginFactor = TransformState.MARGIN_FACTOR
         )
         assertEquals(withExplicit, withDefault, 0.0f)
@@ -534,15 +535,15 @@ class TransformStateTest {
         val fitScale = 0.4198f
 
         val centered = state.centered(
-            viewportWidthPx = 2330f,
-            viewportHeightPx = 1494f,
-            fitWidthPx = 2314.96f,
-            fitHeightPx = 3274.02f,
+            viewportWidthPx = Px(2330f),
+            viewportHeightPx = Px(1494f),
+            fitWidthPx = Px(2314.96f),
+            fitHeightPx = Px(3274.02f),
             scale = fitScale
         )
 
-        assertEquals(-7.52f, centered.offsetX, 0.01f)
-        assertEquals(890.01f, centered.offsetY, 0.01f) // 양수 — 세로 중앙
+        assertEquals(-7.52f, centered.offsetX.value, 0.01f)
+        assertEquals(890.01f, centered.offsetY.value, 0.01f) // 양수 — 세로 중앙
         assertEquals(fitScale, centered.scale, 0.001f) // scale 보존
     }
 
@@ -550,64 +551,64 @@ class TransformStateTest {
     fun `centered offsetX is negative when content narrower than viewport`() {
         // T5 — contentW < viewportW → offsetX = (1000 - 2000)/2 = -500.
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f,
-            viewportHeightPx = 1500f,
-            fitWidthPx = 1000f,
-            fitHeightPx = 800f,
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(1500f),
+            fitWidthPx = Px(1000f),
+            fitHeightPx = Px(800f),
             scale = 1.0f
         )
 
-        assertEquals(-500f, centered.offsetX, 0.001f)
+        assertEquals(-500f, centered.offsetX.value, 0.001f)
         // offsetY = (800 - 1500)/2 = -350.
-        assertEquals(-350f, centered.offsetY, 0.001f)
+        assertEquals(-350f, centered.offsetY.value, 0.001f)
     }
 
     @Test
     fun `centered offsetX is positive when content wider than viewport`() {
         // T5 — contentW > viewportW → offsetX = (1600 - 1000)/2 = +300 (가로 스크롤).
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = 1000f,
-            viewportHeightPx = 800f,
-            fitWidthPx = 1600f,
-            fitHeightPx = 600f,
+            viewportWidthPx = Px(1000f),
+            viewportHeightPx = Px(800f),
+            fitWidthPx = Px(1600f),
+            fitHeightPx = Px(600f),
             scale = 1.0f
         )
 
-        assertEquals(300f, centered.offsetX, 0.001f)
+        assertEquals(300f, centered.offsetX.value, 0.001f)
         // offsetY = (600 - 800)/2 = -100.
-        assertEquals(-100f, centered.offsetY, 0.001f)
+        assertEquals(-100f, centered.offsetY.value, 0.001f)
     }
 
     @Test
     fun `centered offsetY is positive when first page shorter than viewport`() {
         // T5 — pageHeight < viewportH → offsetY > 0 (페이지가 viewport 안에서 세로 중앙).
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f,
-            viewportHeightPx = 1494f,
-            fitWidthPx = 1800f,
-            fitHeightPx = 3274.02f,
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(1494f),
+            fitWidthPx = Px(1800f),
+            fitHeightPx = Px(3274.02f),
             scale = 0.42f
         )
 
         // offsetY = (3274.02 - 1494)/2 = 890.01 (양수).
-        assertEquals(890.01f, centered.offsetY, 0.01f)
-        assertTrue("offsetY must be positive (page shorter than viewport)", centered.offsetY > 0f)
+        assertEquals(890.01f, centered.offsetY.value, 0.01f)
+        assertTrue("offsetY must be positive (page shorter than viewport)", centered.offsetY.value > 0f)
     }
 
     @Test
     fun `centered offset is scale-independent`() {
         // T5 — 산식이 scale 인자에 의존하지 않음 (offset 은 scale 무관, scale 만 갱신).
         val a = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 0.25f
+            viewportWidthPx = Px(2000f), viewportHeightPx = Px(1500f),
+            fitWidthPx = Px(1000f), fitHeightPx = Px(800f), scale = 0.25f
         )
         val b = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
-            fitWidthPx = 1000f, fitHeightPx = 800f, scale = 4.0f
+            viewportWidthPx = Px(2000f), viewportHeightPx = Px(1500f),
+            fitWidthPx = Px(1000f), fitHeightPx = Px(800f), scale = 4.0f
         )
 
-        assertEquals(a.offsetX, b.offsetX, 0.0f)
-        assertEquals(a.offsetY, b.offsetY, 0.0f)
+        assertEquals(a.offsetX.value, b.offsetX.value, 0.0f)
+        assertEquals(a.offsetY.value, b.offsetY.value, 0.0f)
         assertEquals(0.25f, a.scale, 0.001f)
         assertEquals(4.0f, b.scale, 0.001f)
     }
@@ -616,10 +617,10 @@ class TransformStateTest {
     fun `centered preserves passed scale argument default`() {
         // T5 — scale 인자 생략 시 DEFAULT_SCALE(1.0) 보존.
         val centeredDefault = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f,
-            viewportHeightPx = 1500f,
-            fitWidthPx = 1000f,
-            fitHeightPx = 800f
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(1500f),
+            fitWidthPx = Px(1000f),
+            fitHeightPx = Px(800f)
         )
 
         assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
@@ -636,12 +637,12 @@ class TransformStateTest {
     fun `segmentCenterOffset computes pageTop plus half height difference`() {
         // 손계산 리터럴 (R8): 500 + (800 - 300)/2 = 500 + 250 = 750.
         val offsetY = TransformState.segmentCenterOffset(
-            segmentStartPx = 500f,
-            segmentLengthPx = 800f,
-            viewportLengthPx = 300f
+            segmentStartPx = Px(500f),
+            segmentLengthPx = Px(800f),
+            viewportLengthPx = Px(300f)
         )
 
-        assertEquals(750f, offsetY, 0.001f)
+        assertEquals(750f, offsetY.value, 0.001f)
     }
 
     @Test
@@ -651,12 +652,12 @@ class TransformStateTest {
         // scale 0.5/2.0 로 점프해 동일 offsetY 리터럴로 수렴)이 담당한다 — 같은 인자로 같은
         // 순수 함수를 두 번 불러 비교하는 형태는 어떤 구현에서도 참이라 정보를 담지 못한다.
         val offsetY = TransformState.segmentCenterOffset(
-            segmentStartPx = 1870.866f,
-            segmentLengthPx = 1870.866f,
-            viewportLengthPx = 1000f
+            segmentStartPx = Px(1870.866f),
+            segmentLengthPx = Px(1870.866f),
+            viewportLengthPx = Px(1000f)
         )
 
-        assertEquals(2306.299f, offsetY, 0.01f)
+        assertEquals(2306.299f, offsetY.value, 0.01f)
     }
 
     @Test
@@ -667,19 +668,19 @@ class TransformStateTest {
         val pageHeightPx = 3274.02f
 
         val delegated = TransformState.segmentCenterOffset(
-            segmentStartPx = 0f,
-            segmentLengthPx = pageHeightPx,
-            viewportLengthPx = viewportHeightPx
+            segmentStartPx = Px(0f),
+            segmentLengthPx = Px(pageHeightPx),
+            viewportLengthPx = Px(viewportHeightPx)
         )
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = 2000f,
-            viewportHeightPx = viewportHeightPx,
-            fitWidthPx = 1800f,
-            fitHeightPx = pageHeightPx,
+            viewportWidthPx = Px(2000f),
+            viewportHeightPx = Px(viewportHeightPx),
+            fitWidthPx = Px(1800f),
+            fitHeightPx = Px(pageHeightPx),
             scale = 0.42f
         )
 
-        assertEquals(delegated, centered.offsetY, 0.0f)
+        assertEquals(delegated.value, centered.offsetY.value, 0.0f)
     }
 
     // ========================================================================
@@ -715,10 +716,10 @@ class TransformStateTest {
         val fixedContentY = offsetY + py
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
-            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
-            val (screenX, screenY) = state.contentToScreen(fixedContentX, fixedContentY, px, py)
-            assertEquals("X fixed point must map to Px at scale=$scale", px, screenX, 0.01f)
-            assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY, 0.01f)
+            val state = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
+            val (screenX, screenY) = state.contentToScreen(Px(fixedContentX), Px(fixedContentY), Px(px), Px(py))
+            assertEquals("X fixed point must map to Px at scale=$scale", px, screenX.value, 0.01f)
+            assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY.value, 0.01f)
         }
     }
 
@@ -735,10 +736,10 @@ class TransformStateTest {
         val py = viewportH / 2f  // 747
 
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH,
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH),
             scale = 0.4198f
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -748,9 +749,9 @@ class TransformStateTest {
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
             // production centered offset 을 유지한 채 scale 만 변주.
             val state = centered.copy(scale = scale)
-            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
-            assertEquals("content center → Px at scale=$scale", px, screenX, 0.01f)
-            assertEquals("page center → Py at scale=$scale", py, screenY, 0.01f)
+            val (screenX, screenY) = state.contentToScreen(Px(contentCenterX), Px(pageCenterY), Px(px), Px(py))
+            assertEquals("content center → Px at scale=$scale", px, screenX.value, 0.01f)
+            assertEquals("page center → Py at scale=$scale", py, screenY.value, 0.01f)
         }
     }
 
@@ -766,19 +767,19 @@ class TransformStateTest {
         val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
-            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val state = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
             for (c in contentPoints) {
                 // production forward (center-pivot, transformOrigin = Px/Py).
-                val (screenX, screenY) = state.contentToScreen(c, c, px, py)
+                val (screenX, screenY) = state.contentToScreen(Px(c), Px(c), Px(px), Px(py))
                 // production inverse (center-pivot, transformOrigin = Px/Py).
-                val (contentX, contentY) = state.screenToContent(screenX, screenY, px, py)
+                val (contentX, contentY) = state.screenToContent(screenX, screenY, Px(px), Px(py))
                 assertEquals(
                     "round-trip X identity at scale=$scale c=$c",
-                    c, contentX, 0.01f
+                    c, contentX.value, 0.01f
                 )
                 assertEquals(
                     "round-trip Y identity at scale=$scale c=$c",
-                    c, contentY, 0.01f
+                    c, contentY.value, 0.01f
                 )
             }
         }
@@ -791,21 +792,21 @@ class TransformStateTest {
         // (동일하면 pivot 무시 회귀). scale=1.0 에서는 pivot 항 (1−scale)=0 이라 동치여야 한다.
         val px = 1165f
         val py = 747f
-        val state = TransformState(scale = 0.42f, offsetX = -7.52f, offsetY = 890.01f)
+        val state = TransformState(scale = 0.42f, offsetX = Px(-7.52f), offsetY = Px(890.01f))
         val screenX = 800f
         val screenY = 600f
 
-        val (withPivotX, withPivotY) = state.screenToContent(screenX, screenY, px, py)
-        val (zeroPivotX, zeroPivotY) = state.screenToContent(screenX, screenY, 0f, 0f)
-        assertNotEquals(withPivotX, zeroPivotX, 0.01f)
-        assertNotEquals(withPivotY, zeroPivotY, 0.01f)
+        val (withPivotX, withPivotY) = state.screenToContent(Px(screenX), Px(screenY), Px(px), Px(py))
+        val (zeroPivotX, zeroPivotY) = state.screenToContent(Px(screenX), Px(screenY), Px(0f), Px(0f))
+        assertNotEquals(withPivotX.value, zeroPivotX.value, 0.01f)
+        assertNotEquals(withPivotY.value, zeroPivotY.value, 0.01f)
 
         // scale=1.0 동치 가드: pivot 항 (1 − scale) = 0 → pivot 공급 무관.
-        val unit = TransformState(scale = 1.0f, offsetX = -7.52f, offsetY = 890.01f)
-        val (u1x, u1y) = unit.screenToContent(screenX, screenY, px, py)
-        val (u0x, u0y) = unit.screenToContent(screenX, screenY, 0f, 0f)
-        assertEquals(u0x, u1x, 0.001f)
-        assertEquals(u0y, u1y, 0.001f)
+        val unit = TransformState(scale = 1.0f, offsetX = Px(-7.52f), offsetY = Px(890.01f))
+        val (u1x, u1y) = unit.screenToContent(Px(screenX), Px(screenY), Px(px), Px(py))
+        val (u0x, u0y) = unit.screenToContent(Px(screenX), Px(screenY), Px(0f), Px(0f))
+        assertEquals(u0x.value, u1x.value, 0.001f)
+        assertEquals(u0y.value, u1y.value, 0.001f)
     }
 
     // ========================================================================
@@ -838,20 +839,20 @@ class TransformStateTest {
 
         // production fit-whole scale 산출 + production fit 진입 offset 산출.
         val fitScale = TransformState.computeFitScale(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH)
         )
         // centered() 의 offset 산식은 scale 독립 (centeredOffset = (content − viewport)/2) 이고
         //   직후 fit.copy(scale = scale) 로 scale 만 변주하므로, fitScale 은 fit 진입 상태를 seed 할
         //   뿐 단언 결과에 무영향이다. loop 의 0.42f 리터럴은 fitScale (≈0.4198) 과 우연히 근접하나
         //   거기서 유도된 값이 아니다 (scale 을 독립 변주해 collapse 를 노출시킨다).
         val fit = TransformState.IDENTITY.centered(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH,
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH),
             scale = fitScale
         )
         // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
@@ -861,14 +862,14 @@ class TransformStateTest {
         // fit 진입 후 scale 만 0.25..1.0 변주 (zoom-out 범위 — collapse 가 가장 잘 드러남).
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f, 1.0f)) {
             val state = fit.copy(scale = scale)
-            val (screenX, screenY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            val (screenX, screenY) = state.contentToScreen(Px(contentCenterX), Px(pageCenterY), Px(px), Px(py))
             assertEquals(
                 "content center must stay at screen center Px (no collapse) at scale=$scale",
-                px, screenX, 0.01f
+                px, screenX.value, 0.01f
             )
             assertEquals(
                 "page center must stay at screen center Py (no collapse) at scale=$scale",
-                py, screenY, 0.01f
+                py, screenY.value, 0.01f
             )
         }
     }
@@ -889,16 +890,16 @@ class TransformStateTest {
         val py = viewportH / 2f  // 747
 
         val fitScale = TransformState.computeFitScale(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH)
         )
         val fit = TransformState.IDENTITY.centered(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH,
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH),
             scale = fitScale
         )
         val contentCenterX = contentW / 2f
@@ -907,9 +908,9 @@ class TransformStateTest {
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 0.75f)) {  // scale < 1 — collapse 발생 구간
             val state = fit.copy(scale = scale)
             // center-pivot forward (production, 4-arg) — 화면 중앙 고정 (collapse 부재).
-            val (centerX, centerY) = state.contentToScreen(contentCenterX, pageCenterY, px, py)
+            val (centerX, centerY) = state.contentToScreen(Px(contentCenterX), Px(pageCenterY), Px(px), Px(py))
             // origin=0 forward (production, 무인자) — pivot-naive collapse.
-            val (zeroX, zeroY) = state.contentToScreen(contentCenterX, pageCenterY)
+            val (zeroX, zeroY) = state.contentToScreen(Px(contentCenterX), Px(pageCenterY))
 
             // 자기완결 P1 위반 단언 — origin=0 forward 는 content 중심을 화면 중앙 (Px, Py) 에
             //   매핑하지 못한다 (Test 1 의 center-pivot==Px 단언에 cross-test 의존하지 않고, 본 oracle
@@ -917,30 +918,30 @@ class TransformStateTest {
             //   생략되어 화면 중앙에 고정되지 못한다.
             assertNotEquals(
                 "origin=0 forward must violate P1 (screenX != Px) at scale=$scale",
-                px, zeroX, 0.01f
+                px, zeroX.value, 0.01f
             )
             assertNotEquals(
                 "origin=0 forward must violate P1 (screenY != Py) at scale=$scale",
-                py, zeroY, 0.01f
+                py, zeroY.value, 0.01f
             )
             // origin=0 forward 는 center-pivot 과 달라야 한다 (동일하면 pivot 무시 회귀).
             assertNotEquals(
                 "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
-                centerX, zeroX, 0.01f
+                centerX.value, zeroX.value, 0.01f
             )
             assertNotEquals(
                 "origin=0 forward must differ from center-pivot (collapse) at scale=$scale",
-                centerY, zeroY, 0.01f
+                centerY.value, zeroY.value, 0.01f
             )
             // collapse 방향 정량 관측: zoom-out (scale < 1) 시 origin=0 forward 는 content 중심을
             // 화면 중앙 Px 보다 작은 (좌상단 0 쪽) 좌표로 매핑한다.
             assertTrue(
                 "origin=0 forward must drift toward upper-left (screenX < Px) at scale=$scale",
-                zeroX < centerX
+                zeroX.value < centerX.value
             )
             assertTrue(
                 "origin=0 forward must drift toward upper-left (screenY < Py) at scale=$scale",
-                zeroY < centerY
+                zeroY.value < centerY.value
             )
         }
     }
@@ -957,19 +958,19 @@ class TransformStateTest {
         val py = viewportH / 2f
 
         val fit = TransformState.IDENTITY.centered(
-            viewportWidthPx = viewportW,
-            viewportHeightPx = viewportH,
-            fitWidthPx = contentW,
-            fitHeightPx = pageH,
+            viewportWidthPx = Px(viewportW),
+            viewportHeightPx = Px(viewportH),
+            fitWidthPx = Px(contentW),
+            fitHeightPx = Px(pageH),
             scale = 1.0f
         )
         val contentCenterX = contentW / 2f
         val pageCenterY = pageH / 2f
 
-        val (centerX, centerY) = fit.contentToScreen(contentCenterX, pageCenterY, px, py)
-        val (zeroX, zeroY) = fit.contentToScreen(contentCenterX, pageCenterY)
-        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerX, zeroX, 0.001f)
-        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerY, zeroY, 0.001f)
+        val (centerX, centerY) = fit.contentToScreen(Px(contentCenterX), Px(pageCenterY), Px(px), Px(py))
+        val (zeroX, zeroY) = fit.contentToScreen(Px(contentCenterX), Px(pageCenterY))
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerX.value, zeroX.value, 0.001f)
+        assertEquals("scale=1.0 → pivot 항 0 → 동치", centerY.value, zeroY.value, 0.001f)
     }
 
     // ========================================================================
@@ -988,16 +989,16 @@ class TransformStateTest {
         val viewportH = 1494f
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
-            val state = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
-            val (visibleW, visibleH) = state.visibleSize(viewportW, viewportH)
+            val state = TransformState(scale = scale, offsetX = Px(-7.52f), offsetY = Px(890.01f))
+            val (visibleW, visibleH) = state.visibleSize(Px(viewportW), Px(viewportH))
 
             assertEquals(
                 "visibleW == viewportW / scale at scale=$scale",
-                viewportW / scale, visibleW, 0.001f
+                viewportW / scale, visibleW.value, 0.001f
             )
             assertEquals(
                 "visibleH == viewportH / scale at scale=$scale",
-                viewportH / scale, visibleH, 0.001f
+                viewportH / scale, visibleH.value, 0.001f
             )
         }
     }
@@ -1008,17 +1009,17 @@ class TransformStateTest {
         val viewportW = 2330f
         val viewportH = 1494f
 
-        val (halfW, halfH) = TransformState(scale = 0.5f).visibleSize(viewportW, viewportH)
-        assertEquals("scale=0.5 → visibleW 두 배", 4660f, halfW, 0.001f)
-        assertEquals("scale=0.5 → visibleH 두 배", 2988f, halfH, 0.001f)
+        val (halfW, halfH) = TransformState(scale = 0.5f).visibleSize(Px(viewportW), Px(viewportH))
+        assertEquals("scale=0.5 → visibleW 두 배", 4660f, halfW.value, 0.001f)
+        assertEquals("scale=0.5 → visibleH 두 배", 2988f, halfH.value, 0.001f)
 
-        val (doubleW, doubleH) = TransformState(scale = 2.0f).visibleSize(viewportW, viewportH)
-        assertEquals("scale=2.0 → visibleW 절반", 1165f, doubleW, 0.001f)
-        assertEquals("scale=2.0 → visibleH 절반", 747f, doubleH, 0.001f)
+        val (doubleW, doubleH) = TransformState(scale = 2.0f).visibleSize(Px(viewportW), Px(viewportH))
+        assertEquals("scale=2.0 → visibleW 절반", 1165f, doubleW.value, 0.001f)
+        assertEquals("scale=2.0 → visibleH 절반", 747f, doubleH.value, 0.001f)
 
-        val (identW, identH) = TransformState.IDENTITY.visibleSize(viewportW, viewportH)
-        assertEquals("scale=1.0 → visibleW = viewportW", 2330f, identW, 0.001f)
-        assertEquals("scale=1.0 → visibleH = viewportH", 1494f, identH, 0.001f)
+        val (identW, identH) = TransformState.IDENTITY.visibleSize(Px(viewportW), Px(viewportH))
+        assertEquals("scale=1.0 → visibleW = viewportW", 2330f, identW.value, 0.001f)
+        assertEquals("scale=1.0 → visibleH = viewportH", 1494f, identH.value, 0.001f)
     }
 
     @Test
@@ -1032,26 +1033,26 @@ class TransformStateTest {
         val cumulativeH = 3274.02f
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
-            val state = TransformState(scale = scale, offsetX = 12.3f, offsetY = -45.6f)
+            val state = TransformState(scale = scale, offsetX = Px(12.3f), offsetY = Px(-45.6f))
             val spec = state.graphicsLayerSpec(
-                viewportWidthPx = viewportW,
-                viewportHeightPx = viewportH,
-                cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH,
-                maxNodeExtentPx = AMPLE_NODE_EXTENT_PX
+                viewportWidthPx = Px(viewportW),
+                viewportHeightPx = Px(viewportH),
+                cumulativeContentWidthPx = Px(cumulativeW),
+                cumulativeContentHeightPx = Px(cumulativeH),
+                maxNodeExtentPx = Px(AMPLE_NODE_EXTENT_PX)
             )
 
-            assertEquals("contentOriginX == 10240 at scale=$scale", 10_240f, spec.contentOriginX, 0.0001f)
-            assertEquals("contentOriginY == 6400 at scale=$scale", 6_400f, spec.contentOriginY, 0.0001f)
-            assertEquals("paddedWidth == 2314.96 + 20480 at scale=$scale", 22_794.96f, spec.paddedWidth, 0.01f)
-            assertEquals("paddedHeight == 3274.02 + 12800 at scale=$scale", 16_074.02f, spec.paddedHeight, 0.01f)
+            assertEquals("contentOriginX == 10240 at scale=$scale", 10_240f, spec.contentOriginX.value, 0.0001f)
+            assertEquals("contentOriginY == 6400 at scale=$scale", 6_400f, spec.contentOriginY.value, 0.0001f)
+            assertEquals("paddedWidth == 2314.96 + 20480 at scale=$scale", 22_794.96f, spec.paddedWidth.value, 0.01f)
+            assertEquals("paddedHeight == 3274.02 + 12800 at scale=$scale", 16_074.02f, spec.paddedHeight.value, 0.01f)
             assertEquals(
                 "translationX == (-12.3 - 10240) * scale at scale=$scale",
-                -10_252.3f * scale, spec.translationX, 0.01f
+                -10_252.3f * scale, spec.translationX.value, 0.01f
             )
             assertEquals(
                 "translationY == (45.6 - 6400) * scale at scale=$scale",
-                -6_354.4f * scale, spec.translationY, 0.01f
+                -6_354.4f * scale, spec.translationY.value, 0.01f
             )
         }
     }
@@ -1060,14 +1061,14 @@ class TransformStateTest {
     fun `graphicsLayerSpec 여백은 정수 px 로 올림한다`() {
         // 소수 viewport — 1000.3 / 0.25 = 4001.2 → 4002, 700.1 / 0.25 = 2800.4 → 2801 (수기 리터럴).
         val spec = TransformState(scale = 1.0f).graphicsLayerSpec(
-            viewportWidthPx = 1000.3f,
-            viewportHeightPx = 700.1f,
-            cumulativeContentWidthPx = 100f,
-            cumulativeContentHeightPx = 100f,
-            maxNodeExtentPx = AMPLE_NODE_EXTENT_PX
+            viewportWidthPx = Px(1000.3f),
+            viewportHeightPx = Px(700.1f),
+            cumulativeContentWidthPx = Px(100f),
+            cumulativeContentHeightPx = Px(100f),
+            maxNodeExtentPx = Px(AMPLE_NODE_EXTENT_PX)
         )
-        assertEquals("contentOriginX == 4002", 4_002f, spec.contentOriginX, 0.0001f)
-        assertEquals("contentOriginY == 2801", 2_801f, spec.contentOriginY, 0.0001f)
+        assertEquals("contentOriginX == 4002", 4_002f, spec.contentOriginX.value, 0.0001f)
+        assertEquals("contentOriginY == 2801", 2_801f, spec.contentOriginY.value, 0.0001f)
     }
 
     // ========================================================================
@@ -1098,13 +1099,13 @@ class TransformStateTest {
         val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
-            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val state = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
             val spec = state.graphicsLayerSpec(
-                viewportWidthPx = viewportW,
-                viewportHeightPx = viewportH,
-                cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH,
-                maxNodeExtentPx = AMPLE_NODE_EXTENT_PX
+                viewportWidthPx = Px(viewportW),
+                viewportHeightPx = Px(viewportH),
+                cumulativeContentWidthPx = Px(cumulativeW),
+                cumulativeContentHeightPx = Px(cumulativeH),
+                maxNodeExtentPx = Px(AMPLE_NODE_EXTENT_PX)
             )
             // 변환 layer pivot (layer-local px) — live EditorCanvas 는 명시 GraphicsLayer 의 pivotOffset 에
             //   originScreen 을 그대로 준다.
@@ -1113,22 +1114,22 @@ class TransformStateTest {
 
             for (c in contentPoints) {
                 // content 점 c 의 layer-local 좌표 — content origin 은 노드 안 (contentOriginX, contentOriginY).
-                val layerLocalX = c + spec.contentOriginX
-                val layerLocalY = c + spec.contentOriginY
+                val layerLocalX = c + spec.contentOriginX.value
+                val layerLocalY = c + spec.contentOriginY.value
                 // graphicsLayer 합성 의미론: screen = T + S·L + p·(1 − S).
-                val composedX = spec.translationX + spec.scale * layerLocalX + pivotX * (1f - spec.scale)
-                val composedY = spec.translationY + spec.scale * layerLocalY + pivotY * (1f - spec.scale)
+                val composedX = spec.translationX + Px(spec.scale) * layerLocalX + pivotX * (1f - spec.scale)
+                val composedY = spec.translationY + Px(spec.scale) * layerLocalY + pivotY * (1f - spec.scale)
                 // production 점변환 (center-pivot, transformOrigin = Px/Py).
                 val (pointX, pointY) =
-                    state.contentToScreen(c, c, spec.originScreenX, spec.originScreenY)
+                    state.contentToScreen(Px(c), Px(c), spec.originScreenX, spec.originScreenY)
 
                 assertEquals(
                     "graphicsLayer composition X == contentToScreen at scale=$scale c=$c",
-                    pointX, composedX, 0.01f
+                    pointX.value, composedX.value, 0.01f
                 )
                 assertEquals(
                     "graphicsLayer composition Y == contentToScreen at scale=$scale c=$c",
-                    pointY, composedY, 0.01f
+                    pointY.value, composedY.value, 0.01f
                 )
             }
         }
@@ -1146,27 +1147,27 @@ class TransformStateTest {
         val offsetY = 890.01f
         val scale = 0.42f
 
-        val spec = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+        val spec = TransformState(scale = scale, offsetX = Px(offsetX), offsetY = Px(offsetY))
             .graphicsLayerSpec(
-                viewportWidthPx = viewportW,
-                viewportHeightPx = viewportH,
-                cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH,
-                maxNodeExtentPx = AMPLE_NODE_EXTENT_PX
+                viewportWidthPx = Px(viewportW),
+                viewportHeightPx = Px(viewportH),
+                cumulativeContentWidthPx = Px(cumulativeW),
+                cumulativeContentHeightPx = Px(cumulativeH),
+                maxNodeExtentPx = Px(AMPLE_NODE_EXTENT_PX)
             )
 
         // 수기 리터럴 — 여백 2330 / 0.25 = 9320, 1494 / 0.25 = 5976.
         //   translationX = (7.52 - 9320) × 0.42 = -3911.2416, translationY = (-890.01 - 5976) × 0.42 = -2883.7242
         //   padded = 2314.96 + 18640 = 20954.96, 3274.02 + 11952 = 15226.02
         assertEquals("scale", scale, spec.scale, 0.0001f)
-        assertEquals("translationX", -3911.2416f, spec.translationX, 0.01f)
-        assertEquals("translationY", -2883.7242f, spec.translationY, 0.01f)
-        assertEquals("paddedWidth", 20_954.96f, spec.paddedWidth, 0.01f)
-        assertEquals("paddedHeight", 15_226.02f, spec.paddedHeight, 0.01f)
-        assertEquals("contentOriginX", 9_320f, spec.contentOriginX, 0.0001f)
-        assertEquals("contentOriginY", 5_976f, spec.contentOriginY, 0.0001f)
-        assertEquals("originScreenX", 1165f, spec.originScreenX, 0.0001f)
-        assertEquals("originScreenY", 747f, spec.originScreenY, 0.0001f)
+        assertEquals("translationX", -3911.2416f, spec.translationX.value, 0.01f)
+        assertEquals("translationY", -2883.7242f, spec.translationY.value, 0.01f)
+        assertEquals("paddedWidth", 20_954.96f, spec.paddedWidth.value, 0.01f)
+        assertEquals("paddedHeight", 15_226.02f, spec.paddedHeight.value, 0.01f)
+        assertEquals("contentOriginX", 9_320f, spec.contentOriginX.value, 0.0001f)
+        assertEquals("contentOriginY", 5_976f, spec.contentOriginY.value, 0.0001f)
+        assertEquals("originScreenX", 1165f, spec.originScreenX.value, 0.0001f)
+        assertEquals("originScreenY", 747f, spec.originScreenY.value, 0.0001f)
     }
 
     // ========================================================================
@@ -1176,7 +1177,7 @@ class TransformStateTest {
     @Test
     fun `reset returns IDENTITY`() {
         // Given
-        val state = TransformState(scale = 2.5f, offsetX = 500f, offsetY = 300f)
+        val state = TransformState(scale = 2.5f, offsetX = Px(500f), offsetY = Px(300f))
 
         // When
         val reset = state.reset()
@@ -1197,56 +1198,56 @@ class TransformStateTest {
         val contentY = 200f
 
         // When
-        val (screenX, screenY) = state.contentToScreen(contentX, contentY)
+        val (screenX, screenY) = state.contentToScreen(Px(contentX), Px(contentY))
 
         // Then
-        assertEquals(contentX, screenX, 0.001f)
-        assertEquals(contentY, screenY, 0.001f)
+        assertEquals(contentX, screenX.value, 0.001f)
+        assertEquals(contentY, screenY.value, 0.001f)
     }
 
     @Test
     fun `contentToScreen with zoom 2x scales coordinates`() {
         // Given
-        val state = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f))
         val contentX = 100f
         val contentY = 50f
 
         // When
-        val (screenX, screenY) = state.contentToScreen(contentX, contentY)
+        val (screenX, screenY) = state.contentToScreen(Px(contentX), Px(contentY))
 
         // Then - screen = (content - offset) * scale
-        assertEquals(200f, screenX, 0.001f) // 100 * 2
-        assertEquals(100f, screenY, 0.001f) // 50 * 2
+        assertEquals(200f, screenX.value, 0.001f) // 100 * 2
+        assertEquals(100f, screenY.value, 0.001f) // 50 * 2
     }
 
     @Test
     fun `contentToScreen with offset shifts coordinates`() {
         // Given
-        val state = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 25f)
+        val state = TransformState(scale = 1.0f, offsetX = Px(50f), offsetY = Px(25f))
         val contentX = 100f
         val contentY = 100f
 
         // When
-        val (screenX, screenY) = state.contentToScreen(contentX, contentY)
+        val (screenX, screenY) = state.contentToScreen(Px(contentX), Px(contentY))
 
         // Then - screen = (content - offset) * scale
-        assertEquals(50f, screenX, 0.001f)  // (100 - 50) * 1
-        assertEquals(75f, screenY, 0.001f)  // (100 - 25) * 1
+        assertEquals(50f, screenX.value, 0.001f)  // (100 - 50) * 1
+        assertEquals(75f, screenY.value, 0.001f)  // (100 - 25) * 1
     }
 
     @Test
     fun `contentToScreen with zoom and offset combined`() {
         // Given
-        val state = TransformState(scale = 2.0f, offsetX = 50f, offsetY = 25f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(50f), offsetY = Px(25f))
         val contentX = 100f
         val contentY = 100f
 
         // When
-        val (screenX, screenY) = state.contentToScreen(contentX, contentY)
+        val (screenX, screenY) = state.contentToScreen(Px(contentX), Px(contentY))
 
         // Then - screen = (content - offset) * scale
-        assertEquals(100f, screenX, 0.001f) // (100 - 50) * 2
-        assertEquals(150f, screenY, 0.001f) // (100 - 25) * 2
+        assertEquals(100f, screenX.value, 0.001f) // (100 - 50) * 2
+        assertEquals(150f, screenY.value, 0.001f) // (100 - 25) * 2
     }
 
     @Test
@@ -1257,42 +1258,42 @@ class TransformStateTest {
         val screenY = 200f
 
         // When
-        val (contentX, contentY) = state.screenToContent(screenX, screenY)
+        val (contentX, contentY) = state.screenToContent(Px(screenX), Px(screenY))
 
         // Then
-        assertEquals(screenX, contentX, 0.001f)
-        assertEquals(screenY, contentY, 0.001f)
+        assertEquals(screenX, contentX.value, 0.001f)
+        assertEquals(screenY, contentY.value, 0.001f)
     }
 
     @Test
     fun `screenToContent with zoom 2x divides coordinates`() {
         // Given
-        val state = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2.0f, offsetX = Px(0f), offsetY = Px(0f))
         val screenX = 200f
         val screenY = 100f
 
         // When
-        val (contentX, contentY) = state.screenToContent(screenX, screenY)
+        val (contentX, contentY) = state.screenToContent(Px(screenX), Px(screenY))
 
         // Then - content = screen / scale + offset
-        assertEquals(100f, contentX, 0.001f) // 200 / 2
-        assertEquals(50f, contentY, 0.001f)  // 100 / 2
+        assertEquals(100f, contentX.value, 0.001f) // 200 / 2
+        assertEquals(50f, contentY.value, 0.001f)  // 100 / 2
     }
 
     @Test
     fun `screenToContent is inverse of contentToScreen`() {
         // Given
-        val state = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 75f)
+        val state = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(75f))
         val originalContentX = 250f
         val originalContentY = 180f
 
         // When - round-trip conversion
-        val (screenX, screenY) = state.contentToScreen(originalContentX, originalContentY)
+        val (screenX, screenY) = state.contentToScreen(Px(originalContentX), Px(originalContentY))
         val (resultContentX, resultContentY) = state.screenToContent(screenX, screenY)
 
         // Then
-        assertEquals(originalContentX, resultContentX, 0.01f)
-        assertEquals(originalContentY, resultContentY, 0.01f)
+        assertEquals(originalContentX, resultContentX.value, 0.01f)
+        assertEquals(originalContentY, resultContentY.value, 0.01f)
     }
 
     // ========================================================================
@@ -1302,7 +1303,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 returns null when band fully inside visible area (E5)`() {
         // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 밴드 [900, 920] 완전 포함
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1319,7 +1320,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 returns null when band top touches visible top exactly (boundary contact)`() {
         // Given — visible top == 0 (scale 1, offsetY 0), 밴드 top 이 정확히 접촉
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1336,7 +1337,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 returns null when band bottom touches visible bottom exactly (boundary contact)`() {
         // Given — visible bottom == 1216 (scale 1, offsetY 0), 밴드 bottom 이 정확히 접촉
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1353,7 +1354,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 1 (E1)`() {
         // Given — s=1, viewportH=1216, Py=608, offsetY=1484 → visible [1484, 2700], 밴드 [900, 920] 위로 이탈
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1484f))
 
         // When
         val result = state.bandY(
@@ -1371,7 +1372,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 aligns band top to visible top when evicted upward at scale 2 (E4)`() {
         // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [100, 120] 위로 이탈
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1389,7 +1390,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 2 (E2)`() {
         // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [800, 820] 아래로 이탈
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1407,7 +1408,7 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 aligns band bottom to visible bottom when evicted downward at scale 0_5 (E3)`() {
         // Given — s=0.5, viewportH=1000, Py=500, offsetY=0 → visible [-500, 1500], 밴드 [1600, 1620] 아래로 이탈
-        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1426,7 +1427,7 @@ class TransformStateTest {
     fun `bringRectIntoViewOffset 세로 성분 prefers top alignment when band exceeds visible height on both edges (viewportH 1000, Py 500, scale 4)`() {
         // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visibleH=250, visible [375, 625]
         //   밴드 [350, 650] (높이 300 > 가시 높이 250) 은 위·아래 모두 이탈 — top 정렬 우선
-        val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 4f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1444,8 +1445,8 @@ class TransformStateTest {
     @Test
     fun `bringRectIntoViewOffset 세로 성분 result is independent of starting offsetY (top eviction, scale 1)`() {
         // Given — 같은 밴드 [900, 920], 서로 다른 출발 offsetY(둘 다 위로 이탈) → 동일 결과
-        val nearState = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
-        val farState = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f)
+        val nearState = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1484f))
+        val farState = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(3000f))
 
         // When
         val nearResult = nearState.bandY(
@@ -1472,7 +1473,7 @@ class TransformStateTest {
     fun `bringRectIntoViewOffset 세로 성분 with transformOriginY zero (pivot-naive) makes visibleTop equal offsetY directly`() {
         // Given — transformOriginY=0f ⇒ pivot 항 (1-scale) 소거, visibleTop == offsetY (center-pivot 미적용)
         //   scale=2, offsetY=300 → visibleTop=300, band [100,120] 이 위로 이탈
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(300f))
 
         // When
         val result = state.bandY(
@@ -1491,7 +1492,7 @@ class TransformStateTest {
     fun `bringRectIntoViewOffset 세로 성분 result is unaffected by viewportWidthPx (E1 조합 재사용, 가로 폭 2배)`() {
         // Given — 동일 밴드·동일 세로 인자(E1)에서 viewportWidthPx 만 2000 → 4000 으로 바꾼다
         //   visibleSize(width, height).second = height/scale 이라 가로 폭은 세로 결과에 관여하지 않는다
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1484f))
 
         // When
         val resultNarrow = state.bandY(
@@ -1524,7 +1525,7 @@ class TransformStateTest {
         assertEquals(0.04f, TransformState.FOLLOW_EDGE_INSET_FACTOR, 0.0001f)
 
         // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920]
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1484f))
 
         // When — 기본 인자 생략 호출 vs verticalPaddingFactor = 0.04f 명시 호출
         val defaultArgResult = state.bandY(
@@ -1550,7 +1551,7 @@ class TransformStateTest {
     fun `P2 bottom margin predicate evicts band that raw edge would call fully visible (D9=A)`() {
         // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 여백 밴드 [48.64, 1167.36]
         //   밴드 [1160, 1180] 은 raw visible(1216) 안이지만 여백 밴드 밖(D9=A) — 현행(무여백)은 null 을 반환한다
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1569,7 +1570,7 @@ class TransformStateTest {
         // Given — P2 와 같은 fixture, 밴드 [48, 68] (여백 밴드 top 48.64 밖, raw visible top 0 안)
         //   f=0.05 당시 fixture [60, 80] 은 f=0.04 여백 top(48.64) 아래로 들어가 판별력을 잃는다
         //   (60 < 48.64 가 거짓이 되어 null 반환) — 여백 top 바로 안쪽 [48, 68] 으로 재배치했다
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1586,7 +1587,7 @@ class TransformStateTest {
     @Test
     fun `P4 band inside margin band still returns null (E5, default argument)`() {
         // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [48.64, 1167.36] 안
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1603,7 +1604,7 @@ class TransformStateTest {
     fun `P5 up eviction at scale 1 aligns to margin band top, not raw edge (E1)`() {
         // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920] 위로 이탈
         //   raw edge(현행) 는 900 을 반환하지만 여백 밴드 정렬은 851.36
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1484f))
 
         // When
         val result = state.bandY(
@@ -1621,7 +1622,7 @@ class TransformStateTest {
     fun `P6 up eviction at scale 2 uses content-px padding (p = f times viewportH over scale, E4)`() {
         // Given — E4: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 0.04*500 = 20 (content px)
         //   밴드 [100, 120] 위로 이탈 — p 를 f*viewportH(스크린 px, 40)로 오해석하면 -190 이 된다
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1639,7 +1640,7 @@ class TransformStateTest {
     fun `P7 down eviction at scale 2 uses content-px padding (E2)`() {
         // Given — E2: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 20 (content px)
         //   밴드 [800, 820] 아래로 이탈
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1657,7 +1658,7 @@ class TransformStateTest {
     fun `P8 down eviction at scale 0_5 uses content-px padding (E3)`() {
         // Given — E3: s=0.5, viewportH=1000, Py=500, offsetY=0 → visibleH 2000, p = 0.04*2000 = 80 (content px)
         //   밴드 [1600, 1620] 아래로 이탈 — p 를 f*viewportH(스크린 px, 40)로 오해석하면 160 이 된다
-        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1675,7 +1676,7 @@ class TransformStateTest {
     fun `P9 top alignment preferred when band exceeds margin band height on both edges (scale 4)`() {
         // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visible [375, 625], p = 0.04*250 = 10
         //   여백 밴드 [385, 615], 밴드 [350, 650] 은 위·아래 모두 이탈 — top 정렬 우선
-        val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 4f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When
         val result = state.bandY(
@@ -1693,7 +1694,7 @@ class TransformStateTest {
     fun `P10 pivot-naive margin band alignment (transformOriginY zero, scale 2)`() {
         // Given — transformOriginY=0f ⇒ pivot 항 소거, visibleTop == offsetY(300) 직접
         //   visibleH 500, p = 0.04*500 = 20 → 여백 밴드 [320, 720], 밴드 [100, 120] 위로 이탈
-        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
+        val state = TransformState(scale = 2f, offsetX = Px(0f), offsetY = Px(300f))
 
         // When
         val result = state.bandY(
@@ -1711,7 +1712,7 @@ class TransformStateTest {
     fun `P11 idempotent — re-aligned band exactly touches margin band boundary (null, strict inequality, E3 offsetY 200)`() {
         // Given — P8 결과(200)를 offsetY 로 재투입 → visibleTop -300, visibleH 2000, p 80
         //   여백 밴드 [-220, 1620], 밴드 [1600, 1620] 은 경계 등호 접촉 — strict 부등호 규약상 "안"
-        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 200f)
+        val state = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(200f))
 
         // When
         val result = state.bandY(
@@ -1727,7 +1728,7 @@ class TransformStateTest {
     @Test
     fun `P12 verticalPaddingFactor outside 0 inclusive to 0_5 exclusive throws`() {
         // Given — E5 fixture 재사용, factor 만 범위 밖으로
-        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+        val state = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(0f))
 
         // When & Then
         assertThrows(IllegalArgumentException::class.java) {
@@ -1774,23 +1775,23 @@ class TransformStateTest {
     @Test
     fun `copy creates new instance with updated values`() {
         // Given
-        val original = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 50f)
+        val original = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(50f))
 
         // When
         val copied = original.copy(scale = 2.0f)
 
         // Then
         assertEquals(2.0f, copied.scale, 0.001f)
-        assertEquals(100f, copied.offsetX, 0.001f)
-        assertEquals(50f, copied.offsetY, 0.001f)
+        assertEquals(100f, copied.offsetX.value, 0.001f)
+        assertEquals(50f, copied.offsetY.value, 0.001f)
         assertNotSame(original, copied)
     }
 
     @Test
     fun `equals returns true for same values`() {
         // Given
-        val state1 = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 50f)
-        val state2 = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 50f)
+        val state1 = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(50f))
+        val state2 = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(50f))
 
         // Then
         assertEquals(state1, state2)
@@ -1799,8 +1800,8 @@ class TransformStateTest {
     @Test
     fun `hashCode is consistent for equal objects`() {
         // Given
-        val state1 = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 50f)
-        val state2 = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 50f)
+        val state1 = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(50f))
+        val state2 = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(50f))
 
         // Then
         assertEquals(state1.hashCode(), state2.hashCode())
@@ -1820,15 +1821,15 @@ class TransformStateTest {
         verticalPaddingFactor: Float = TransformState.FOLLOW_EDGE_INSET_FACTOR
     ): Float? = bringRectIntoViewOffset(
         rectLeftPx = offsetX,
-        rectTopPx = bandTopPx,
+        rectTopPx = Px(bandTopPx),
         rectRightPx = offsetX,
-        rectBottomPx = bandBottomPx,
-        viewportWidthPx = viewportWidthPx,
-        viewportHeightPx = viewportHeightPx,
-        transformOriginX = transformOriginX,
-        transformOriginY = transformOriginY,
+        rectBottomPx = Px(bandBottomPx),
+        viewportWidthPx = Px(viewportWidthPx),
+        viewportHeightPx = Px(viewportHeightPx),
+        transformOriginX = Px(transformOriginX),
+        transformOriginY = Px(transformOriginY),
         paddingFactor = verticalPaddingFactor
-    ).second
+    ).let { if (it.movesY) it.offsetY.value else null }
 
     private companion object {
         /** 이 테스트의 노드 치수보다 넉넉한 상한 — 상한에 걸리는 경우는 [TransformStateNodeExtentClampTest] 가 본다. */

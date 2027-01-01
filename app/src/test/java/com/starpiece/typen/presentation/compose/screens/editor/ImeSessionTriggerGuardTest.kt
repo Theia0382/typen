@@ -346,7 +346,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
 
         // 획 거둠 — 진행 중 획이 composition 에 보인 뒤 거둔다.
-        composeTestRule.runOnIdle { handwritingViewModel.startLiveStroke(pageId, StrokePoint(1_000L, 1_000L, 1f)) }
+        composeTestRule.runOnIdle { handwritingViewModel.startLiveStroke(pageId, StrokePoint(Emu(1_000L), Emu(1_000L), 1f)) }
         composeTestRule.waitForIdle()
         composeTestRule.runOnIdle { handwritingViewModel.withdrawLiveStroke() }
         composeTestRule.waitForIdle()
@@ -355,7 +355,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
 
         // 지우개 커서 거둠.
-        composeTestRule.runOnIdle { handwritingViewModel.updateEraserCursor(pageId, PointEMU(1_000L, 1_000L), Emu(101_600L)) }
+        composeTestRule.runOnIdle { handwritingViewModel.updateEraserCursor(pageId, PointEMU(Emu(1_000L), Emu(1_000L)), Emu(101_600L)) }
         composeTestRule.waitForIdle()
         composeTestRule.runOnIdle { handwritingViewModel.withdrawEraserCursor() }
         composeTestRule.waitForIdle()
@@ -365,7 +365,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
         // 대조 — 시작과 손 뗌이 한 프레임(사이에 composition 없음)인 점 하나짜리 획(펜 점찍기 — 점이 모자라 폐기)도 놓음이다.
         composeTestRule.runOnIdle {
-            handwritingViewModel.startLiveStroke(pageId, StrokePoint(1_000L, 1_000L, 1f))
+            handwritingViewModel.startLiveStroke(pageId, StrokePoint(Emu(1_000L), Emu(1_000L), 1f))
             handwritingViewModel.endLiveStroke(PenType.PEN, color = 0, baseWidth = Pt(2f))
         }
         composeTestRule.waitForIdle()
@@ -383,7 +383,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         assertSessionActive("사전조건(T15i) — 프렐류드 뒤 세션이 활성이어야 한다")
 
         composeTestRule.runOnIdle {
-            handwritingViewModel.updateEraserCursor(pageId, PointEMU(1_000L, 1_000L), Emu(101_600L))
+            handwritingViewModel.updateEraserCursor(pageId, PointEMU(Emu(1_000L), Emu(1_000L)), Emu(101_600L))
             handwritingViewModel.clearEraserCursor()
         }
         composeTestRule.waitForIdle()

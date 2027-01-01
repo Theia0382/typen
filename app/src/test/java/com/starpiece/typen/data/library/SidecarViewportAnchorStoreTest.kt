@@ -2,6 +2,7 @@ package com.starpiece.typen.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -85,7 +86,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = PageId("page-2"),
             pageIndex = 2,
-            point = PointEMU(3_780_000L, 2_000_000L),
+            point = PointEMU(Emu(3_780_000L), Emu(2_000_000L)),
         )
 
         store.write(itemId, anchor)
@@ -118,7 +119,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
         // 대조 — 같은 필드 모양에 순번만 유효하면 앵커로 읽힌다. 아래 null 이 해석 실패가 아니라
         // invariant 위반 때문임을 가른다.
         anchorFile(itemId).writeText("""{"pageId":"page-x","pageIndex":1,"x":7,"y":9}""", Charsets.UTF_8)
-        assertThat(store.read(itemId)).isEqualTo(ViewportAnchor(PageId("page-x"), 1, PointEMU(7L, 9L)))
+        assertThat(store.read(itemId)).isEqualTo(ViewportAnchor(PageId("page-x"), 1, PointEMU(Emu(7L), Emu(9L))))
 
         anchorFile(itemId).writeText("""{"pageId":"page-x","pageIndex":-1,"x":7,"y":9}""", Charsets.UTF_8)
         assertThat(store.read(itemId)).isNull()
@@ -127,7 +128,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     @Test
     fun `clear removes an existing sidecar and repeated or absent clears complete without error`() = runTest {
         val itemId = "item-se"
-        store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(1L, 2L)))
+        store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(Emu(1L), Emu(2L))))
         assertThat(anchorFile(itemId).exists()).isTrue()
 
         store.clear(itemId)
@@ -143,7 +144,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     @Test
     fun `purgeOrphans does not touch typen main file or savefail marker`() = runTest {
         val orphanId = "item-orphan"
-        store.write(orphanId, ViewportAnchor(PageId("page-0"), 0, PointEMU(0L, 0L)))
+        store.write(orphanId, ViewportAnchor(PageId("page-0"), 0, PointEMU(Emu(0L), Emu(0L))))
 
         val baseDir = File(testLibraryFiles().getDefaultDirectory())
         val mainFile = File(baseDir, "$orphanId.typen").apply {
@@ -162,9 +163,18 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
+    fun `sidecar payload keeps the point as integer EMU under the x and y keys`() = runTest {
+        val itemId = "item-sh"
+        store.write(itemId, ViewportAnchor(PageId("page-1"), 1, PointEMU(Emu(-12_700L), Emu(2_000_000L))))
+
+        assertThat(anchorFile(itemId).readText(Charsets.UTF_8))
+            .isEqualTo("""{"pageId":"page-1","pageIndex":1,"x":-12700,"y":2000000}""")
+    }
+
+    @Test
     fun `sidecar file path is the itemId dot typen dot viewport literal`() = runTest {
         val itemId = "item-sg"
-        store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(1L, 2L)))
+        store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(Emu(1L), Emu(2L))))
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val expected = File(File(context.filesDir, "library"), "item-sg.typen.viewport")

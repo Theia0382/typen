@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -114,7 +115,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
 
     /** base bounds (= crop rect) px (16,16,96,96), 중심 (56,56). */
-    private val baseBounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
+    private val baseBounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L))
 
     /** 비-항등 transform (scale≠1 + rot≠0), offset 0. */
     private val baseTransform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -283,8 +284,8 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
             // 두 점 inverse 로 crop rect 를 안쪽으로 이동 — crop rect 중심 이동 → δ≠0.
             controller.crop(
                 HandlePosition.CROP_BOTTOM_RIGHT,
-                PointEMU(0L, 0L),
-                PointEMU(-200_000L, -200_000L)
+                PointEMU(Emu(0L), Emu(0L)),
+                PointEMU(Emu(-200_000L), Emu(-200_000L))
             )
 
             // 편집 마지막 프리뷰 element(= 커밋 직전 ephemeral).

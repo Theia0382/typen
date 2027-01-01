@@ -218,7 +218,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
             p2LayoutUnderB = { segmentedLineLayout(it, List(5) { 50_000L }, charSplits = listOf(4, 1, 1, 1, 2)) }
         )
         val editor = EditorEngineImpl(layoutEngine = chain.engineA, pageTranslation = DefaultElementPageTranslation())
-        val point = PointEMU(x = 2_000L, y = 150_000L)
+        val point = PointEMU(x = Emu(2_000L), y = Emu(150_000L))
 
         val start = Cursor(chain.p2.id, 0)
         val tap = EditorCommand.MoveCursor(CursorTarget.Coordinate(chain.middleChild.id, point))

@@ -93,7 +93,7 @@ class EditorEngineUndoLayoutCacheIntegrationTest {
      * (gutter / header 예약 등) 테스트 width 가 내부 캐시 키 width 와 조용히 갈라지지 않는다.
      */
     private fun contentWidthOf(layoutEngine: LayoutEngineImpl, page: PermanentPage): Long =
-        layoutEngine.computeContentArea(page.pageSettings).width
+        layoutEngine.computeContentArea(page.pageSettings).width.value
 
     private fun firstPermanentPage(document: com.starpiece.typen.document.model.Document): PermanentPage =
         document.pages.first { it is PermanentPage } as PermanentPage

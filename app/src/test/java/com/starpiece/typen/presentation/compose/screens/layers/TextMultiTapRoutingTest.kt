@@ -113,11 +113,11 @@ class TextMultiTapRoutingTest : BaseTest() {
     private fun endHandleAnchorsAt(pageId: PageId, screenX: Float, screenY: Float): SelectionHandleAnchors {
         val anchorX = screenX - 12.5f
         val anchorY = screenY - 12.5f
-        val anchorPoint = PointEMU(pxToEmu(anchorX), pxToEmu(anchorY))
+        val anchorPoint = PointEMU(Emu(pxToEmu(anchorX)), Emu(pxToEmu(anchorY)))
         return SelectionHandleAnchors(
-            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
             end = PageAnchoredPoint(pageId, anchorPoint),
-            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
             endFocusRef = PageAnchoredPoint(pageId, anchorPoint)
         )
     }
@@ -198,7 +198,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {
@@ -222,7 +222,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {
@@ -268,7 +268,7 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
 
-        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        val expectedPoint = PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         verify(exactly = 1) {
             harness.editorViewModel.dispatch(
                 match {

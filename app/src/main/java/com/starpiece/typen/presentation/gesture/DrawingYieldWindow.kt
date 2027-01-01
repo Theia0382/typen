@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 
 /**
@@ -8,8 +9,8 @@ import com.starpiece.typen.viewport.PointPx
  * 첫 down(또는 잔여 대기 기준점)에서 touch slop 을 넘어 움직였는지의 규칙은 이 함수 하나다 — 엔진의 의도 미확정 대기 · 잔여
  * 대기 이동 판정과 그리기 경로의 시작 창이 함께 부른다.
  */
-internal fun movedBeyondSlop(pos: PointPx, anchor: PointPx, touchSlopPx: Float): Boolean =
-    pos.distanceTo(anchor) > touchSlopPx
+internal fun movedBeyondSlop(pos: PointPx, anchor: PointPx, touchSlopPx: Px): Boolean =
+    pos.distanceTo(anchor).value > touchSlopPx.value
 
 /**
  * 손가락 그리기(손가락-펜 손글씨 · 손가락 지우개 · 손가락 도형 · 손가락 올가미)의 **시작 창** — 두 번째 손가락을 viewport 조작으로
@@ -43,7 +44,7 @@ object DrawingYieldWindow {
      * @param touchSlopPx touch slop(화면 px)
      * @return [elapsedMillis] 가 [WINDOW_MILLIS] 이하이고 [pos] 가 [downPos] 에서 slop 을 넘지 않았으면 `true`
      */
-    fun isOpen(elapsedMillis: Long, downPos: PointPx, pos: PointPx, touchSlopPx: Float): Boolean =
+    fun isOpen(elapsedMillis: Long, downPos: PointPx, pos: PointPx, touchSlopPx: Px): Boolean =
         isOpenForLasso(elapsedMillis) && !movedBeyondSlop(pos, downPos, touchSlopPx)
 
     /**

@@ -144,7 +144,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(1)
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
         assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
@@ -162,7 +162,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(9)
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(100_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(100_000L))
         assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
@@ -223,7 +223,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         // p1 1 line(50,000) + p2.spaceBefore(20,000) = 70,000 — spaceBefore 가 실제로 레이아웃에
         // 반영되지 않으면(누락) 50,000 이 되어 이 단언이 RED 가 된다.
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(70_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(70_000L))
     }
 
     // =================================================================================
@@ -483,14 +483,14 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(lineEnd.cursor.affinity).isEqualTo(CursorAffinity.Upstream)
         val lineEndCaret = layoutEngine.caretOf(lineEnd.document, lineEnd.cursor)
         assertThat(lineEndCaret).isNotNull()
-        assertThat(lineEndCaret!!.rect.top).isEqualTo(50_000L)
-        assertThat(lineEndCaret.rect.left).isEqualTo(4_000L)
+        assertThat(lineEndCaret!!.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(lineEndCaret.rect.left).isEqualTo(Emu(4_000L))
         // 대조 — 같은 offset 을 Downstream 으로 들고 있으면 다음 줄 첫머리에 그려진다.
         val downstreamAtSameOffset = Cursor(para.id, 8, CursorAffinity.Downstream)
         val downstreamCaret = layoutEngine.caretOf(lineEnd.document, downstreamAtSameOffset)
         assertThat(downstreamCaret).isNotNull()
-        assertThat(downstreamCaret!!.rect.top).isEqualTo(100_000L)
-        assertThat(downstreamCaret.rect.left).isEqualTo(0L)
+        assertThat(downstreamCaret!!.rect.top).isEqualTo(Emu(100_000L))
+        assertThat(downstreamCaret.rect.left).isEqualTo(Emu(0L))
 
         val lineEndTerminal = engine.execute(
             document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),

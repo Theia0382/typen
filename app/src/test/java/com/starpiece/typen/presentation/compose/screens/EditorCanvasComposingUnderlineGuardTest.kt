@@ -93,8 +93,8 @@ class EditorCanvasComposingUnderlineGuardTest : BaseTest() {
     @After
     fun uninstallTracer() = tracer.uninstall()
 
-    private val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
-    private val caretRect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L)
+    private val stubRect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L))
+    private val caretRect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L))
 
     private fun layoutEngineFor(page: PermanentPage): StubLayoutEngine = StubLayoutEngine().apply {
         stubSelectionBounds = listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))

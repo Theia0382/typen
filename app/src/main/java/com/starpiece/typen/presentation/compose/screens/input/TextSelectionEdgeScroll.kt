@@ -1,7 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 
 /**
@@ -60,17 +60,18 @@ internal data class EdgeVector(val ex: Int, val ey: Int, val penetration: Float)
  * @param viewportSize 뷰포트 pixel 크기.
  * @param bandPx 가장자리 밴드 폭(pixel).
  */
-internal fun edgeVector(pointerPx: Offset, viewportSize: IntSize, bandPx: Float): EdgeVector? {
+internal fun edgeVector(pointerPx: PointPx, viewportSize: IntSize, bandPx: Px): EdgeVector? {
     if (viewportSize.width <= 0 || viewportSize.height <= 0) return null
 
-    fun axis(distanceToNear: Float, distanceToFar: Float): Pair<Int, Float> = when {
-        distanceToNear < bandPx -> -1 to ((bandPx - distanceToNear) / bandPx).coerceIn(0f, 1f)
-        distanceToFar < bandPx -> 1 to ((bandPx - distanceToFar) / bandPx).coerceIn(0f, 1f)
+    val band = bandPx.value
+    fun axis(distanceToNear: Px, distanceToFar: Px): Pair<Int, Float> = when {
+        distanceToNear.value < band -> -1 to ((band - distanceToNear.value) / band).coerceIn(0f, 1f)
+        distanceToFar.value < band -> 1 to ((band - distanceToFar.value) / band).coerceIn(0f, 1f)
         else -> 0 to 0f
     }
 
-    val (ex, penetrationX) = axis(pointerPx.x, viewportSize.width - pointerPx.x)
-    val (ey, penetrationY) = axis(pointerPx.y, viewportSize.height - pointerPx.y)
+    val (ex, penetrationX) = axis(pointerPx.x, Px(viewportSize.width - pointerPx.x.value))
+    val (ey, penetrationY) = axis(pointerPx.y, Px(viewportSize.height - pointerPx.y.value))
 
     if (ex == 0 && ey == 0) return null
     return EdgeVector(ex = ex, ey = ey, penetration = maxOf(penetrationX, penetrationY))
@@ -89,7 +90,7 @@ internal fun speedPxPerSec(penetration: Float, minSpeed: Float, maxSpeed: Float)
  * @param dtMillis 경과 시간(ms) — 호출부가 [TextSelectionEdgeScroll.MAX_STEP_DT_MS] 로 clamp
  *   한 값을 넘긴다.
  */
-internal fun edgeStepPx(speedPxPerSec: Float, dtMillis: Long): Float = speedPxPerSec * dtMillis / 1000f
+internal fun edgeStepPx(speedPxPerSec: Float, dtMillis: Long): Px = Px(speedPxPerSec * dtMillis / 1000f)
 
 /**
  * 가장자리 방향과 스텝 거리로부터 viewport pan delta 를 산출한다.
@@ -101,5 +102,5 @@ internal fun edgeStepPx(speedPxPerSec: Float, dtMillis: Long): Float = speedPxPe
  * @param vector [EdgeVector] 의 (ex, ey) 방향.
  * @param stepPx [edgeStepPx] 산출값.
  */
-internal fun edgePanDelta(vector: Pair<Int, Int>, stepPx: Float): PointPx =
-    PointPx(-vector.first * stepPx, -vector.second * stepPx)
+internal fun edgePanDelta(vector: Pair<Int, Int>, stepPx: Px): PointPx =
+    PointPx(Px(-vector.first * stepPx.value), Px(-vector.second * stepPx.value))

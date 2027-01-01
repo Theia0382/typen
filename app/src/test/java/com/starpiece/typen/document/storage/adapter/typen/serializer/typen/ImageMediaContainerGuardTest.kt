@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -45,7 +46,7 @@ class ImageMediaContainerGuardTest : BaseTest() {
 
  private fun imageElement(referenceKey: String, bytes: ByteArray): ImageElement = testImage(
  id = ElementId("image-guard-1"),
- bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(5000), bottom = Emu(4000)),
  zOrder = 0,
  media = testMedia(referenceKey, bytes),
  mimeType = "image/png"

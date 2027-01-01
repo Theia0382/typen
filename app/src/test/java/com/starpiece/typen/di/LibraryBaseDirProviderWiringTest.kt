@@ -3,6 +3,7 @@ package com.starpiece.typen.di
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PageFlowAxis
@@ -63,7 +64,7 @@ class LibraryBaseDirProviderWiringTest : BaseTest() {
         val axes = koin.get<PageFlowAxisStore>()
 
         val record = SaveFailureRecord(failedAt = 4_321L, reason = SaveFailureReason(SaveFailureKind.WRITE_FAILED, null))
-        val anchor = ViewportAnchor(PageId("page-a"), pageIndex = 2, point = PointEMU(1_000L, 2_000L))
+        val anchor = ViewportAnchor(PageId("page-a"), pageIndex = 2, point = PointEMU(Emu(1_000L), Emu(2_000L)))
         index.save(LibraryIndexFile(items = emptyList()))
         saveFailures.record(ITEM_ID, record)
         anchors.write(ITEM_ID, anchor)

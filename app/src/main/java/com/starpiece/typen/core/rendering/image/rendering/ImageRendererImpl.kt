@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Vec2
@@ -149,7 +150,7 @@ class ImageRendererImpl(
         /**
          * 이미지 placeholder 테두리 / X 표시 stroke 두께 (px)
          */
-        const val PLACEHOLDER_STROKE_WIDTH_PX = 2f
+        val PLACEHOLDER_STROKE_WIDTH_PX: Px = Px(2f)
 
         // ─────────────────────────────────────────────────────────────────────
         // crop 미리보기 시각 SSoT
@@ -218,7 +219,7 @@ class ImageRendererImpl(
         // 색상 / strokeWidth SSoT 사용.
         color = Color.parseColor(PLACEHOLDER_STROKE_COLOR_HEX)
         style = Paint.Style.STROKE
-        strokeWidth = PLACEHOLDER_STROKE_WIDTH_PX
+        strokeWidth = PLACEHOLDER_STROKE_WIDTH_PX.value
     }
 
     /**
@@ -391,10 +392,10 @@ class ImageRendererImpl(
     private fun renderImageElement(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext) {
         val dpi = mediaContext.dpi
         // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
-        val left = Emu(element.bounds.left).toPx(dpi).value
-        val top = Emu(element.bounds.top).toPx(dpi).value
-        val right = Emu(element.bounds.right).toPx(dpi).value
-        val bottom = Emu(element.bounds.bottom).toPx(dpi).value
+        val left = element.bounds.left.toPx(dpi).value
+        val top = element.bounds.top.toPx(dpi).value
+        val right = element.bounds.right.toPx(dpi).value
+        val bottom = element.bounds.bottom.toPx(dpi).value
         dstRect.set(left, top, right, bottom)
 
         // Bitmap 캐시 조회 (단일 해석 지점 SSoT — [resolveBitmap]).
@@ -540,14 +541,14 @@ class ImageRendererImpl(
             .mapPoints(sourceCornersCanvas, sourceCornersLocal)
 
         // 1. 2단계 dim — source rect 밖.
-        DimOverlay.rectPath(dim.outerPx.left, dim.outerPx.top, dim.outerPx.right, dim.outerPx.bottom, strongDimOuterPath)
+        DimOverlay.rectPath(dim.outerPx.left.value, dim.outerPx.top.value, dim.outerPx.right.value, dim.outerPx.bottom.value, strongDimOuterPath)
         DimOverlay.polygonPath(sourceCornersCanvas, sourcePolygonCanvasPath)
         dimOverlay.draw(canvas, strongDimOuterPath, strongDimHoles, dim.strongArgb)
 
-        val cLeft = Emu(element.bounds.left).toPx(dpi).value
-        val cTop = Emu(element.bounds.top).toPx(dpi).value
-        val cRight = Emu(element.bounds.right).toPx(dpi).value
-        val cBottom = Emu(element.bounds.bottom).toPx(dpi).value
+        val cLeft = element.bounds.left.toPx(dpi).value
+        val cTop = element.bounds.top.toPx(dpi).value
+        val cRight = element.bounds.right.toPx(dpi).value
+        val cBottom = element.bounds.bottom.toPx(dpi).value
 
         // 편집 중 transform pivot 은 crop rect 중심(element.bounds.center)이다. crop 마크 drag · crop rect 이동으로 crop rect
         // 중심이 움직이면 rebuildCropped 가 그 이동분을 ephemeral offset 에 담으므로, pivot 이동을 offset 이 정확히 상쇄해
@@ -578,8 +579,8 @@ class ImageRendererImpl(
             val rotationHandle = rotationHandlePoint(element.bounds, handleChrome.rotationHandleOffsetEmu, rotationDrag)
             handleRenderer.renderHandleCircle(
                 canvas,
-                Emu(rotationHandle.x).toPx(dpi).value,
-                Emu(rotationHandle.y).toPx(dpi).value,
+                rotationHandle.x.toPx(dpi),
+                rotationHandle.y.toPx(dpi),
                 handleChrome
             )
         }
@@ -616,15 +617,15 @@ class ImageRendererImpl(
         val edgeHalf = (cropChrome.edgeMarkLengthPx / 2f).value
         for ((_, point) in handles) {
             canvas.drawCircle(
-                Emu(point.x).toPx(dpi).value,
-                Emu(point.y).toPx(dpi).value,
+                point.x.toPx(dpi).value,
+                point.y.toPx(dpi).value,
                 cropChrome.markBackdropRadiusPx.value,
                 cropMarkBackdropPaint
             )
         }
         for ((handle, point) in handles) {
-            val px = Emu(point.x).toPx(dpi).value
-            val py = Emu(point.y).toPx(dpi).value
+            val px = point.x.toPx(dpi).value
+            val py = point.y.toPx(dpi).value
             val sx = handle.deltaXSign
             val sy = handle.deltaYSign
             when {
@@ -699,10 +700,10 @@ class ImageRendererImpl(
      * 계약(꼭짓점이 `[0, 1]²` 안)을 지키는 crop 에서는 clamp 가 부동소수 잡음만 자른다.
      */
     private fun cropSourceRect(source: SourcePlacement, bounds: RectEMU, bitmapWidth: Int, bitmapHeight: Int) {
-        val tl = source.inverse(Vec2(bounds.left.toDouble(), bounds.top.toDouble()))
-        val tr = source.inverse(Vec2(bounds.right.toDouble(), bounds.top.toDouble()))
-        val br = source.inverse(Vec2(bounds.right.toDouble(), bounds.bottom.toDouble()))
-        val bl = source.inverse(Vec2(bounds.left.toDouble(), bounds.bottom.toDouble()))
+        val tl = source.inverse(Vec2(bounds.left.value.toDouble(), bounds.top.value.toDouble()))
+        val tr = source.inverse(Vec2(bounds.right.value.toDouble(), bounds.top.value.toDouble()))
+        val br = source.inverse(Vec2(bounds.right.value.toDouble(), bounds.bottom.value.toDouble()))
+        val bl = source.inverse(Vec2(bounds.left.value.toDouble(), bounds.bottom.value.toDouble()))
         val minS = minOf(minOf(tl.x, tr.x), minOf(br.x, bl.x))
         val maxS = maxOf(maxOf(tl.x, tr.x), maxOf(br.x, bl.x))
         val minT = minOf(minOf(tl.y, tr.y), minOf(br.y, bl.y))

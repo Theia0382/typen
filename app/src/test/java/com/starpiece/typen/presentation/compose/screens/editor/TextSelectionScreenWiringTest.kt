@@ -98,10 +98,10 @@ class TextSelectionScreenWiringTest : BaseTest() {
         )
         val shape = ShapeElement(
             id = shapeId,
-            bounds = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+            bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)),
             zOrder = 0,
             shapeType = ShapeType.LINE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(100_000L, 100_000L)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100_000L), Emu(100_000L))))
         )
         val page = PermanentPage(
             id = PageId.generate(),

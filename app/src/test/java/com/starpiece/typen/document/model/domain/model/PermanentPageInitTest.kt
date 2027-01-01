@@ -2,6 +2,7 @@ package com.starpiece.typen.document.model.domain.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DomainInvariantViolation
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.RectEMU
 import org.junit.Assert.assertThrows
@@ -25,7 +26,7 @@ import com.starpiece.typen.document.model.TextFlow
  */
 class PermanentPageInitTest {
 
-    private val nonEmptyBounds = RectEMU(0, 0, 100_000, 100_000)
+    private val nonEmptyBounds = RectEMU(Emu(0), Emu(0), Emu(100_000), Emu(100_000))
 
     private fun newStrokeElement(id: ElementId = ElementId.generate()): StrokeElement =
         testStroke(

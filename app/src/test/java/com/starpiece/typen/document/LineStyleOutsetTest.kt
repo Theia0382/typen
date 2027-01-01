@@ -20,7 +20,7 @@ import org.junit.Test
  */
 class LineStyleOutsetTest {
 
-    private val rectangle = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L))
+    private val rectangle = listOf(PointEMU(Emu(1_000_000L), Emu(1_000_000L)), PointEMU(Emu(2_000_000L), Emu(2_000_000L)))
 
     private fun shapeOutset(type: ShapeType, line: LineStyle, vertices: List<PointEMU> = rectangle, scale: Float = 1f) =
         line.shapeOutsetEmu(type, vertices, scale)
@@ -72,7 +72,7 @@ class LineStyleOutsetTest {
      */
     @Test
     fun `near equilateral polygon miter uses the sharpest corner within the limit`() {
-        val triangle = listOf(PointEMU(0L, 0L), PointEMU(2_000_000L, 0L), PointEMU(1_000_000L, 1_732_051L))
+        val triangle = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(2_000_000L), Emu(0L)), PointEMU(Emu(1_000_000L), Emu(1_732_051L)))
         assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle).value).isEqualTo(25_401L)
     }
 
@@ -83,10 +83,10 @@ class LineStyleOutsetTest {
     @Test
     fun `polygon corner beyond the miter limit is bevelled`() {
         val quad = listOf(
-            PointEMU(0L, 0L),
-            PointEMU(176_327L, 0L),
-            PointEMU(176_327L, 100_000L),
-            PointEMU(0L, 1_100_000L)
+            PointEMU(Emu(0L), Emu(0L)),
+            PointEMU(Emu(176_327L), Emu(0L)),
+            PointEMU(Emu(176_327L), Emu(100_000L)),
+            PointEMU(Emu(0L), Emu(1_100_000L))
         )
         assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), quad).value).isEqualTo(17_961L)
     }
@@ -98,7 +98,7 @@ class LineStyleOutsetTest {
      */
     @Test
     fun `polygon corners are measured on base vertices before legacy scale`() {
-        val triangle = listOf(PointEMU(0L, 0L), PointEMU(1_000_000L, 0L), PointEMU(0L, 1_000_000L))
+        val triangle = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1_000_000L), Emu(0L)), PointEMU(Emu(0L), Emu(1_000_000L)))
         assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle, scale = 3f).value)
             .isEqualTo(99_561L)
     }
@@ -110,7 +110,7 @@ class LineStyleOutsetTest {
 
     @Test
     fun `degenerate polygon vertices fall back to no miter`() {
-        val collapsed = listOf(PointEMU(0L, 0L), PointEMU(0L, 0L), PointEMU(1_000_000L, 0L))
+        val collapsed = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1_000_000L), Emu(0L)))
         assertThat(LineStyle.polygonMiterRatio(collapsed)).isEqualTo(1.0)
     }
 
@@ -123,10 +123,10 @@ class LineStyleOutsetTest {
     @Test
     fun `duplicated vertex does not hide the real corner`() {
         val triangle = listOf(
-            PointEMU(0L, 0L),
-            PointEMU(2_000_000L, 0L),
-            PointEMU(0L, 1_000_000L),
-            PointEMU(0L, 1_000_000L)
+            PointEMU(Emu(0L), Emu(0L)),
+            PointEMU(Emu(2_000_000L), Emu(0L)),
+            PointEMU(Emu(0L), Emu(1_000_000L)),
+            PointEMU(Emu(0L), Emu(1_000_000L))
         )
         assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle).value).isEqualTo(24_157L)
     }

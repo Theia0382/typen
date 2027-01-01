@@ -133,7 +133,7 @@ class CropSessionGestureRoutingTest : BaseTest() {
 
         assertThat(fixture.controllers.imageController.contextMenuRequest.value).isNull()
         assertThat(fixture.image().bounds).isEqualTo(
-            RectEMU(before.left + 508_000L, before.top, before.right + 508_000L, before.bottom)
+            RectEMU(before.left + Emu(508_000L), before.top, before.right + Emu(508_000L), before.bottom)
         )
         assertThat(fixture.controllers.imageController.mode.value).isEqualTo(ElementTransformMode.CROPPING)
     }
@@ -208,18 +208,18 @@ class CropSessionGestureRoutingTest : BaseTest() {
     private fun host(cropping: Boolean): Fixture {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(pxToEmu(100f), pxToEmu(100f), pxToEmu(500f), pxToEmu(400f)),
+            bounds = RectEMU(Emu(pxToEmu(100f)), Emu(pxToEmu(100f)), Emu(pxToEmu(500f)), Emu(pxToEmu(400f))),
             zOrder = 0,
             media = testMedia("media/img-crop-session-routing.png"),
             mimeType = "image/png"
         )
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(pxToEmu(150f), pxToEmu(450f), pxToEmu(250f), pxToEmu(520f)),
+            bounds = RectEMU(Emu(pxToEmu(150f)), Emu(pxToEmu(450f)), Emu(pxToEmu(250f)), Emu(pxToEmu(520f))),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(pxToEmu(150f), pxToEmu(450f)), PointEMU(pxToEmu(250f), pxToEmu(520f)))
+                vertices = listOf(PointEMU(Emu(pxToEmu(150f)), Emu(pxToEmu(450f))), PointEMU(Emu(pxToEmu(250f)), Emu(pxToEmu(520f))))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -261,13 +261,13 @@ class CropSessionGestureRoutingTest : BaseTest() {
             imageController.beginTransform()
             imageController.crop(
                 HandlePosition.CROP_BOTTOM_RIGHT,
-                PointEMU(pxToEmu(500f), pxToEmu(400f)),
-                PointEMU(pxToEmu(300f), pxToEmu(250f))
+                PointEMU(Emu(pxToEmu(500f)), Emu(pxToEmu(400f))),
+                PointEMU(Emu(pxToEmu(300f)), Emu(pxToEmu(250f)))
             )
             imageController.finishTransform()
             assertWithMessage("전제 — crop rect 를 줄였다")
                 .that(imageController.selectedElement.value!!.bounds)
-                .isEqualTo(RectEMU(pxToEmu(100f), pxToEmu(100f), pxToEmu(300f), pxToEmu(250f)))
+                .isEqualTo(RectEMU(Emu(pxToEmu(100f)), Emu(pxToEmu(100f)), Emu(pxToEmu(300f)), Emu(pxToEmu(250f))))
         }
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val hw = mockk<HandwritingViewModel>(relaxed = true)

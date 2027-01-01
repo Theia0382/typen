@@ -36,8 +36,8 @@ class ImageEngineImpl : ImageEngine {
         mimeType: String,
         bounds: RectEMU
     ): ImageElement {
-        require(bounds.width >= 1L) { "bounds width must be >= 1 EMU (got $bounds)" }
-        require(bounds.height >= 1L) { "bounds height must be >= 1 EMU (got $bounds)" }
+        require(bounds.width.value >= 1L) { "bounds width must be >= 1 EMU (got $bounds)" }
+        require(bounds.height.value >= 1L) { "bounds height must be >= 1 EMU (got $bounds)" }
 
         return ImageElement(
             id = ElementId.generate(),

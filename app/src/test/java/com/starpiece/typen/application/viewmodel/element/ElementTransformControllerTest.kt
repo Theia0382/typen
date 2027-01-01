@@ -255,7 +255,7 @@ class ElementTransformControllerTest : BaseTest() {
 
         val center = controller.rotationCenter()
 
-        assertEquals(PointEMU(500, 500), center)
+        assertEquals(PointEMU(Emu(500), Emu(500)), center)
     }
 
     @Test
@@ -273,10 +273,10 @@ class ElementTransformControllerTest : BaseTest() {
         // bounds 중심 (500, 500) + offset (300, -200) = 가시 중심 (800, 300) 을 검증.
         val moved = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(1000L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(offsetX = Emu(300L), offsetY = Emu(-200L))
         )
@@ -286,7 +286,7 @@ class ElementTransformControllerTest : BaseTest() {
 
         val center = controller.rotationCenter()
 
-        assertEquals(PointEMU(800, 300), center)
+        assertEquals(PointEMU(Emu(800), Emu(300)), center)
     }
 
     // ========================================
@@ -491,7 +491,7 @@ class ElementTransformControllerTest : BaseTest() {
      */
     @Test
     fun `finishTransform — 스냅으로 커밋한 선을 다시 잡아 같은 각도로 놓으면 커밋하지 않는다`() = runTest {
-        val geometry = ShapeGeometry(vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(1_866_025L, 1_500_000L)))
+        val geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_000_000L), Emu(1_000_000L)), PointEMU(Emu(1_866_025L), Emu(1_500_000L))))
         val line = ShapeElement(
             id = ElementId.generate(),
             bounds = geometry.calculateBounds(),
@@ -539,7 +539,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.move(Emu(2_000_000L), Emu(500_000L))
 
         val visible = controller.selectedElement.value!!.displayBoundsEmu()
-        assertEquals(RectEMU(6_547_300, 1_500_000, 7_547_300, 2_500_000), visible)
+        assertEquals(RectEMU(Emu(6_547_300), Emu(1_500_000), Emu(7_547_300), Emu(2_500_000)), visible)
     }
 
     @Test
@@ -553,11 +553,11 @@ class ElementTransformControllerTest : BaseTest() {
 
         // clamp 전 위치 left 8,000,000 → 7,000,000 : 아직 벽 밖 → 가시 left 6,547,300 유지(잉크 벽).
         controller.move(Emu(-1_000_000L), Emu(0L))
-        assertEquals(6_547_300L, controller.selectedElement.value!!.displayBoundsEmu().left)
+        assertEquals(Emu(6_547_300L), controller.selectedElement.value!!.displayBoundsEmu().left)
 
         // clamp 전 위치 left 6,000,000 : 페이지 안 → 잡은 지점 복귀.
         controller.move(Emu(-1_000_000L), Emu(0L))
-        assertEquals(6_000_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
+        assertEquals(Emu(6_000_000L), controller.selectedElement.value!!.displayBoundsEmu().left)
     }
 
     @Test
@@ -571,7 +571,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.move(Emu(100_000L), Emu(0L))
 
         assertEquals(
-            RectEMU(1_100_000, 1_000_000, 2_100_000, 2_000_000),
+            RectEMU(Emu(1_100_000), Emu(1_000_000), Emu(2_100_000), Emu(2_000_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -593,7 +593,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_547_300, 2_500_000),
+            RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_547_300), Emu(2_500_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -609,7 +609,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(100_000L), Emu(100_000L))
 
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_100_000, 2_100_000),
+            RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_100_000), Emu(2_100_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -618,11 +618,11 @@ class ElementTransformControllerTest : BaseTest() {
     fun `resize (LINE) — 끝점 핸들은 오른쪽 변에서 멈춘다`() = runTest {
         val line = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(6_000_000, 1_000_000, 7_000_000, 2_000_000),
+            bounds = RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_000_000), Emu(2_000_000)),
             zOrder = 0,
             shapeType = ShapeType.LINE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(6_000_000, 1_000_000), PointEMU(7_000_000, 2_000_000))
+                vertices = listOf(PointEMU(Emu(6_000_000), Emu(1_000_000)), PointEMU(Emu(7_000_000), Emu(2_000_000)))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -636,7 +636,7 @@ class ElementTransformControllerTest : BaseTest() {
 
         // 잉크 벽 — 기본 2pt ROUND cap 돌출 12,700.
         assertEquals(
-            PointEMU(7_547_300, 2_000_000),
+            PointEMU(Emu(7_547_300), Emu(2_000_000)),
             controller.selectedElement.value!!.geometry.vertices[1]
         )
     }
@@ -655,7 +655,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(0L))
 
         assertEquals(
-            RectEMU(5_060_000, 1_000_000, 7_560_000, 2_250_000),
+            RectEMU(Emu(5_060_000), Emu(1_000_000), Emu(7_560_000), Emu(2_250_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -680,8 +680,8 @@ class ElementTransformControllerTest : BaseTest() {
         controller.finishTransform()
 
         val committed = captured.captured.element.displayBoundsEmu()
-        assertEquals(7_547_300L, committed.right)
-        assertEquals(1_414_213L, committed.width)
+        assertEquals(Emu(7_547_300L), committed.right)
+        assertEquals(Emu(1_414_213L), committed.width)
         // ephemeral 도 커밋한 인스턴스로 갱신된다.
         assertSame(captured.captured.element, controller.selectedElement.value)
     }
@@ -704,7 +704,7 @@ class ElementTransformControllerTest : BaseTest() {
 
         assertSame(ephemeral, captured.captured.element)
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_547_300, 2_500_000),
+            RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_547_300), Emu(2_500_000)),
             captured.captured.element.displayBoundsEmu()
         )
     }
@@ -719,10 +719,10 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
 
         controller.move(Emu(500_000L), Emu(0L))
-        assertEquals(0L, controller.selectedElement.value!!.displayBoundsEmu().left)
+        assertEquals(Emu(0L), controller.selectedElement.value!!.displayBoundsEmu().left)
 
         controller.move(Emu(-2_500_000L), Emu(0L))
-        assertEquals(-1_440_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
+        assertEquals(Emu(-1_440_000L), controller.selectedElement.value!!.displayBoundsEmu().left)
     }
 
     @Test
@@ -741,7 +741,7 @@ class ElementTransformControllerTest : BaseTest() {
         // grab-base: 최종 ephemeral = grabSnapshot 에 total (100,100) 적용 = bounds (0,0,1100,1100).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
-        assertEquals(RectEMU(0, 0, 1100, 1100), ephemeral!!.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), ephemeral!!.bounds)
         assertEquals(ElementTransformMode.RESIZING, controller.mode.value)
     }
 
@@ -763,7 +763,7 @@ class ElementTransformControllerTest : BaseTest() {
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         // bounds 모서리 재산출(반대편 topLeft 고정) — scale 배율이 아니라 bounds 크기 변화.
-        assertEquals(RectEMU(0, 0, 1100, 1100), ephemeral!!.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), ephemeral!!.bounds)
         // scale identity 유지(크기 SSoT = bounds).
         assertEquals(1f, ephemeral.transform.scaleX, 1e-4f)
         assertEquals(1f, ephemeral.transform.scaleY, 1e-4f)
@@ -984,7 +984,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 정확 — 거리 0 이라 반경 값과 무관하게 hit.
-        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
+        val handle = controller.findHandleAt(PointEMU(Emu(1_000_000), Emu(1_000_000)), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L))
 
         assertEquals(HandlePosition.BOTTOM_RIGHT, handle)
     }
@@ -993,7 +993,7 @@ class ElementTransformControllerTest : BaseTest() {
     fun `findHandleAt — 선택 없음 시 null`() = runTest {
         val controller = newController(backgroundScope)
 
-        assertNull(controller.findHandleAt(PointEMU(1000, 1000), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L)))
+        assertNull(controller.findHandleAt(PointEMU(Emu(1000), Emu(1000)), hitRadiusEmu = Emu(137_160L), rotationHandleOffsetEmu = Emu(228_600L)))
     }
 
     @Test
@@ -1004,7 +1004,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 으로부터 거리 120,000 인 점.
-        val point = PointEMU(1_000_000 - 120_000, 1_000_000)
+        val point = PointEMU(Emu((1_000_000 - 120_000).toLong()), Emu(1_000_000))
 
         // 반경 100,000(거리 120,000 밖) 으로는 miss.
         assertNull(controller.findHandleAt(point, hitRadiusEmu = Emu(100_000L), rotationHandleOffsetEmu = Emu(228_600L)))
@@ -1027,9 +1027,9 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         // identity 변환 — inverseTransformPoint 가 point 그대로 반환, bounds.contains 직접 판정.
-        assertEquals(true, controller.containsBody(PointEMU(500, 500)))
+        assertEquals(true, controller.containsBody(PointEMU(Emu(500), Emu(500))))
         // 좌상단 경계는 포함(반열림 left/top 포함).
-        assertEquals(true, controller.containsBody(PointEMU(0, 0)))
+        assertEquals(true, controller.containsBody(PointEMU(Emu(0), Emu(0))))
     }
 
     @Test
@@ -1040,10 +1040,10 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
 
         // bounds 밖.
-        assertEquals(false, controller.containsBody(PointEMU(1500, 500)))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(1500), Emu(500))))
         // 우/하단 경계는 제외(반열림 right/bottom 제외) — RectEMU.contains 정합.
-        assertEquals(false, controller.containsBody(PointEMU(1000, 500)))
-        assertEquals(false, controller.containsBody(PointEMU(500, 1000)))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(1000), Emu(500))))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(500), Emu(1000))))
     }
 
     @Test
@@ -1053,10 +1053,10 @@ class ElementTransformControllerTest : BaseTest() {
         // 역변환 시 (800-300, 300-(-200)) = (500, 500) 으로 bounds (0,0,1000,1000) 내부 → true.
         val moved = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(1000L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(offsetX = Emu(300L), offsetY = Emu(-200L))
         )
@@ -1065,11 +1065,11 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(moved.id)
 
         // 가시 중심 (800, 300) → 역변환 (500, 500) → 내부 true.
-        assertEquals(true, controller.containsBody(PointEMU(800, 300)))
+        assertEquals(true, controller.containsBody(PointEMU(Emu(800), Emu(300))))
         // 원래 bounds 중심 (500, 500) 은 이동 후 가시 영역 밖 → 역변환 (200, 700) 도 내부지만
         // 가시 좌표계로는 element 가 (300,-200)~(1300,800) 로 이동했으므로 (500,500) 은 내부.
         // 명확한 외부: 가시 좌표 (1500, 300) → 역변환 (1200, 500) → x=1200 >= right(1000) → false.
-        assertEquals(false, controller.containsBody(PointEMU(1500, 300)))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(1500), Emu(300))))
     }
 
     @Test
@@ -1078,10 +1078,10 @@ class ElementTransformControllerTest : BaseTest() {
         // 가시 중심 (500, 500) 은 역변환 후에도 (500, 500) → bounds 내부 → true (회전 불변 점).
         val rotated = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(1000L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 90f)
         )
@@ -1089,7 +1089,7 @@ class ElementTransformControllerTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(rotated.id)
 
-        assertEquals(true, controller.containsBody(PointEMU(500, 500)))
+        assertEquals(true, controller.containsBody(PointEMU(Emu(500), Emu(500))))
     }
 
     @Test
@@ -1107,10 +1107,10 @@ class ElementTransformControllerTest : BaseTest() {
         // identity(false) ≠ rotation(true) 이므로 이 단정은 회전 무시 구현에서 실패한다(준-항진 아님).
         val rotatedRect = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0L, 0L, 1000L, 400L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(400L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 400L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(400L)))),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 90f)
         )
@@ -1119,19 +1119,19 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(rotatedRect.id)
 
         // 회전 반영 시 내부(true) — 회전 무시 구현이라면 false 가 나오는 점.
-        assertEquals(true, controller.containsBody(PointEMU(500, 600)))
+        assertEquals(true, controller.containsBody(PointEMU(Emu(500), Emu(600))))
 
         // 대칭 음성 가드: 같은 회전에서 가시 영역 밖 점(가로로 멀리, 세로 narrow 영역 밖)은 false.
         // 가시 점 (900, 200): invX = (200-200)+500 = 500, invY = -(900-500)+200 = -200
         //   → 역변환 (500,-200) → y=-200 < top(0) → 외부(false).
-        assertEquals(false, controller.containsBody(PointEMU(900, 200)))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(900), Emu(200))))
     }
 
     @Test
     fun `containsBody — 선택 없음 시 false`() = runTest {
         val controller = newController(backgroundScope)
 
-        assertEquals(false, controller.containsBody(PointEMU(500, 500)))
+        assertEquals(false, controller.containsBody(PointEMU(Emu(500), Emu(500))))
     }
 
     // ========================================
@@ -1317,10 +1317,10 @@ class ElementTransformControllerTest : BaseTest() {
     private fun shapeWithTransform(id: ElementId, transform: ElementTransform, origin: Long = 0L): ShapeElement =
         ShapeElement(
             id = id,
-            bounds = RectEMU(origin, origin, origin + 1000L, origin + 1000L),
+            bounds = RectEMU(Emu(origin), Emu(origin), Emu(origin + 1000L), Emu(origin + 1000L)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(origin, origin), PointEMU(origin + 1000L, origin + 1000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(origin), Emu(origin)), PointEMU(Emu(origin + 1000L), Emu(origin + 1000L)))),
             style = ShapeStyle.DEFAULT,
             transform = transform
         )
@@ -1330,13 +1330,13 @@ class ElementTransformControllerTest : BaseTest() {
         require(bottom > top)
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(left.toLong(), top.toLong()),
-                PointEMU(right.toLong(), bottom.toLong())
+                PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
             )
         )
         return ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = geometry,
@@ -1380,7 +1380,7 @@ class ElementTransformControllerTest : BaseTest() {
         require(bottom > top)
         return testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",

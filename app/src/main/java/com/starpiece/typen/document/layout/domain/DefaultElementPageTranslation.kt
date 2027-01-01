@@ -25,11 +25,11 @@ class DefaultElementPageTranslation : ElementPageTranslation {
         is StrokeElement -> element
         is ShapeElement -> {
             val shift = placement.translationInto(element.inkBoundsEmu(), page)
-            if (shift.x == 0L && shift.y == 0L) element else element.translated(Emu(shift.x), Emu(shift.y))
+            if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) element else element.translated(shift.x, shift.y)
         }
         is ImageElement -> {
             val shift = placement.translationInto(element.inkBoundsEmu(), page)
-            if (shift.x == 0L && shift.y == 0L) element else element.translated(Emu(shift.x), Emu(shift.y))
+            if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) element else element.translated(shift.x, shift.y)
         }
     }
 }

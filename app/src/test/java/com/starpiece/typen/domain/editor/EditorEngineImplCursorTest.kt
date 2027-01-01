@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.editor
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
@@ -55,7 +56,7 @@ class EditorEngineImplCursorTest {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val targetPageId = builder.permanentPageIds.first()
         val targetParagraphId = builder.paragraphIds.first()
-        val pointPageLocal = PointEMU(x = 250, y = 100)
+        val pointPageLocal = PointEMU(x = Emu(250), y = Emu(100))
         stubLayoutEngine.stubTextHitResult = TextHitResult(
             paragraphId = targetParagraphId,
             paragraphIndex = 0,
@@ -97,7 +98,7 @@ class EditorEngineImplCursorTest {
             builder.document,
             startCursor,
             Selection.collapsed(startCursor),
-            EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, PointEMU(x = 9999, y = 9999)))
+            EditorCommand.MoveCursor(CursorTarget.Coordinate(targetPageId, PointEMU(x = Emu(9999), y = Emu(9999))))
         )
 
         assertEquals(ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON), result.outcome)
@@ -133,7 +134,7 @@ class EditorEngineImplCursorTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = targetPageId,
-                    pointPageLocal = PointEMU(x = 200, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(200), y = Emu(100))
                 )
             )
         )
@@ -379,7 +380,7 @@ class EditorEngineImplCursorTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 400, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(400), y = Emu(100))
                 )
             )
         )
@@ -425,7 +426,7 @@ class EditorEngineImplCursorTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds[1],
-                    pointPageLocal = PointEMU(x = 100, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
                 )
             )
         )
@@ -462,7 +463,7 @@ class EditorEngineImplCursorTest {
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds.first(),
-                    pointPageLocal = PointEMU(x = 200, y = 100)
+                    pointPageLocal = PointEMU(x = Emu(200), y = Emu(100))
                 )
             )
         )

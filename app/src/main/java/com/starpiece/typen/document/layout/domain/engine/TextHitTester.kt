@@ -129,7 +129,7 @@ internal class TextHitTester(
         val contentArea = metrics.computeContentArea(page.pageSettings)
         //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
         // contentArea.width 를 narrow 없이 넘긴다.
-        val contentWidthEmu = Emu(contentArea.width)
+        val contentWidthEmu = contentArea.width
 
         // 3. 표시 슬라이스 질의 — 렌더 / hit-test / caret 공유 SSoT (ADR-0036). PermanentPage /
         // EphemeralPage 분기의 fit 경계 vs flowRange 산출은 computePageTextSlice 가 전담한다.
@@ -152,8 +152,8 @@ internal class TextHitTester(
         }
 
         // contentArea-local 좌표 (paragraph 위치 산출 기준)
-        val xInContent = Emu(pointPageLocal.x - contentArea.left)
-        val yInContent = Emu(pointPageLocal.y - contentArea.top)
+        val xInContent = pointPageLocal.x - contentArea.left
+        val yInContent = pointPageLocal.y - contentArea.top
 
         // 5. entries 순회 + Y hit 검출 (paragraph-level)
         for (entry in slice.entries) {
@@ -269,10 +269,10 @@ internal class TextHitTester(
         }
 
         return RectEMU(
-            left = contentArea.left + minLineLeft.value,
-            top = contentArea.top + minTopYInContent.value,
-            right = contentArea.left + maxLineRight.value,
-            bottom = contentArea.top + maxBottomYInContent.value
+            left = contentArea.left + minLineLeft,
+            top = contentArea.top + minTopYInContent,
+            right = contentArea.left + maxLineRight,
+            bottom = contentArea.top + maxBottomYInContent
         )
     }
 

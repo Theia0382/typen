@@ -125,10 +125,10 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     // offsetX = 80 × 12,700 = 1,016,000 EMU.
     private val shape = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(1_270_000L, 1_270_000L, 2_540_000L, 2_540_000L),
+        bounds = RectEMU(Emu(1_270_000L), Emu(1_270_000L), Emu(2_540_000L), Emu(2_540_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(1_270_000L, 1_270_000L), PointEMU(2_540_000L, 2_540_000L))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_270_000L), Emu(1_270_000L)), PointEMU(Emu(2_540_000L), Emu(2_540_000L)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
@@ -136,7 +136,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
     // 이미지 — px (100,300)~(300,450).
     private val image = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(1_270_000L, 3_810_000L, 3_810_000L, 5_715_000L),
+        bounds = RectEMU(Emu(1_270_000L), Emu(3_810_000L), Emu(3_810_000L), Emu(5_715_000L)),
         zOrder = 0,
         media = testMedia("media/img-test.png"),
         mimeType = "image/png",
@@ -146,7 +146,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
     // 이미지의 오른쪽 아래 crop 핸들을 (-40, -40) px 끈 crop rect — 오른쪽 · 아래 변이 40 × 12,700 = 508,000 EMU 씩
     // 안으로: right 3,810,000 − 508,000 = 3,302,000 · bottom 5,715,000 − 508,000 = 5,207,000.
-    private val cropDraggedBounds = RectEMU(1_270_000L, 3_810_000L, 3_302_000L, 5_207_000L)
+    private val cropDraggedBounds = RectEMU(Emu(1_270_000L), Emu(3_810_000L), Emu(3_302_000L), Emu(5_207_000L))
 
     private val pageId = PageId.generate()
 
@@ -224,7 +224,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         touch { cancel() }
 
         assertThat(h.images.selectedElement.value).isEqualTo(beforeDrag)
-        assertThat(h.images.selectedElement.value?.bounds).isEqualTo(RectEMU(1_270_000L, 3_810_000L, 3_810_000L, 5_715_000L))
+        assertThat(h.images.selectedElement.value?.bounds).isEqualTo(RectEMU(Emu(1_270_000L), Emu(3_810_000L), Emu(3_810_000L), Emu(5_715_000L)))
         assertThat(h.images.selectedElement.value?.style?.crop).isNull()
         assertThat(h.images.mode.value).isEqualTo(ElementTransformMode.CROPPING)
         assertThat(h.overlayCommits).isEmpty()
@@ -495,8 +495,8 @@ class SystemPointerCancelRoutingTest : BaseTest() {
             hitTestOverlay = { _, point, isCandidate ->
                 overlays.lastOrNull { element ->
                     isCandidate(element) &&
-                        point.x in element.bounds.left..element.bounds.right &&
-                        point.y in element.bounds.top..element.bounds.bottom
+                        point.x.value in element.bounds.left.value..element.bounds.right.value &&
+                        point.y.value in element.bounds.top.value..element.bounds.bottom.value
                 }
             }
         )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.residency
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
@@ -48,8 +49,8 @@ class EditorBodyVerificationTest {
     val temp = TemporaryFolder()
 
     private val serializer = testTypenSerializer()
-    private val pointsA = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
-    private val pointsB = listOf(StrokePoint(9_000, 100, 0.75f, 300), StrokePoint(9_500, 900, 0.5f, 308))
+    private val pointsA = listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 100), StrokePoint(Emu(1_300), Emu(2_600), 0.625f, 108))
+    private val pointsB = listOf(StrokePoint(Emu(9_000), Emu(100), 0.75f, 300), StrokePoint(Emu(9_500), Emu(900), 0.5f, 308))
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
 
     @Test
@@ -95,7 +96,7 @@ class EditorBodyVerificationTest {
         val bodies = MemoryBodyStore()
         val photo = BodyKey.newMedia(MediaFormat.JPEG).also { bodies.pin(it, MediaBody(MediaBytes(photoBytes))) }
         fun strokeOf(id: String, points: List<StrokePoint>): StrokeElement {
-            val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
+            val bounds = RectEMU(Emu(points.minOf { it.x.value }), Emu(points.minOf { it.y.value }), Emu(points.maxOf { it.x.value } + 1), Emu(points.maxOf { it.y.value } + 1))
             val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
             val key = BodyKey.newStroke()
             bodies.pin(key, body)
@@ -103,7 +104,7 @@ class EditorBodyVerificationTest {
         }
         val pageA = page(
             createPermanentPage("a"),
-            listOf(strokeOf("a", pointsA), ImageElement(ElementId("photo"), RectEMU(0, 0, 1_000, 1_000), 1, photo, "image/jpeg", ImageLod.Undecodable)),
+            listOf(strokeOf("a", pointsA), ImageElement(ElementId("photo"), RectEMU(Emu(0), Emu(0), Emu(1_000), Emu(1_000)), 1, photo, "image/jpeg", ImageLod.Undecodable)),
         )
         val pageB = page(createPermanentPage("b"), listOf(strokeOf("b", pointsB)))
         val document = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB))

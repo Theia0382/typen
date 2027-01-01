@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.library.thumbnail
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.assembly.RenderStackAssembler
 import com.starpiece.typen.core.rendering.testing.RecordingFormulaRenderer
@@ -112,7 +113,7 @@ class CanvasThumbnailGeneratorImageOutOfMemoryTest : BaseTest() {
     private fun documentWithImage(referenceKey: String): Document {
         val image = testImage(
             id = ElementId("image-thumb-oom"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             media = testMedia(referenceKey),
             mimeType = "image/png",

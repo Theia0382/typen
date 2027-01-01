@@ -384,10 +384,10 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
         val margins = PageMargins.DEFAULT_40MM
         val pageSize = PageSize.A4
         val bounds = RectEMU(
-            left = (margins.left + Emu(10_000L)).value,
-            top = (margins.top + Emu(10_000L)).value,
-            right = (pageSize.widthEmu - margins.right - Emu(10_000L)).value,
-            bottom = (pageSize.heightEmu - margins.bottom - Emu(10_000L)).value
+            left = (margins.left + Emu(10_000L)),
+            top = (margins.top + Emu(10_000L)),
+            right = (pageSize.widthEmu - margins.right - Emu(10_000L)),
+            bottom = (pageSize.heightEmu - margins.bottom - Emu(10_000L))
         )
         return ShapeElement(
             id = ElementId.generate(),

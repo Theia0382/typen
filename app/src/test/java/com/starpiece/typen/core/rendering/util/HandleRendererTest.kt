@@ -42,7 +42,7 @@ import com.starpiece.typen.document.Px
 @Config(manifest = Config.NONE)
 class HandleRendererTest : BaseTest() {
 
-    private val bounds = RectEMU(0L, 0L, 1_000_000L, 800_000L)
+    private val bounds = RectEMU(Emu(0L), Emu(0L), Emu(1_000_000L), Emu(800_000L))
     private val dpi = 160f
 
     /** 구 하드코딩 상수(HANDLE_RADIUS_PX=8 / HANDLE_STROKE_WIDTH_PX=2 / BOUNDS_BORDER_STROKE_WIDTH_PX=1.5)

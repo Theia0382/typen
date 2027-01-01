@@ -154,7 +154,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         // hit position: contentArea (1_000_000, 1_000_000) 안 paragraph 0 의 line 0.
         // MockSingleLineBreaker 의 lineHeight = 50,000 EMU.
         // contentArea.top = margins.top = 1,000,000 → page-local Y = 1,000,000 + 25,000 = 1,025,000.
-        val hitPoint = PointEMU(x = 1_001_000, y = 1_025_000)
+        val hitPoint = PointEMU(x = Emu(1_001_000), y = Emu(1_025_000))
         val result = engine.hitTestText(document, page.id, hitPoint)
 
         assertThat(result).isNotNull()
@@ -184,17 +184,17 @@ class LayoutEngineImplHitTestIntegrationTest {
         )
 
         // hit position: top margin 안 (Y < margins.top = 1,000,000) — -13 = A 정합.
-        val hitInTopMargin = PointEMU(x = 2_000_000, y = 500_000)
+        val hitInTopMargin = PointEMU(x = Emu(2_000_000), y = Emu(500_000))
         val resultTop = engine.hitTestText(document, page.id, hitInTopMargin)
         assertThat(resultTop).isNull()
 
         // hit position: left margin 안 (X < margins.left = 1,000,000) — -13 = A 정합.
-        val hitInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
+        val hitInLeftMargin = PointEMU(x = Emu(500_000), y = Emu(2_000_000))
         val resultLeft = engine.hitTestText(document, page.id, hitInLeftMargin)
         assertThat(resultLeft).isNull()
 
         // hit position: right margin 안 (X > pageSize.width - margins.right = 7,000,000).
-        val hitInRightMargin = PointEMU(x = 7_500_000, y = 2_000_000)
+        val hitInRightMargin = PointEMU(x = Emu(7_500_000), y = Emu(2_000_000))
         val resultRight = engine.hitTestText(document, page.id, hitInRightMargin)
         assertThat(resultRight).isNull()
     }
@@ -223,11 +223,11 @@ class LayoutEngineImplHitTestIntegrationTest {
         // 다양한 좌표에서 hitTestText 호출 — NotImplementedError throw 0 검증 ( 차단 해제).
         // hit / no-hit 결과 무관 — Throwable 가 발생하지 않음을 검증.
         val coordinates = listOf(
-            PointEMU(x = 0, y = 0),
-            PointEMU(x = 1_000, y = 25_000),  // hit
-            PointEMU(x = 5_000_000, y = 5_000_000),  // pageSize 안 — 빈 영역
-            PointEMU(x = 100_000_000, y = 100_000_000),  // pageSize 밖
-            PointEMU(x = -1, y = -1)  // 음수
+            PointEMU(x = Emu(0), y = Emu(0)),
+            PointEMU(x = Emu(1_000), y = Emu(25_000)),  // hit
+            PointEMU(x = Emu(5_000_000), y = Emu(5_000_000)),  // pageSize 안 — 빈 영역
+            PointEMU(x = Emu(100_000_000), y = Emu(100_000_000)),  // pageSize 밖
+            PointEMU(x = Emu(-1), y = Emu(-1))  // 음수
         )
 
         // 각 좌표에 대해 호출 — Throwable 미발생 + 결과는 null 또는 TextHitResult.
@@ -278,7 +278,7 @@ class LayoutEngineImplHitTestIntegrationTest {
 
         // hit position: EphemeralPage 안 paragraph 0 ("P2") 의 line 0 가운데 (Y = 25,000).
         // 첫 entry.paraIndex = 2 → TextHitResult.paragraphIndex = 2 (entry.paraIndex 보정).
-        val hitPoint = PointEMU(x = 1_000, y = 25_000)
+        val hitPoint = PointEMU(x = Emu(1_000), y = Emu(25_000))
         val result = engine.hitTestText(document, ephemeralPageId, hitPoint)
 
         assertThat(result).isNotNull()
@@ -306,7 +306,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         val result = anonymousEngine.hitTestText(
             document = document,
             pageId = PageId.generate(),
-            pointPageLocal = PointEMU(x = 100, y = 100)
+            pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
         )
         assertThat(result).isNull()
     }
@@ -372,7 +372,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         val result = anonymousEngine.hitTestOverlay(
             document = document,
             pageId = PageId.generate(),
-            pointPageLocal = PointEMU(x = 100, y = 100),
+            pointPageLocal = PointEMU(x = Emu(100), y = Emu(100)),
             isCandidate = { true }
         )
         assertThat(result).isNull()
@@ -395,7 +395,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         val resultEmpty = engine.hitTestText(
             document = emptyDocument,
             pageId = PageId.generate(),
-            pointPageLocal = PointEMU(x = 100, y = 100)
+            pointPageLocal = PointEMU(x = Emu(100), y = Emu(100))
         )
         assertThat(resultEmpty).isNull()  // page 미발견 — Throwable 미발생.
 
@@ -425,7 +425,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         val resultOrphan = engine.hitTestText(
             document = orphanDocument,
             pageId = orphanEphemeralId,
-            pointPageLocal = PointEMU(x = 1_000, y = 25_000)
+            pointPageLocal = PointEMU(x = Emu(1_000), y = Emu(25_000))
         )
         assertThat(resultOrphan).isNull()  // findParentPermanentPage null — Throwable 미발생.
     }
@@ -467,7 +467,7 @@ class LayoutEngineImplHitTestIntegrationTest {
 
         // contentArea.top = 1,000,000. 빈 paragraph 의 유일한 line height = 50,000 EMU
         // (MockSingleLineBreaker) — yInContent = 500,000 은 그 아래(순회가 자연 종료되는 지점).
-        val hitBelowLine = PointEMU(x = 2_000_000, y = 1_500_000)
+        val hitBelowLine = PointEMU(x = Emu(2_000_000), y = Emu(1_500_000))
         val result = engine.hitTestText(document, page.id, hitBelowLine)
 
         assertThat(result).isNotNull()
@@ -509,9 +509,9 @@ class LayoutEngineImplHitTestIntegrationTest {
         // contentArea.left = 1,000,000. xInContent = 2,000 — "Hello" segment(5,000 EMU) 안.
         val pageLocalX = 1_002_000L
         // 직접 탭 — 유일한 line 안(yInContent = 25,000 < lineHeight 50,000).
-        val directTapOnLastLine = PointEMU(x = pageLocalX, y = 1_025_000)
+        val directTapOnLastLine = PointEMU(x = Emu(pageLocalX), y = Emu(1_025_000))
         // clamp 대상 탭 — 그 line 아래(yInContent = 500,000, 순회가 자연 종료되는 지점).
-        val tapBelowLine = PointEMU(x = pageLocalX, y = 1_500_000)
+        val tapBelowLine = PointEMU(x = Emu(pageLocalX), y = Emu(1_500_000))
 
         val directResult = engine.hitTestText(document, page.id, directTapOnLastLine)
         val clampedResult = engine.hitTestText(document, page.id, tapBelowLine)
@@ -569,7 +569,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         )
 
         // 밴드(P2,P3) 표시 영역 아래 — 순회가 자연 종료되는 지점.
-        val hitBelowBand = PointEMU(x = 1_000, y = 500_000)
+        val hitBelowBand = PointEMU(x = Emu(1_000), y = Emu(500_000))
         val result = engine.hitTestText(document, ephemeralPageId, hitBelowBand)
 
         assertThat(result).isNotNull()
@@ -599,7 +599,7 @@ class LayoutEngineImplHitTestIntegrationTest {
 
         override fun computeContentArea(
             pageSettings: com.starpiece.typen.document.PageSettings
-        ): RectEMU = RectEMU(left = 0, top = 0, right = 0, bottom = 0)
+        ): RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0))
 
         override fun getLineLayout(
             document: Document,

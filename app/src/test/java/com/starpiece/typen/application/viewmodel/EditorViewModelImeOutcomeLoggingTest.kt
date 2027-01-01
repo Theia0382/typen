@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.TextHitResult
 import com.starpiece.typen.domain.editor.Cursor
 import com.starpiece.typen.domain.editor.CursorTarget
@@ -87,7 +88,7 @@ class EditorViewModelImeOutcomeLoggingTest {
 
  vm.dispatch(
  EditorCommand.MoveCursor(
- CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(0L, 0L))
+ CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
  )
  )
  vm.dispatch(EditorCommand.DeleteBackward)
@@ -180,7 +181,7 @@ class EditorViewModelImeOutcomeLoggingTest {
 
  vm.dispatch(
  EditorCommand.MoveCursor(
- CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(0L, 0L))
+ CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
  )
  )
 
@@ -223,7 +224,7 @@ class EditorViewModelImeOutcomeLoggingTest {
 
  vm.dispatch(
  EditorCommand.MoveCursor(
- CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(0L, 0L))
+ CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
  )
  )
 

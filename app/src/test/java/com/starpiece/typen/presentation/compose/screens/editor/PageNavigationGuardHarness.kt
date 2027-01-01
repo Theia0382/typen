@@ -208,10 +208,10 @@ internal object PageNavigationGuardHarness {
         val rightPx = 250L
         val bottomPx = 350L
         val bounds = RectEMU(
-            left = leftPx * EMU_PER_PX,
-            top = topPx * EMU_PER_PX,
-            right = rightPx * EMU_PER_PX,
-            bottom = bottomPx * EMU_PER_PX
+            left = Emu(leftPx * EMU_PER_PX),
+            top = Emu(topPx * EMU_PER_PX),
+            right = Emu(rightPx * EMU_PER_PX),
+            bottom = Emu(bottomPx * EMU_PER_PX)
         )
         val shape = ShapeElement(
             id = shapeId,
@@ -256,10 +256,10 @@ internal object PageNavigationGuardHarness {
         val image = testImage(
             id = imageId,
             bounds = RectEMU(
-                left = leftPx * EMU_PER_PX,
-                top = topPx * EMU_PER_PX,
-                right = rightPx * EMU_PER_PX,
-                bottom = bottomPx * EMU_PER_PX
+                left = Emu(leftPx * EMU_PER_PX),
+                top = Emu(topPx * EMU_PER_PX),
+                right = Emu(rightPx * EMU_PER_PX),
+                bottom = Emu(bottomPx * EMU_PER_PX)
             ),
             zOrder = 0,
             media = testMedia("media/ime-session-trigger-guard.png"),

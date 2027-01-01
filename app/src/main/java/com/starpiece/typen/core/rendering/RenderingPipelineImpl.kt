@@ -81,7 +81,7 @@ class RenderingPipelineImpl(
         viewportPages.forEach { viewport ->
             val origin = viewport.pageOriginContentPx
             canvas.save()
-            canvas.translate(origin.x, origin.y)
+            canvas.translate(origin.x.value, origin.y.value)
             pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
             canvas.restore()
         }

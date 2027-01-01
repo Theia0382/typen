@@ -77,15 +77,15 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     /** 세션 base(committed) — off-center crop. bounds px (16,16,96,96), 중심 (56,56), offset 0. */
     private val crop0 = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
-    private val bounds0 = RectEMU(91_440L, 91_440L, 548_640L, 548_640L)
+    private val bounds0 = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L))
 
     /** 세션 1 crop drag 종착 — bounds px (16,16,64,64), 중심 (40,40). source rect → F. */
     private val crop1 = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f)
-    private val bounds1 = RectEMU(91_440L, 91_440L, 365_760L, 365_760L)
+    private val bounds1 = RectEMU(Emu(91_440L), Emu(91_440L), Emu(365_760L), Emu(365_760L))
 
     /** 세션 2 crop drag 종착 — bounds px (48,48,80,80), 중심 (64,64). source rect → F. */
     private val crop2 = ImageCrop(0.3f, 0.3f, 0.5f, 0.5f)
-    private val bounds2 = RectEMU(274_320L, 274_320L, 457_200L, 457_200L)
+    private val bounds2 = RectEMU(Emu(274_320L), Emu(274_320L), Emu(457_200L), Emu(457_200L))
 
     /** 독립 손계산 리터럴 — 본체(source rect F) pixel 4 코너 (0,0,160,160). */
     private val fCornersPixel = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)
@@ -187,18 +187,18 @@ class ImageCropMultiSessionNoDriftTest : BaseTest() {
 
     @Test
     fun `pre-condition — base + 두 세션 crop rect 가 동일 source rect F 를 낳는다`() {
-        val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
+        val expectedF = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
         val pairs = listOf(bounds0 to crop0, bounds1 to crop1, bounds2 to crop2)
         for ((b, cr) in pairs) {
             val s = DefaultImageCropGeometry().sourcePlacement(b, cr)
             val f = RectEMU(
-                s.origin.x.toLong(), s.origin.y.toLong(),
-                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+                Emu(s.origin.x.toLong()), Emu(s.origin.y.toLong()),
+                Emu((s.origin.x + s.xAxis.x).toLong()), Emu((s.origin.y + s.yAxis.y).toLong())
             )
-            assertTrue("F.left≈0 actual=${f.left}", kotlin.math.abs(f.left - expectedF.left) <= 4L)
-            assertTrue("F.top≈0 actual=${f.top}", kotlin.math.abs(f.top - expectedF.top) <= 4L)
-            assertTrue("F.right≈914400 actual=${f.right}", kotlin.math.abs(f.right - expectedF.right) <= 4L)
-            assertTrue("F.bottom≈914400 actual=${f.bottom}", kotlin.math.abs(f.bottom - expectedF.bottom) <= 4L)
+            assertTrue("F.left≈0 actual=${f.left}", kotlin.math.abs((f.left - expectedF.left).value) <= 4L)
+            assertTrue("F.top≈0 actual=${f.top}", kotlin.math.abs((f.top - expectedF.top).value) <= 4L)
+            assertTrue("F.right≈914400 actual=${f.right}", kotlin.math.abs((f.right - expectedF.right).value) <= 4L)
+            assertTrue("F.bottom≈914400 actual=${f.bottom}", kotlin.math.abs((f.bottom - expectedF.bottom).value) <= 4L)
         }
     }
 

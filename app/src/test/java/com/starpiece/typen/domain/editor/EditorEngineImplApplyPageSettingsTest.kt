@@ -403,7 +403,7 @@ class EditorEngineImplApplyPageSettingsTest {
         val overlays = (result.document.findPage(pageId) as PermanentPage).overlays
         // 잉크(기본 2pt 돌출 12,700)가 새 오른쪽 변 7,560,000 에 닿는다 → 표시 right 7,547,300.
         assertEquals(
-            RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L),
+            RectEMU(Emu(6_547_300L), Emu(1_000_000L), Emu(7_547_300L), Emu(2_000_000L)),
             overlays.single { it.id == shape.id }.displayBoundsEmu()
         )
         assertSame(image, overlays.single { it.id == image.id })
@@ -424,7 +424,7 @@ class EditorEngineImplApplyPageSettingsTest {
         val moved = (result.document.findPage(pageId) as PermanentPage).overlays.single()
         // 잉크(기본 2pt 돌출 12,700)가 가로 높이 7,560,000 에 닿는다 → 표시 bottom 7,547,300.
         assertEquals(
-            RectEMU(1_000_000L, 6_547_300L, 2_000_000L, 7_547_300L),
+            RectEMU(Emu(1_000_000L), Emu(6_547_300L), Emu(2_000_000L), Emu(7_547_300L)),
             moved.displayBoundsEmu()
         )
     }
@@ -461,7 +461,7 @@ class EditorEngineImplApplyPageSettingsTest {
             EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4, PageMargins.DEFAULT_40MM))
         )
         assertEquals(
-            7_547_300L, // 잉크(기본 2pt 돌출 12,700)가 오른쪽 변에 닿는다
+            Emu(7_547_300L), // 잉크(기본 2pt 돌출 12,700)가 오른쪽 변에 닿는다
             (applied.document.findPage(pageId) as PermanentPage).overlays.single().displayBoundsEmu().right
         )
 
@@ -495,16 +495,16 @@ class EditorEngineImplApplyPageSettingsTest {
 
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = StackingTier.GRAPHICS.zOrder,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         transform = ElementTransform.IDENTITY
     )
 
     private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = StackingTier.GRAPHICS.zOrder,
         media = testMedia("media/fixture.png"),
         mimeType = "image/png"
@@ -512,14 +512,14 @@ class EditorEngineImplApplyPageSettingsTest {
 
     private fun strokeAt(left: Long, top: Long, right: Long, bottom: Long): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = StackingTier.HANDWRITING.zOrder,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 1f,
         points = listOf(
-            StrokePoint(x = left, y = top, pressure = 1f, timestamp = 0L),
-            StrokePoint(x = right, y = bottom, pressure = 1f, timestamp = 1L)
+            StrokePoint(x = Emu(left), y = Emu(top), pressure = 1f, timestamp = 0L),
+            StrokePoint(x = Emu(right), y = Emu(bottom), pressure = 1f, timestamp = 1L)
         )
     )
 }

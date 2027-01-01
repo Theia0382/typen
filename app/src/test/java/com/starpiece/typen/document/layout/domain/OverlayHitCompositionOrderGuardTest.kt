@@ -104,22 +104,22 @@ class OverlayHitCompositionOrderGuardTest {
 
     @Test
     fun `G-S2-1 동률 zOrder 0 인 도형 두 개가 겹치면 리스트 마지막 원소가 hit 된다`() {
-        val bounds = RectEMU(left = 100, top = 100, right = 500, bottom = 500)
+        val bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(500), bottom = Emu(500))
         val a = shape(bounds = bounds, zOrder = 0)
         val b = shape(bounds = bounds, zOrder = 0)
 
-        val result = hit(listOf(a, b), PointEMU(x = 300, y = 300))
+        val result = hit(listOf(a, b), PointEMU(x = Emu(300), y = Emu(300)))
 
         assertThat(result).isSameInstanceAs(b)
     }
 
     @Test
     fun `G-S2-2 동률 zOrder 0 인 도형과 이미지가 겹치면 리스트 마지막(이미지) 이 hit 된다`() {
-        val bounds = RectEMU(left = 100, top = 100, right = 500, bottom = 500)
+        val bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(500), bottom = Emu(500))
         val s = shape(bounds = bounds, zOrder = 0)
         val i = image(bounds = bounds, zOrder = 0)
 
-        val result = hit(listOf(s, i), PointEMU(x = 300, y = 300))
+        val result = hit(listOf(s, i), PointEMU(x = Emu(300), y = Emu(300)))
 
         assertThat(result).isSameInstanceAs(i)
     }

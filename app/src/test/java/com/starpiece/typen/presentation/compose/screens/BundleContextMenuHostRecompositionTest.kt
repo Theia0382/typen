@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.element.BundleSelection
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -38,7 +39,7 @@ class BundleContextMenuHostRecompositionTest : BaseTest() {
 
     private val page = PageId("p")
     private val menuRequest = MutableStateFlow(false)
-    private val bounds = MutableStateFlow<RectEMU?>(RectEMU(0L, 0L, 10_000L, 10_000L))
+    private val bounds = MutableStateFlow<RectEMU?>(RectEMU(Emu(0L), Emu(0L), Emu(10_000L), Emu(10_000L)))
     private var menuRequestReads = 0
     private val lasso = mockk<LassoSelectionController>(relaxed = true).also {
         every { it.menuRequest } answers { menuRequestReads++; menuRequest }
@@ -64,7 +65,7 @@ class BundleContextMenuHostRecompositionTest : BaseTest() {
 
     private fun moveBoundsTenTimes() {
         repeat(10) { i ->
-            bounds.value = RectEMU(1_000L * (i + 1), 0L, 10_000L + 1_000L * (i + 1), 10_000L)
+            bounds.value = RectEMU(Emu(1_000L * (i + 1)), Emu(0L), Emu(10_000L + 1_000L * (i + 1)), Emu(10_000L))
             composeRule.waitForIdle()
         }
     }

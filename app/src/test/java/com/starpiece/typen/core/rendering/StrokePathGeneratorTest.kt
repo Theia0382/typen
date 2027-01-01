@@ -81,16 +81,16 @@ class StrokePathGeneratorTest : BaseTest() {
         // I-PE1: bounds.width / height > 0 — 빈 / 단일 point 의 경우 RectEMU(0,0,1,1) 로 minimal
         // 1 EMU padding (StrokePathGenerator 의 generateOutlinePath 는 bounds 가 아닌 points 기반
         // 산출 — bounds 는 invariant 만 만족하면 됨).
-        val xs = points.map { it.x }
-        val ys = points.map { it.y }
+        val xs = points.map { it.x.value }
+        val ys = points.map { it.y.value }
         val bounds = if (points.isEmpty()) {
-            RectEMU(left = 0L, top = 0L, right = 1L, bottom = 1L)
+            RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1L), bottom = Emu(1L))
         } else {
             RectEMU(
-                left = xs.min(),
-                top = ys.min(),
-                right = (xs.max() + 1L).coerceAtLeast(xs.min() + 1L),
-                bottom = (ys.max() + 1L).coerceAtLeast(ys.min() + 1L)
+                left = Emu(xs.min()),
+                top = Emu(ys.min()),
+                right = Emu((xs.max() + 1L).coerceAtLeast(xs.min() + 1L)),
+                bottom = Emu((ys.max() + 1L).coerceAtLeast(ys.min() + 1L))
             )
         }
         return testStroke(
@@ -117,7 +117,7 @@ class StrokePathGeneratorTest : BaseTest() {
     private fun pointFromPixel(pixelX: Float, pixelY: Float, pressure: Float = 0.5f): StrokePoint {
         val emuX = Px(pixelX).toEmu(testDpi).value
         val emuY = Px(pixelY).toEmu(testDpi).value
-        return StrokePoint(x = emuX, y = emuY, pressure = pressure)
+        return StrokePoint(x = Emu(emuX), y = Emu(emuY), pressure = pressure)
     }
 
     /**
@@ -242,10 +242,10 @@ class StrokePathGeneratorTest : BaseTest() {
         val emuY2 = Px(200f).toEmu(testDpi).value
 
         val duplicatePoints = listOf(
-            StrokePoint(x = emuX, y = emuY, pressure = 0.5f),
-            StrokePoint(x = emuX, y = emuY, pressure = 0.6f),
-            StrokePoint(x = emuX, y = emuY, pressure = 0.7f),
-            StrokePoint(x = emuX2, y = emuY2, pressure = 0.8f)
+            StrokePoint(x = Emu(emuX), y = Emu(emuY), pressure = 0.5f),
+            StrokePoint(x = Emu(emuX), y = Emu(emuY), pressure = 0.6f),
+            StrokePoint(x = Emu(emuX), y = Emu(emuY), pressure = 0.7f),
+            StrokePoint(x = Emu(emuX2), y = Emu(emuY2), pressure = 0.8f)
         )
         val stroke = createStroke(points = duplicatePoints)
 
@@ -850,8 +850,8 @@ class StrokePathGeneratorTest : BaseTest() {
         val boundaryY2: Long = boundaryY1 + 1_000_000_000L
 
         val boundaryPoints = listOf(
-            StrokePoint(x = boundaryX1, y = boundaryY1, pressure = 0.5f, timestamp = 1_000L),
-            StrokePoint(x = boundaryX2, y = boundaryY2, pressure = 0.7f, timestamp = 1_100L)
+            StrokePoint(x = Emu(boundaryX1), y = Emu(boundaryY1), pressure = 0.5f, timestamp = 1_000L),
+            StrokePoint(x = Emu(boundaryX2), y = Emu(boundaryY2), pressure = 0.7f, timestamp = 1_100L)
         )
         val stroke = createStroke(points = boundaryPoints, baseWidth = 2.0f)
 
@@ -927,7 +927,7 @@ class StrokePathGeneratorTest : BaseTest() {
         // 원점 x 5,000,000 + 상대 x 123,457 = 절대 5,123,457 EMU, 160 dpi.
         // 오라클: Float(5,123,457) × (160f / 914,400f) 를 IEEE float32 로 손 계산한 값의 비트 = 1147150219 (896.49286f).
         // 원점 · 상대를 따로 변환해 더하면 비트 1147150220 (896.4929f) 이 된다 — 아래 전제 단언이 두 값이 다름을 먼저 본다.
-        val origin = PointEMU(5_000_000L, 1_000_000L)
+        val origin = PointEMU(Emu(5_000_000L), Emu(1_000_000L))
         val separatelyConverted = Emu(5_000_000L).toPx(testDpi).value + Emu(123_457L).toPx(testDpi).value
         assertWithMessage("전제: 따로 변환해 더한 값이 오라클과 달라야 이 테스트가 덧셈 위치를 가른다")
             .that(separatelyConverted.toRawBits()).isNotEqualTo(1147150219)
@@ -935,8 +935,8 @@ class StrokePathGeneratorTest : BaseTest() {
         // 수평 획 — 법선이 세로라 바깥선 점의 x 가 중심선 x 와 같다.
         val body = StrokeBody(
             listOf(
-                StrokePoint(x = 123_457L, y = 0L, pressure = 0.5f, timestamp = 0L),
-                StrokePoint(x = 623_457L, y = 0L, pressure = 0.5f, timestamp = 8L),
+                StrokePoint(x = Emu(123_457L), y = Emu(0L), pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = Emu(623_457L), y = Emu(0L), pressure = 0.5f, timestamp = 8L),
             )
         )
         val (left, right) = generator.generateOutlinePoints(body.pointSource(origin), PenType.PEN, Pt(2.0f))

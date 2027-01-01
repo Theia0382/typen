@@ -77,13 +77,13 @@ internal fun drawPlacementGhost(
     val bounds = ghostElement.bounds
     val saveCount = canvas.save()
     try {
-        canvas.translate(ghostPageOriginContentPx.x, ghostPageOriginContentPx.y)
+        canvas.translate(ghostPageOriginContentPx.x.value, ghostPageOriginContentPx.y.value)
         // 오프스크린 범위를 고스트 사각형으로 한정한다 — 전체 캔버스 크기의 레이어를 만들지 않는다.
         canvas.saveLayerAlpha(
-            Emu(bounds.left).toPx(dpi).value,
-            Emu(bounds.top).toPx(dpi).value,
-            Emu(bounds.right).toPx(dpi).value,
-            Emu(bounds.bottom).toPx(dpi).value,
+            bounds.left.toPx(dpi).value,
+            bounds.top.toPx(dpi).value,
+            bounds.right.toPx(dpi).value,
+            bounds.bottom.toPx(dpi).value,
             (PLACEMENT_GHOST_ALPHA * 255).roundToInt()
         )
         imageRenderer.render(canvas, ghostElement, mediaContext)

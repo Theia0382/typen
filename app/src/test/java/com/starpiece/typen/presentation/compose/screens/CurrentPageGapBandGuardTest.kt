@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -84,7 +85,7 @@ class CurrentPageGapBandGuardTest : BaseTest() {
                 viewportSize: IntSize,
                 dpi: Float,
                 anchor: ViewportAnchor?
-            ): TransformState = TransformState(scale = 1f, offsetX = 0f, offsetY = centerContentY - 125f)
+            ): TransformState = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(centerContentY - 125f))
         }
         val recorded = mutableListOf<PageId>()
 

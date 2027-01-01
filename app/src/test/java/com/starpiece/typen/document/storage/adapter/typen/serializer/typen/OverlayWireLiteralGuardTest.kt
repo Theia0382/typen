@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.domain.testing.TestBodies
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
@@ -40,28 +41,28 @@ class OverlayWireLiteralGuardTest {
 
     private fun penStroke(): StrokeElement = testStroke(
         id = ElementId("stroke-pen"),
-        bounds = RectEMU(left = 100, top = 200, right = 1100, bottom = 700),
+        bounds = RectEMU(left = Emu(100), top = Emu(200), right = Emu(1100), bottom = Emu(700)),
         zOrder = 1,
         penType = PenType.PEN,
         color = -16777216,
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 100, y = 200, pressure = 0.5f, timestamp = 10L),
-            StrokePoint(x = 1100, y = 700, pressure = 0.25f, timestamp = 18L),
+            StrokePoint(x = Emu(100), y = Emu(200), pressure = 0.5f, timestamp = 10L),
+            StrokePoint(x = Emu(1100), y = Emu(700), pressure = 0.25f, timestamp = 18L),
         ),
     )
 
     private fun pressureStroke(): StrokeElement = testStroke(
         id = ElementId("stroke-pressure"),
-        bounds = RectEMU(left = 3_000_000_000, top = 40, right = 3_000_000_900, bottom = 90),
+        bounds = RectEMU(left = Emu(3_000_000_000), top = Emu(40), right = Emu(3_000_000_900), bottom = Emu(90)),
         zOrder = 1,
         penType = PenType.PRESSURE_PEN,
         color = 255,
         baseWidth = 1.5f,
         points = listOf(
-            StrokePoint(x = 3_000_000_000, y = 90, pressure = 1.0f, timestamp = 0L),
-            StrokePoint(x = 3_000_000_450, y = 40, pressure = 0.125f, timestamp = 8L),
-            StrokePoint(x = 3_000_000_900, y = 65, pressure = 0.0f, timestamp = 16L),
+            StrokePoint(x = Emu(3_000_000_000), y = Emu(90), pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = Emu(3_000_000_450), y = Emu(40), pressure = 0.125f, timestamp = 8L),
+            StrokePoint(x = Emu(3_000_000_900), y = Emu(65), pressure = 0.0f, timestamp = 16L),
         ),
     )
 
@@ -89,10 +90,10 @@ class OverlayWireLiteralGuardTest {
 
     private fun rectangle(): ShapeElement = ShapeElement(
         id = ElementId("shape-wire"),
-        bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 500),
+        bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(500)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(1000, 500))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(500)))),
     )
 
     private val rectangleLiteral =
@@ -151,7 +152,7 @@ class OverlayWireLiteralGuardTest {
     fun `문서의 overlays 배열은 각 element 리터럴을 순서대로 담고 읽어 다시 쓰면 같은 바이트다`() {
         val image = testImage(
             id = ElementId("image-wire"),
-            bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
+            bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(5000), bottom = Emu(4000)),
             zOrder = 0,
             media = testMedia("media/img-wire.png"),
             mimeType = "image/png",
@@ -171,8 +172,8 @@ class OverlayWireLiteralGuardTest {
     fun `읽은 획의 원본은 원점 기준 상대 점이고 다시 쓰면 절대 점이 돌아온다`() {
         val decoded = testOverlayReadJson().decodeFromString(PageElementSerializer, pressureStrokeLiteral) as StrokeElement
 
-        assertThat(decoded.origin.x).isEqualTo(3_000_000_000L)
-        assertThat(TestBodies.store.peek(decoded.body)!!.points.map { it.x to it.y })
+        assertThat(decoded.origin.x).isEqualTo(Emu(3_000_000_000L))
+        assertThat(TestBodies.store.peek(decoded.body)!!.points.map { it.x.value to it.y.value })
             .containsExactly(0L to 50L, 450L to 0L, 900L to 25L).inOrder()
         assertThat(testOverlayWriteJson().encodeToString(PageElementSerializer, decoded)).isEqualTo(pressureStrokeLiteral)
     }
@@ -199,7 +200,7 @@ class OverlayWireLiteralGuardTest {
 
         val decoded = testOverlayReadJson().decodeFromString(PageElementSerializer, atLimit) as StrokeElement
 
-        assertThat(decoded.lod.x(1)).isEqualTo(Int.MAX_VALUE)
+        assertThat(decoded.lod.x(1)).isEqualTo(Emu((Int.MAX_VALUE).toLong()))
     }
 
     @Test
@@ -231,7 +232,7 @@ class OverlayWireLiteralGuardTest {
         val image = read.decodeFromString(PageElementSerializer, imageWithUnknown) as ImageElement
 
         assertThat(TestBodies.store.peek(stroke.body)!!.points.single())
-            .isEqualTo(StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L))
+            .isEqualTo(StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 0L))
         assertThat(image.body.raw).isEqualTo("media/img-future.png")
     }
 

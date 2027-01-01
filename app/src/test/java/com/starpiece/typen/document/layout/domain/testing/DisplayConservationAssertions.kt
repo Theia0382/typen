@@ -80,7 +80,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
         val lineLayout = layoutEngine.getLineLayout(
             document = document,
             paragraphId = paragraph.id,
-            contentWidthEmu = Emu(contentWidthEmu)
+            contentWidthEmu = contentWidthEmu
         )
         assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
             .that(lineLayout).isNotNull()
@@ -121,7 +121,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
         val parentParagraphLayout = layoutEngine.getLineLayout(
             document = document,
             paragraphId = parent.flow.paragraphs[pP].id,
-            contentWidthEmu = Emu(contentWidthEmu)
+            contentWidthEmu = contentWidthEmu
         )
         assertWithMessage("paraIndex=$pP 의 line layout 이 null 을 반환했다")
             .that(parentParagraphLayout).isNotNull()
@@ -138,7 +138,7 @@ fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Document, pa
             val betweenLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = parent.flow.paragraphs[betweenIndex].id,
-                contentWidthEmu = Emu(contentWidthEmu)
+                contentWidthEmu = contentWidthEmu
             )
             assertWithMessage("paraIndex=$betweenIndex 의 line layout 이 null 을 반환했다")
                 .that(betweenLayout).isNotNull()

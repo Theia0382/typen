@@ -491,7 +491,7 @@ class CollapsedFormatPendingIntegrationTest {
         // resolveCaretPosition stub 설정 (paragraph break 후 cursor relocation 용)
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = builder.permanentPageIds.first(),
-            rect = RectEMU(left = 0, top = 0, right = 100, bottom = 200),
+            rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(200)),
             baselineOffsetEmu = Emu(100)
         )
 

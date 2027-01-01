@@ -85,10 +85,10 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
 
     /** A4 PageSettings 기본 contentArea (margins 적용 후) — [DefaultPageRendererTest] 리터럴 재사용. */
     private val contentArea = RectEMU(
-        left = 1_440_000,
-        top = 1_440_000,
-        right = 7_560_000 - 1_440_000,
-        bottom = 10_692_000 - 1_440_000
+        left = Emu(1_440_000),
+        top = Emu(1_440_000),
+        right = Emu((7_560_000 - 1_440_000).toLong()),
+        bottom = Emu((10_692_000 - 1_440_000).toLong())
     )
 
     @Before
@@ -158,13 +158,13 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
         // fit 문단 — contentArea 높이를 정확히 채워 그 다음 문단은 한 줄도 못 들어가게 한다.
-        stubSingleLineLayout(fitParaId, totalHeight = contentArea.height)
+        stubSingleLineLayout(fitParaId, totalHeight = contentArea.height.value)
         stubSingleLineLayout(overFitParaId, totalHeight = 360_000L)
         // slice: fit 문단 1개만 포함 — over-fit 문단은 도메인 fit 이 아예 entries 에 싣지 않는다.
         stubSlice(
             page,
             page,
-            listOf(ParagraphSliceEntry(0, fitParaId, 0..0, topYInContent = Emu(0L), partialHeight = Emu(contentArea.height)))
+            listOf(ParagraphSliceEntry(0, fitParaId, 0..0, topYInContent = Emu(0L), partialHeight = contentArea.height))
         )
         val mediaContext = makeMediaContext()
 
@@ -253,7 +253,7 @@ class DefaultPageRendererStraddleClipGuardTest : BaseTest() {
             )
         }
         assertThat(pointSlots).hasSize(1)
-        assertThat(pointSlots[0].y).isEqualTo(1_800_000L)
+        assertThat(pointSlots[0].y).isEqualTo(Emu(1_800_000L))
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.assembly
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.RenderTarget
@@ -117,7 +118,7 @@ class RenderStackAssemblerTest : BaseTest() {
         val media = testMedia("media/render-stack-assembler-cache.png")
         val image = testImage(
             id = ElementId("image-render-stack-assembler"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             media = media,
             mimeType = "image/png",

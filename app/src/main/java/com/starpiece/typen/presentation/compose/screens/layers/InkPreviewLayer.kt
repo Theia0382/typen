@@ -317,7 +317,7 @@ internal fun drawInkPreviewContent(
     //   구간을 잘라낸다(그리는 동안·committed 동일 — owner page 밖 좌표는 stroke 에 그대로 남지만
     //   표시만 잘린다). 단일 Path drawPath — segment 분리 0.
     canvas.save()
-    canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
+    canvas.translate(ownerPageOriginContentPx.x.value, ownerPageOriginContentPx.y.value)
     canvas.clipRect(ownerPageClipPx)
     canvas.drawPath(path, reusablePaint)
     canvas.restore()
@@ -358,13 +358,13 @@ internal fun drawEraserCursorContent(
     reusablePaint.reset()
     reusablePaint.isAntiAlias = true
     reusablePaint.style = android.graphics.Paint.Style.STROKE
-    reusablePaint.strokeWidth = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX
+    reusablePaint.strokeWidth = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX.value
     reusablePaint.color = EraserCursorDefaults.COLOR.toArgb()
     reusablePaint.alpha = (EraserCursorDefaults.ALPHA * MAX_ALPHA_255).toInt()
 
     canvas.drawCircle(
-        centerPx.x,
-        centerPx.y,
+        centerPx.x.value,
+        centerPx.y.value,
         radiusPx,
         reusablePaint
     )

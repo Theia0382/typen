@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.document.FormulaDisplay
 import com.starpiece.typen.document.FormulaLayout
@@ -168,7 +169,7 @@ class FormulaDeviceHarnessTest {
                         val placeable = measurable.measure(Constraints.fixed(boxPx, boxPx))
                         layout(placeable.width, placeable.height) {
                             layer.applyContentTransform(
-                                GraphicsLayerSpec(scale, 0f, 0f, boxPx.toFloat(), boxPx.toFloat(), 0f, 0f, 0f, 0f)
+                                GraphicsLayerSpec(scale, Px(0f), Px(0f), Px(boxPx.toFloat()), Px(boxPx.toFloat()), Px(0f), Px(0f), Px(0f), Px(0f))
                             )
                             placeable.placeWithLayer(0, 0, layer)
                         }
@@ -183,7 +184,7 @@ class FormulaDeviceHarnessTest {
                                 if (bottomPx <= boxPx && rightPx <= boxPx) {
                                     renderer.render(
                                         canvas.nativeCanvas, l,
-                                        Emu(x).toPx(dpi).value, Emu(baseline).toPx(dpi).value,
+                                        Px(Emu(x).toPx(dpi).value), Px(Emu(baseline).toPx(dpi).value),
                                         runColor, media,
                                     )
                                 }
@@ -217,7 +218,7 @@ class FormulaDeviceHarnessTest {
         layouts.forEachIndexed { i, l ->
             val (x, baseline) = places[i]
             renderer.render(
-                page.canvas, l, Emu(x).toPx(dpi).value, Emu(baseline).toPx(dpi).value, runColor, media,
+                page.canvas, l, Px(Emu(x).toPx(dpi).value), Px(Emu(baseline).toPx(dpi).value), runColor, media,
             )
         }
         document.finishPage(page)

@@ -1,6 +1,6 @@
 package com.starpiece.typen.viewport
 
-import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.PointEMU
 
 /**
@@ -24,7 +24,7 @@ import com.starpiece.typen.document.PointEMU
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val position = PointPx(x = 160f, y = 80f)
+ * val position = PointPx(x = Px(160f), y = Px(80f))
  *
  * // core/rendering 을 쓰는 코드 (extension import 후 변환)
  * val androidPoint: PointF = position.toAndroidPointF()
@@ -34,14 +34,14 @@ import com.starpiece.typen.document.PointEMU
  * @property y Y 좌표 (픽셀)
  */
 data class PointPx(
-    val x: Float,
-    val y: Float
+    val x: Px,
+    val y: Px
 ) {
     companion object {
         /**
          * 원점 (0, 0)
          */
-        val ORIGIN = PointPx(0f, 0f)
+        val ORIGIN = PointPx(Px(0f), Px(0f))
 
         /**
          * page-local EMU 점을 그 page 의 content px 원점 위의 점으로 놓는다 — page-local → content px
@@ -68,8 +68,8 @@ data class PointPx(
          */
         fun fromPageLocal(point: PointEMU, pageOrigin: PointPx, dpi: Float): PointPx =
             PointPx(
-                Emu(point.x).toPx(dpi).value + pageOrigin.x,
-                Emu(point.y).toPx(dpi).value + pageOrigin.y
+                point.x.toPx(dpi) + pageOrigin.x,
+                point.y.toPx(dpi) + pageOrigin.y
             )
 
     }
@@ -80,10 +80,10 @@ data class PointPx(
      * @param other 다른 점
      * @return 거리 (픽셀)
      */
-    fun distanceTo(other: PointPx): Float {
-        val dx = x - other.x
-        val dy = y - other.y
-        return kotlin.math.sqrt(dx * dx + dy * dy)
+    fun distanceTo(other: PointPx): Px {
+        val dx = x.value - other.x.value
+        val dy = y.value - other.y.value
+        return Px(kotlin.math.sqrt(dx * dx + dy * dy))
     }
 
     /**
@@ -93,7 +93,7 @@ data class PointPx(
      * @param dy Y 방향 이동량
      * @return 이동된 점
      */
-    fun offset(dx: Float, dy: Float): PointPx {
+    fun offset(dx: Px, dy: Px): PointPx {
         return PointPx(x + dx, y + dy)
     }
 

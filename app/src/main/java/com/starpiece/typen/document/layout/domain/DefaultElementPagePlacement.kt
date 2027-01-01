@@ -34,22 +34,22 @@ import com.starpiece.typen.document.WallSlideMode
 class DefaultElementPagePlacement : ElementPagePlacement {
 
     override fun translationInto(visible: RectEMU, page: RectEMU): PointEMU {
-        val x = axisRange(Emu(visible.left), Emu(visible.right), Emu(page.left), Emu(page.right))
-        val y = axisRange(Emu(visible.top), Emu(visible.bottom), Emu(page.top), Emu(page.bottom))
+        val x = axisRange(visible.left, visible.right, page.left, page.right)
+        val y = axisRange(visible.top, visible.bottom, page.top, page.bottom)
         // 허용 구간 [lo, hi] 에서 0 에 가장 가까운 변위 — 이미 들어 있으면 0, 넘쳤으면 넘친 쪽 끝.
-        return PointEMU(x = Emu.ZERO.coerceIn(x.lo, x.hi).value, y = Emu.ZERO.coerceIn(y.lo, y.hi).value)
+        return PointEMU(x = Emu.ZERO.coerceIn(x.lo, x.hi), y = Emu.ZERO.coerceIn(y.lo, y.hi))
     }
 
     override fun blockedSides(candidate: RectEMU, page: RectEMU): PageSides = blockedBy(
-        x = axisRange(Emu(candidate.left), Emu(candidate.right), Emu(page.left), Emu(page.right)),
-        y = axisRange(Emu(candidate.top), Emu(candidate.bottom), Emu(page.top), Emu(page.bottom)),
+        x = axisRange(candidate.left, candidate.right, page.left, page.right),
+        y = axisRange(candidate.top, candidate.bottom, page.top, page.bottom),
         dx = Emu.ZERO,
         dy = Emu.ZERO
     )
 
     override fun translationRegion(visible: RectEMU, page: RectEMU, xAxis: Vec2, yAxis: Vec2): ConvexRegion {
-        val x = axisRange(Emu(visible.left), Emu(visible.right), Emu(page.left), Emu(page.right))
-        val y = axisRange(Emu(visible.top), Emu(visible.bottom), Emu(page.top), Emu(page.bottom))
+        val x = axisRange(visible.left, visible.right, page.left, page.right)
+        val y = axisRange(visible.top, visible.bottom, page.top, page.bottom)
         return ConvexRegion(
             listOf(
                 // page x 변위 = xAxis.x · d.x + yAxis.x · d.y ∈ [x.lo, x.hi]
@@ -64,23 +64,23 @@ class DefaultElementPagePlacement : ElementPagePlacement {
 
     override fun bundleMoveDelta(grabVisible: RectEMU, page: RectEMU, intent: PointEMU, allowance: Overflow): BundleMove {
         val x = axisRange(
-            Emu(grabVisible.left), Emu(grabVisible.right), Emu(page.left - allowance.left), Emu(page.right + allowance.right)
+            grabVisible.left, grabVisible.right, page.left - allowance.left, page.right + allowance.right
         )
         val y = axisRange(
-            Emu(grabVisible.top), Emu(grabVisible.bottom), Emu(page.top - allowance.top), Emu(page.bottom + allowance.bottom)
+            grabVisible.top, grabVisible.bottom, page.top - allowance.top, page.bottom + allowance.bottom
         )
-        val delta = PointEMU(x = Emu(intent.x).coerceIn(x.lo, x.hi).value, y = Emu(intent.y).coerceIn(y.lo, y.hi).value)
+        val delta = PointEMU(x = intent.x.coerceIn(x.lo, x.hi), y = intent.y.coerceIn(y.lo, y.hi))
         val shown = Overflow.of(grabVisible.offset(delta.x, delta.y), page)
         return BundleMove(
             delta = delta,
             allowance = Overflow(
-                left = minOf(allowance.left, shown.left),
-                top = minOf(allowance.top, shown.top),
-                right = minOf(allowance.right, shown.right),
-                bottom = minOf(allowance.bottom, shown.bottom)
+                left = Emu.min(allowance.left, shown.left),
+                top = Emu.min(allowance.top, shown.top),
+                right = Emu.min(allowance.right, shown.right),
+                bottom = Emu.min(allowance.bottom, shown.bottom)
             ),
             // 갱신 전 허용 초과량으로 넓힌 벽 — 이 프레임에 변위를 자른 바로 그 벽이다.
-            blocked = blockedBy(x, y, Emu(intent.x), Emu(intent.y))
+            blocked = blockedBy(x, y, intent.x, intent.y)
         )
     }
 
@@ -88,13 +88,13 @@ class DefaultElementPagePlacement : ElementPagePlacement {
         val onPage = pointer.clampTo(page)
         val outset = outsetAt.outsetAt(onPage)
         // 돌출량 안쪽 사각형 — 퇴화하면 시작 쪽 변에서 돌출량 안쪽 한 자리로 접는다.
-        val minX = page.left + outset.value
-        val minY = page.top + outset.value
+        val minX = page.left + outset
+        val minY = page.top + outset
         val inner = RectEMU(
             left = minX,
             top = minY,
-            right = maxOf(minX, page.right - outset.value),
-            bottom = maxOf(minY, page.bottom - outset.value)
+            right = Emu.max(minX, page.right - outset),
+            bottom = Emu.max(minY, page.bottom - outset)
         )
         return DrawingEndpoint(
             point = onPage.clampTo(inner),
@@ -196,16 +196,16 @@ class DefaultElementPagePlacement : ElementPagePlacement {
     override fun limitMove(previous: WallSlide?, rule: WallSlide, allowed: DisplacementAllowed): WallSlide {
         if (previous == null) return rule
         val limit = MOVE_LIMIT_RATIO *
-            hypot((rule.pointer.x - previous.pointer.x).toDouble(), (rule.pointer.y - previous.pointer.y).toDouble())
-        val moveX = (rule.delta.x - previous.delta.x).toDouble()
-        val moveY = (rule.delta.y - previous.delta.y).toDouble()
+            hypot((rule.pointer.x - previous.pointer.x).value.toDouble(), (rule.pointer.y - previous.pointer.y).value.toDouble())
+        val moveX = (rule.delta.x - previous.delta.x).value.toDouble()
+        val moveY = (rule.delta.y - previous.delta.y).value.toDouble()
         val length = hypot(moveX, moveY)
         if (length <= limit) return rule
         val reach = PointEMU(
-            previous.delta.x + (moveX * limit / length).roundToLong(),
-            previous.delta.y + (moveY * limit / length).roundToLong()
+            previous.delta.x + Emu((moveX * limit / length).roundToLong()),
+            previous.delta.y + Emu((moveY * limit / length).roundToLong())
         )
-        val delta = if (allowed.allowed(Emu(previous.delta.x), Emu(previous.delta.y))) {
+        val delta = if (allowed.allowed(previous.delta.x, previous.delta.y)) {
             farthestAllowedOnSegment(previous.delta, reach, allowed)
         } else {
             reach
@@ -219,18 +219,18 @@ class DefaultElementPagePlacement : ElementPagePlacement {
         page: RectEMU,
         private val boundsAt: DisplacementBounds
     ) : DisplacementAllowed {
-        private val left = minOf(page.left, reference.left)
-        private val top = minOf(page.top, reference.top)
-        private val right = maxOf(page.right, reference.right)
-        private val bottom = maxOf(page.bottom, reference.bottom)
+        private val left = Emu.min(page.left, reference.left)
+        private val top = Emu.min(page.top, reference.top)
+        private val right = Emu.max(page.right, reference.right)
+        private val bottom = Emu.max(page.bottom, reference.bottom)
 
         fun excess(x: Emu, y: Emu): LongArray {
             val b = boundsAt.boundsAt(x, y)
             val out = LongArray(SIDE_COUNT)
-            out[SIDE_LEFT] = left - b.left
-            out[SIDE_TOP] = top - b.top
-            out[SIDE_RIGHT] = b.right - right
-            out[SIDE_BOTTOM] = b.bottom - bottom
+            out[SIDE_LEFT] = (left - b.left).value
+            out[SIDE_TOP] = (top - b.top).value
+            out[SIDE_RIGHT] = (b.right - right).value
+            out[SIDE_BOTTOM] = (b.bottom - bottom).value
             return out
         }
 
@@ -244,7 +244,7 @@ class DefaultElementPagePlacement : ElementPagePlacement {
 
     /** 절차 1~6 (이동 한도 전). */
     private fun ruleResult(dx: Emu, dy: Emu, constraints: Constraints, previous: WallSlide?): WallSlide {
-        val pointer = PointEMU(dx.value, dy.value)
+        val pointer = PointEMU(dx, dy)
         val atPointer = constraints.excess(dx, dy)
         if (atPointer.all { it <= 0L }) return WallSlide(pointer, WallSlideMode.FREE, null, null, pointer, PageSides.NONE)
         // 포인터 변위의 후보가 넘는 벽의 변 — 이 프레임의 막힌 변(어느 경로의 결과든 같다).
@@ -264,7 +264,7 @@ class DefaultElementPagePlacement : ElementPagePlacement {
         val hint = if (previous == null) {
             OptionalEmu.None
         } else {
-            OptionalEmu.Some(Emu(if (axis == WallSlideAxis.X) previous.delta.x else previous.delta.y))
+            OptionalEmu.Some(if (axis == WallSlideAxis.X) previous.delta.x else previous.delta.y)
         }
         val line = solveLine(constraints, axis, fixed, target, hint, primary)
         if (line.valid) {
@@ -288,15 +288,15 @@ class DefaultElementPagePlacement : ElementPagePlacement {
         blocked: PageSides
     ): WallSlide {
         if (inContact && previous!!.axis != axis) return hold(pointer, constraints, previous, blocked)
-        val start = if (previous != null && constraints.allowed(Emu(previous.delta.x), Emu(previous.delta.y))) {
-            Emu(if (axis == WallSlideAxis.X) previous.delta.y else previous.delta.x)
+        val start = if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
+            if (axis == WallSlideAxis.X) previous.delta.y else previous.delta.x
         } else {
             Emu.ZERO
         }
         var goodT = start
         var goodLine = solveLine(constraints, axis, goodT, target, hint, primary)
         if (!goodLine.valid) return hold(pointer, constraints, previous, blocked)
-        fun stopped(line: Line): Emu = Emu(if (axis == WallSlideAxis.X) line.point!!.x else line.point!!.y)
+        fun stopped(line: Line): Emu = if (axis == WallSlideAxis.X) line.point!!.x else line.point!!.y
         var lineHint = stopped(goodLine)
         val direction = if (fixed > start) 1L else -1L
         var step = CORNER_TOLERANCE
@@ -335,10 +335,10 @@ class DefaultElementPagePlacement : ElementPagePlacement {
     private fun hold(pointer: PointEMU, constraints: Constraints, previous: WallSlide?, blocked: PageSides): WallSlide {
         val history = previous?.takeIf { it.mode != WallSlideMode.FREE }
         fun result(delta: PointEMU) = WallSlide(delta, WallSlideMode.HOLD, history?.axis, history?.primary, pointer, blocked)
-        if (previous != null && constraints.allowed(Emu(previous.delta.x), Emu(previous.delta.y))) {
+        if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
             return result(farthestAllowedOnSegment(previous.delta, pointer, constraints))
         }
-        val origin = PointEMU(0L, 0L)
+        val origin = PointEMU.ZERO
         if (!constraints.allowed(Emu.ZERO, Emu.ZERO)) return result(origin)
         return result(farthestAllowedOnSegment(origin, pointer, constraints))
     }
@@ -352,15 +352,15 @@ class DefaultElementPagePlacement : ElementPagePlacement {
         hint: OptionalEmu,
         primary: Int
     ): Line {
-        fun at(u: Emu) = if (axis == WallSlideAxis.X) PointEMU(u.value, fixed.value) else PointEMU(fixed.value, u.value)
-        val solved = solveAxisLine(target, hint) { v -> val p = at(v); constraints.maxExcess(Emu(p.x), Emu(p.y)) }
+        fun at(u: Emu) = if (axis == WallSlideAxis.X) PointEMU(u, fixed) else PointEMU(fixed, u)
+        val solved = solveAxisLine(target, hint) { v -> val p = at(v); constraints.maxExcess(p.x, p.y) }
         val u = when (solved) {
             is OptionalEmu.Some -> solved.value
             OptionalEmu.None -> return Line(null, false)
         }
         if (u.value == target.value) return Line(at(u), true)
         val outside = at(u + Emu(sign((target - u).value.toDouble()).toLong()))
-        return Line(at(u), constraints.excess(Emu(outside.x), Emu(outside.y))[primary] > 0L)
+        return Line(at(u), constraints.excess(outside.x, outside.y)[primary] > 0L)
     }
 
     /** 새 접촉의 멈출 성분 — 주 제약에 더 민감한 성분, 동률이면 그 변의 축. */
@@ -419,19 +419,19 @@ class DefaultElementPagePlacement : ElementPagePlacement {
     ): PointEMU {
         val spanX = to.x - from.x
         val spanY = to.y - from.y
-        val steps = maxOf(abs(spanX), abs(spanY))
+        val steps = maxOf(spanX.abs().value, spanY.abs().value)
         if (steps == 0L) return from
         fun at(i: Long) = PointEMU(
-            from.x + (spanX.toDouble() * i / steps).roundToLong(),
-            from.y + (spanY.toDouble() * i / steps).roundToLong()
+            from.x + Emu((spanX.value.toDouble() * i / steps).roundToLong()),
+            from.y + Emu((spanY.value.toDouble() * i / steps).roundToLong())
         )
         var good = 0L
         var bad = steps
-        if (allowed.allowed(Emu(to.x), Emu(to.y))) return to
+        if (allowed.allowed(to.x, to.y)) return to
         while (bad - good > 1L) {
             val mid = good + (bad - good) / 2L
             val p = at(mid)
-            if (allowed.allowed(Emu(p.x), Emu(p.y))) good = mid else bad = mid
+            if (allowed.allowed(p.x, p.y)) good = mid else bad = mid
         }
         return at(good)
     }

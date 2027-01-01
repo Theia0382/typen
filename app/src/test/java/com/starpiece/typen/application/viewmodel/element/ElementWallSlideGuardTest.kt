@@ -91,7 +91,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-1 one big rotated corner drag reaches the wall and follows the pointer y`() = runTest {
         val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)
         val start = base.displayBoundsEmu()
-        val shape = base.translated(Emu(6_600_000L - start.right), Emu(300_000L - start.top))
+        val shape = base.translated(Emu(6_600_000L - start.right.value), Emu(300_000L - start.top.value))
         documentFlow.value = documentWith(listOf(shape))
         val controller = shapeController(backgroundScope)
         controller.select(shape.id)
@@ -102,9 +102,9 @@ class ElementWallSlideGuardTest : BaseTest() {
 
         val result = controller.selectedElement.value!!
         val inkRight = result.inkBoundsEmu().right
-        assertTrue("잉크 right $inkRight 가 벽 7,560,000 에 닿아야 한다", inkRight in (7_560_000L - SLACK)..7_560_000L)
+        assertTrue("잉크 right $inkRight 가 벽 7,560,000 에 닿아야 한다", inkRight.value in (7_560_000L - SLACK)..7_560_000L)
         val followedY = topRight(result).y - startTopRight.y
-        assertTrue("끄는 모서리 y 이동 $followedY 가 포인터 y 1,726,400 을 따라야 한다", abs(followedY - 1_726_400L) <= SLACK)
+        assertTrue("끄는 모서리 y 이동 $followedY 가 포인터 y 1,726,400 을 따라야 한다", abs((followedY - Emu(1_726_400L)).value) <= SLACK)
     }
 
     // ========================================
@@ -147,7 +147,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-5 unrotated image corner dragged past the wall reaches it even with a shrinking cross component`() = runTest {
         for (s in listOf(3_000_000L, 5_000_000L)) {
             val right = resizeImage(HandlePosition.BOTTOM_RIGHT, s, -s / 4).displayBoundsEmu().right
-            assertTrue("s=$s right $right 가 벽 7,560,000 에 닿아야 한다", right in (7_560_000L - SLACK)..7_560_000L)
+            assertTrue("s=$s right $right 가 벽 7,560,000 에 닿아야 한다", right.value in (7_560_000L - SLACK)..7_560_000L)
         }
     }
 
@@ -155,13 +155,13 @@ class ElementWallSlideGuardTest : BaseTest() {
     @Test
     fun `G11-5 control — growing cross component reaches the wall`() = runTest {
         val right = resizeImage(HandlePosition.BOTTOM_RIGHT, 3_000_000L, 750_000L).displayBoundsEmu().right
-        assertTrue("right $right", right in (7_560_000L - SLACK)..7_560_000L)
+        assertTrue("right $right", right.value in (7_560_000L - SLACK)..7_560_000L)
     }
 
     /** 대조 — s = 2,000,000 은 dx + dy = 1,500,000 으로 벽 전이라 무clamp 항등 (right 7,250,000). */
     @Test
     fun `G11-5 control — pointer before the wall is identity`() = runTest {
-        assertEquals(7_250_000L, resizeImage(HandlePosition.BOTTOM_RIGHT, 2_000_000L, -500_000L).displayBoundsEmu().right)
+        assertEquals(Emu(7_250_000L), resizeImage(HandlePosition.BOTTOM_RIGHT, 2_000_000L, -500_000L).displayBoundsEmu().right)
     }
 
     // ========================================
@@ -176,7 +176,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-6 rotated crop corner dragged past the wall does not oscillate`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            bounds = RectEMU(Emu(5_500_000L), Emu(3_000_000L), Emu(6_500_000L), Emu(4_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-crop-rotated.png"),
             mimeType = "image/png",
@@ -188,11 +188,11 @@ class ElementWallSlideGuardTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
         controller.beginTransform()
-        val grab = PointEMU(6_700_000L, 2_800_000L)
+        val grab = PointEMU(Emu(6_700_000L), Emu(2_800_000L))
 
         val tops = (0..22).map { k ->
             val s = STEP * k
-            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + s, grab.y + s))
+            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + Emu(s), grab.y + Emu(s)))
             controller.selectedElement.value!!.displayBoundsEmu().top
         }
 
@@ -218,7 +218,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-8 rotated crop corner past the frame limit stays allowed and does not oscillate`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(5_900_000L, 3_000_000L, 6_900_000L, 4_000_000L),
+            bounds = RectEMU(Emu(5_900_000L), Emu(3_000_000L), Emu(6_900_000L), Emu(4_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-crop-frame.png"),
             mimeType = "image/png",
@@ -235,17 +235,17 @@ class ElementWallSlideGuardTest : BaseTest() {
 
         val elements = (1..40).map { k ->
             val s = STEP * k
-            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + s, grab.y - s))
+            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + Emu(s), grab.y - Emu(s)))
             controller.selectedElement.value!!
         }
         val results = elements.map { it.inkBoundsEmu() }
 
         val frameFrame = elements.indexOfFirst { it.style.crop?.top == 0f }
-        val wallFrame = results.indexOfFirst { 7_560_000L - it.right <= SLACK }
+        val wallFrame = results.indexOfFirst { 7_560_000L - it.right.value <= SLACK }
         assertTrue("창 윗변이 frame 한계에 닿아야 한다", frameFrame >= 0)
         assertTrue("frame 한계($frameFrame)가 벽($wallFrame)보다 먼저여야 한다", wallFrame > frameFrame)
         for (ink in results) assertTrue("엄격 허용: $ink", overflowNotIncreased(ink, reference))
-        assertTrue("벽 접촉: ${results.last()}", 7_560_000L - results.last().right <= SLACK)
+        assertTrue("벽 접촉: ${results.last()}", 7_560_000L - results.last().right.value <= SLACK)
         assertMonotone("crop top", results.map { it.top })
         assertMonotone("crop right", results.map { it.right })
     }
@@ -261,14 +261,14 @@ class ElementWallSlideGuardTest : BaseTest() {
     fun `G11-9 rotated polygon corner past the wall stays allowed and reaches the wall`() = runTest {
         val polygon = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            bounds = RectEMU(Emu(5_500_000L), Emu(3_000_000L), Emu(6_500_000L), Emu(4_000_000L)),
             zOrder = 0,
             shapeType = ShapeType.POLYGON,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(5_500_000L, 3_000_000L),
-                    PointEMU(6_500_000L, 4_000_000L),
-                    PointEMU(5_500_000L, 4_000_000L)
+                    PointEMU(Emu(5_500_000L), Emu(3_000_000L)),
+                    PointEMU(Emu(6_500_000L), Emu(4_000_000L)),
+                    PointEMU(Emu(5_500_000L), Emu(4_000_000L))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -288,11 +288,11 @@ class ElementWallSlideGuardTest : BaseTest() {
 
         for (ink in results) assertTrue("엄격 허용: $ink", overflowNotIncreased(ink, reference))
         val last = results.last()
-        assertTrue("벽 접촉: $last", 7_560_000L - last.right <= SLACK || last.top <= SLACK)
+        assertTrue("벽 접촉: $last", 7_560_000L - last.right.value <= SLACK || last.top <= Emu(SLACK))
         assertMonotone("polygon top", results.map { it.top })
         // 벽에 닿는 프레임에서 아랫변의 방향이 한 번 바뀐다(닿기 전엔 커지고, 닿은 뒤엔 벽을 따라 미끄러진다) —
         // 진동 판정은 닿은 뒤 구간에서 한다.
-        val sliding = results.drop(results.indexOfFirst { 7_560_000L - it.right <= SLACK })
+        val sliding = results.drop(results.indexOfFirst { 7_560_000L - it.right.value <= SLACK })
         assertTrue("벽에 닿은 뒤 구간이 있어야 한다", sliding.size >= 10)
         assertMonotone("sliding right", sliding.map { it.right })
         assertMonotone("sliding bottom", sliding.map { it.bottom })
@@ -323,7 +323,7 @@ class ElementWallSlideGuardTest : BaseTest() {
     private fun kotlinx.coroutines.test.TestScope.resizeImage(handle: HandlePosition, dx: Long, dy: Long): ImageElement {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            bounds = RectEMU(Emu(5_500_000L), Emu(3_000_000L), Emu(6_500_000L), Emu(4_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
@@ -338,18 +338,18 @@ class ElementWallSlideGuardTest : BaseTest() {
         return controller.selectedElement.value!!
     }
 
-    private fun assertMonotone(label: String, values: List<Long>) {
-        val up = values.zipWithNext().all { (a, b) -> b - a >= -SLACK }
-        val down = values.zipWithNext().all { (a, b) -> b - a <= SLACK }
+    private fun assertMonotone(label: String, values: List<Emu>) {
+        val up = values.zipWithNext().all { (a, b) -> (b - a).value >= -SLACK }
+        val down = values.zipWithNext().all { (a, b) -> (b - a).value <= SLACK }
         assertTrue("$label 수열이 한 방향이어야 한다: $values", up || down)
     }
 
-    private fun assertNonIncreasing(label: String, values: List<Long>) {
-        assertTrue("$label 수열이 늘지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> b - a <= SLACK })
+    private fun assertNonIncreasing(label: String, values: List<Emu>) {
+        assertTrue("$label 수열이 늘지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> (b - a).value <= SLACK })
     }
 
-    private fun assertNonDecreasing(label: String, values: List<Long>) {
-        assertTrue("$label 수열이 줄지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> b - a >= -SLACK })
+    private fun assertNonDecreasing(label: String, values: List<Emu>) {
+        assertTrue("$label 수열이 줄지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> (b - a).value >= -SLACK })
     }
 
     private fun overflowNotIncreased(candidate: RectEMU, reference: RectEMU): Boolean =
@@ -389,10 +389,10 @@ class ElementWallSlideGuardTest : BaseTest() {
         offsetY: Long = 0L
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY), rotation = rotation)
     )
@@ -415,7 +415,7 @@ class ElementWallSlideGuardTest : BaseTest() {
         const val STEP = 57_150L
 
         /** A4 세로 페이지 사각형. */
-        val A4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+        val A4 = RectEMU(Emu(0L), Emu(0L), Emu(7_560_000L), Emu(10_692_000L))
 
         /** 단조성 · 벽 접촉 판정의 허용 오차 — 법선 후퇴 상한(256 EMU) 두 배. 1px = 5,715 EMU 보다 충분히 작다. */
         const val SLACK = 512L

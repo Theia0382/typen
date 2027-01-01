@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.testing.BaseTest
@@ -35,7 +37,7 @@ class GestureBoundaryConversionsTest : BaseTest() {
     fun `toPointPx preserves coordinates`() {
         val result = Offset(12.5f, -7.25f).toPointPx()
 
-        assertThat(result).isEqualTo(PointPx(12.5f, -7.25f))
+        assertThat(result).isEqualTo(PointPx(Px(12.5f), Px(-7.25f)))
     }
 
     @Test
@@ -112,7 +114,7 @@ class GestureBoundaryConversionsTest : BaseTest() {
     @Test
     fun `toGrabBase carries pageId and point unchanged`() {
         val pageId = PageId("page-1")
-        val point = PointEMU(914_400L, 457_200L)
+        val point = PointEMU(Emu(914_400L), Emu(457_200L))
 
         val grabBase = PageLocalHit(pageId, point).toGrabBase()
 

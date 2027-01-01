@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.util.LruCache
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.core.rendering.ColorSpaceHint
@@ -89,11 +90,11 @@ class ShapeRendererImplCacheKeyTest : BaseTest() {
         val id = ElementId.generate()
         val forward = polygonShape(
             id,
-            listOf(PointEMU(0, 0), PointEMU(1000, 0), PointEMU(500, 1000))
+            listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(0)), PointEMU(Emu(500), Emu(1000)))
         )
         val reordered = polygonShape(
             id,
-            listOf(PointEMU(1000, 0), PointEMU(0, 0), PointEMU(500, 1000))
+            listOf(PointEMU(Emu(1000), Emu(0)), PointEMU(Emu(0), Emu(0)), PointEMU(Emu(500), Emu(1000)))
         )
 
         // 같은 점 집합이라도 순서가 다르면 서명이 달라야 한다(POLYGON 정점 순서 식별).

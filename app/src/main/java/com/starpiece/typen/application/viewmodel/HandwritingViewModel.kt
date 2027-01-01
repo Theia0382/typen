@@ -365,8 +365,8 @@ class HandwritingViewModel(
      */
     fun eraseStrokeElementsAt(
         pageId: PageId,
-        eraserCenterX: Long,
-        eraserCenterY: Long,
+        eraserCenterX: Emu,
+        eraserCenterY: Emu,
         eraserRadius: Emu
     ) {
         require(eraserRadius >= Emu.ZERO) { "Eraser radius must be non-negative: ${eraserRadius.value}" }
@@ -444,13 +444,13 @@ class HandwritingViewModel(
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
-        centerX: Long,
-        centerY: Long,
+        centerX: Emu,
+        centerY: Emu,
         radius: Emu
     ): Boolean {
         // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
-        val reach = (radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth)).value
+        val reach = radius + element.penType.profile.maxHalfWidthEmu(element.baseWidth)
         val eraserBounds = RectEMU(
             left = centerX - reach,
             top = centerY - reach,
@@ -476,8 +476,8 @@ class HandwritingViewModel(
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
-        centerX: Long,
-        centerY: Long,
+        centerX: Emu,
+        centerY: Emu,
         radius: Emu
     ): Boolean {
         val points = strokePointsOf(element)
@@ -525,15 +525,15 @@ class HandwritingViewModel(
      * 수학적 동치 보존 — discriminant / sqrt / t1 / t2 / range 비교 path 동일.
      */
     private fun segmentIntersectsCircle(
-        x1: Long, y1: Long,
-        x2: Long, y2: Long,
-        cx: Long, cy: Long,
+        x1: Emu, y1: Emu,
+        x2: Emu, y2: Emu,
+        cx: Emu, cy: Emu,
         radius: Emu
     ): Boolean {
-        val dx = (x2 - x1).toDouble()
-        val dy = (y2 - y1).toDouble()
-        val fx = (x1 - cx).toDouble()
-        val fy = (y1 - cy).toDouble()
+        val dx = (x2 - x1).value.toDouble()
+        val dy = (y2 - y1).value.toDouble()
+        val fx = (x1 - cx).value.toDouble()
+        val fy = (y1 - cy).value.toDouble()
         val r = radius.value.toDouble()
 
         val a = dx * dx + dy * dy

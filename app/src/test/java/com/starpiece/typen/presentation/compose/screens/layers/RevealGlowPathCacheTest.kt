@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -21,7 +22,7 @@ import com.starpiece.typen.document.Pt
 @Config(manifest = Config.NONE)
 class RevealGlowPathCacheTest : BaseTest() {
 
-    private fun body(): StrokeBody = StrokeBody(listOf(StrokePoint(x = 0L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_000L, y = 0L, pressure = 0.5f)))
+    private fun body(): StrokeBody = StrokeBody(listOf(StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 0.5f), StrokePoint(x = Emu(1_000L), y = Emu(0L), pressure = 0.5f)))
 
     private val sharedBody = body()
     private val sharedLod = ArrayStrokeLod.of(sharedBody)

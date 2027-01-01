@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
@@ -39,8 +40,8 @@ class PenInputHandlerTest : BaseTest() {
         pen.release(drawingSample(200f, 300f, pressure = 0f), FingerPenTouch.Verdict.DOT)
 
         assertThat(points).hasSize(2)
-        assertThat(points.last().x).isEqualTo(1_143_000L)
-        assertThat(points.last().y).isEqualTo(1_714_500L)
+        assertThat(points.last().x).isEqualTo(Emu(1_143_000L))
+        assertThat(points.last().y).isEqualTo(Emu(1_714_500L))
         assertThat(points.last().pressure).isEqualTo(0.5f)
     }
 
@@ -61,7 +62,7 @@ class PenInputHandlerTest : BaseTest() {
     }
 
     private fun start(pressure: Float) {
-        val hit = PageLocalHit(document.pages.first().id, PointEMU(1_143_000L, 571_500L))
+        val hit = PageLocalHit(document.pages.first().id, PointEMU(Emu(1_143_000L), Emu(571_500L)))
         pen.start(hit, drawingSample(200f, 100f, pressure), undecided = true)
     }
 }

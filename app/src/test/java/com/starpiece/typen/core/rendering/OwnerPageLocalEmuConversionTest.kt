@@ -81,8 +81,8 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val ownerLocal = ownerLocalAt(document, cx, cy, ownerPageId)
         val firstHit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = cx,
-            screenY = cy,
+            screenX = Px(cx),
+            screenY = Px(cy),
             dpi = dpi,
             transformStateProvider = { identity }
         )
@@ -92,8 +92,8 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         assertThat(firstHit!!.pageId).isEqualTo(ownerPageId)
 
         // ±1 EMU 이내 동치 (절삭 순서차 — strict equality 금지). handle radius ≫ 1 EMU 라 무해.
-        assertThat(kotlin.math.abs(ownerLocal!!.x - firstHit.point.x)).isAtMost(1L)
-        assertThat(kotlin.math.abs(ownerLocal.y - firstHit.point.y)).isAtMost(1L)
+        assertThat(kotlin.math.abs((ownerLocal!!.x - firstHit.point.x).value)).isAtMost(1L)
+        assertThat(kotlin.math.abs((ownerLocal.y - firstHit.point.y).value)).isAtMost(1L)
     }
 
     // ==============================
@@ -117,7 +117,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val ownerLocal = ownerLocalAt(document, cx, cy, ownerPageId)
         assertThat(ownerLocal).isNotNull()
         // owner page top 위 → 음수 Y (clamp 없음).
-        assertThat(ownerLocal!!.y).isLessThan(0L)
+        assertThat(ownerLocal!!.y.value).isLessThan(0L)
     }
 
     // ==============================
@@ -137,8 +137,8 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val result = ownerLocalAt(document, 300f, 3300f, document.pages[1].id)
 
         assertThat(result).isNotNull()
-        assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
-        assertThat(result.y).isIn(Range.closed(8_113_499L, 8_113_501L))
+        assertThat(result!!.x.value).isIn(Range.closed(598_499L, 598_501L))
+        assertThat(result.y.value).isIn(Range.closed(8_113_499L, 8_113_501L))
     }
 
     /**
@@ -152,8 +152,8 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val result = ownerLocalAt(document, 300f, -100f, document.pages[1].id)
 
         assertThat(result).isNotNull()
-        assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
-        assertThat(result.y).isIn(Range.closed(-11_317_501L, -11_317_499L))
+        assertThat(result!!.x.value).isIn(Range.closed(598_499L, 598_501L))
+        assertThat(result.y.value).isIn(Range.closed(-11_317_501L, -11_317_499L))
     }
 
     /** owner page 가 [Document.pages] 에 없으면 null (pageOriginContentPx null → 전파). */
@@ -180,8 +180,8 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     ): PointEMU? =
         viewportManager.screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = cx,
-            screenY = cy,
+            screenX = Px(cx),
+            screenY = Px(cy),
             ownerPageId = ownerPageId,
             dpi = dpi,
             transformStateProvider = { identity }

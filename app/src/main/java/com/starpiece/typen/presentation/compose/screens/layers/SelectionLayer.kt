@@ -122,8 +122,8 @@ internal fun drawSelectionHighlightContent(scope: DrawScope, rects: List<RectPx>
     rects.forEach { rect ->
         scope.drawRect(
             color = color,
-            topLeft = Offset(rect.left, rect.top),
-            size = Size(rect.width, rect.height)
+            topLeft = Offset(rect.left.value, rect.top.value),
+            size = Size(rect.width.value, rect.height.value)
         )
     }
 }

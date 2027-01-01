@@ -61,13 +61,13 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
 
         // 대조 — LEFT: 1,000 + 0 + 1,000. 정렬 leg 보다 먼저 확인해 정렬을 모르는 산식에서도 통과를 관측한다.
         assertThat(engine.resolveCaretPosition(docOf(left), left.id, 1, CursorAffinity.Downstream)!!.rect.left)
-            .isEqualTo(2_000L)
+            .isEqualTo(Emu(2_000L))
         // 1,000(contentArea.left) + 3,000(CENTER 시작) + 1,000(글자 1개)
         assertThat(engine.resolveCaretPosition(docOf(center), center.id, 1, CursorAffinity.Downstream)!!.rect.left)
-            .isEqualTo(5_000L)
+            .isEqualTo(Emu(5_000L))
         // 1,000 + 6,000(RIGHT 시작) + 1,000
         assertThat(engine.resolveCaretPosition(docOf(right), right.id, 1, CursorAffinity.Downstream)!!.rect.left)
-            .isEqualTo(8_000L)
+            .isEqualTo(Emu(8_000L))
     }
 
     // ---------------------------------------------------------------- hit test
@@ -78,11 +78,11 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val doc = docOf(center)
 
         // 글자 'b' 안: 1,000 + 3,000 + 1,500 → 줄 안 1,500 → 1 글자
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(5_500L, firstLineY))!!.charOffset).isEqualTo(1)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(5_500L), Emu(firstLineY)))!!.charOffset).isEqualTo(1)
         // 줄 시작 왼쪽 빈 곳: 줄 안 X 음수 → 줄 시작
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(2_000L, firstLineY))!!.charOffset).isEqualTo(0)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(2_000L), Emu(firstLineY)))!!.charOffset).isEqualTo(0)
         // 줄 끝 오른쪽 빈 곳 → 줄 끝
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(10_000L, firstLineY))!!.charOffset).isEqualTo(4)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(10_000L), Emu(firstLineY)))!!.charOffset).isEqualTo(4)
     }
 
     @Test
@@ -90,7 +90,7 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val left = para("abcd")
         val doc = docOf(left)
         // 1,000 + 1,500 → 1 글자
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(2_500L, firstLineY))!!.charOffset).isEqualTo(1)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(2_500L), Emu(firstLineY)))!!.charOffset).isEqualTo(1)
     }
 
     // ---------------------------------------------------------------- selection
@@ -100,14 +100,14 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         // 대조 — LEFT: 1,000 + 1,000 · 1,000 + 3,000 (정렬 leg 보다 먼저)
         val left = para("abcd")
         val leftRect = engine.resolveSelectionBounds(docOf(left), left.id, 1, left.id, 3).single().rects.single()
-        assertThat(leftRect.left).isEqualTo(2_000L)
-        assertThat(leftRect.right).isEqualTo(4_000L)
+        assertThat(leftRect.left).isEqualTo(Emu(2_000L))
+        assertThat(leftRect.right).isEqualTo(Emu(4_000L))
 
         val right = para("abcd", TextAlignment.RIGHT)
         val rect = engine.resolveSelectionBounds(docOf(right), right.id, 1, right.id, 3).single().rects.single()
         // 1,000 + 6,000 + 1,000 · 1,000 + 6,000 + 3,000
-        assertThat(rect.left).isEqualTo(8_000L)
-        assertThat(rect.right).isEqualTo(10_000L)
+        assertThat(rect.left).isEqualTo(Emu(8_000L))
+        assertThat(rect.right).isEqualTo(Emu(10_000L))
     }
 
     // ---------------------------------------------------------------- vertical move
@@ -148,15 +148,15 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val doc = docOf(justified, pageWidth = 12_500L)
 
         // 대조 — 마지막 줄은 왼쪽 정렬: offset 11 = 1,000 + 1,000 (간격 leg 보다 먼저)
-        assertThat(engine.resolveCaretPosition(doc, justified.id, 11, CursorAffinity.Downstream)!!.rect.left).isEqualTo(2_000L)
+        assertThat(engine.resolveCaretPosition(doc, justified.id, 11, CursorAffinity.Downstream)!!.rect.left).isEqualTo(Emu(2_000L))
         // offset 5: 1,000 + 5,000 + 5 × 55
-        assertThat(engine.resolveCaretPosition(doc, justified.id, 5, CursorAffinity.Downstream)!!.rect.left).isEqualTo(6_275L)
+        assertThat(engine.resolveCaretPosition(doc, justified.id, 5, CursorAffinity.Downstream)!!.rect.left).isEqualTo(Emu(6_275L))
         // 첫 줄 끝(Upstream 10): 1,000 + 10,000 + 9 × 55
-        assertThat(engine.resolveCaretPosition(doc, justified.id, 10, CursorAffinity.Upstream)!!.rect.left).isEqualTo(11_495L)
+        assertThat(engine.resolveCaretPosition(doc, justified.id, 10, CursorAffinity.Upstream)!!.rect.left).isEqualTo(Emu(11_495L))
         // 줄 안 5,175 — 단위 4 의 오른쪽(4,000 + 220 + 1,000 = 5,220)이 넘으므로 4 단위만 들어간다
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(6_175L, firstLineY))!!.charOffset).isEqualTo(4)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(6_175L), Emu(firstLineY)))!!.charOffset).isEqualTo(4)
         // 왕복 — offset 5 의 caret X(6,275)를 탭하면 offset 5
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(6_275L, firstLineY))!!.charOffset).isEqualTo(5)
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(6_275L), Emu(firstLineY)))!!.charOffset).isEqualTo(5)
     }
 
     /**
@@ -184,7 +184,7 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val indented = para("abcd", firstLineIndent = 2_000L)
         // 1,000 + 2,000
         assertThat(engine.resolveCaretPosition(docOf(indented), indented.id, 0, CursorAffinity.Downstream)!!.rect.left)
-            .isEqualTo(3_000L)
+            .isEqualTo(Emu(3_000L))
     }
 
     @Test
@@ -192,16 +192,16 @@ class LayoutEngineImplAlignmentGeometryGuardTest {
         val hanging = para("abcd", firstLineIndent = -1_000L)
         val doc = docOf(hanging)
         // 'a' 는 page-local [0, 1,000) 에 그려진다 — contentArea 밖 왼쪽 여백
-        val hit = engine.hitTestText(doc, doc.pageId(), PointEMU(500L, firstLineY))
+        val hit = engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(500L), Emu(firstLineY)))
         assertThat(hit).isNotNull()
         assertThat(hit!!.charOffset).isEqualTo(0)
-        assertThat(engine.resolveCaretPosition(doc, hanging.id, 0, CursorAffinity.Downstream)!!.rect.left).isEqualTo(0L)
+        assertThat(engine.resolveCaretPosition(doc, hanging.id, 0, CursorAffinity.Downstream)!!.rect.left).isEqualTo(Emu(0L))
     }
 
     @Test
     fun `left margin stays inert for a paragraph without indent`() {
         val plain = para("abcd")
         val doc = docOf(plain)
-        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(500L, firstLineY))).isNull()
+        assertThat(engine.hitTestText(doc, doc.pageId(), PointEMU(Emu(500L), Emu(firstLineY)))).isNull()
     }
 }

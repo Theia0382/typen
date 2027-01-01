@@ -6,6 +6,7 @@ import com.starpiece.typen.application.viewmodel.DeletePageTarget
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.document.TextAlignment
@@ -107,12 +108,12 @@ class EditorCommandHubTest {
     private var elementPasteHandled = false
 
     private val anchor = ViewportHoldAnchor(
-        page = ViewportAnchor(pageId = PageId("p2"), pageIndex = 1, point = PointEMU(10L, 20L)),
+        page = ViewportAnchor(pageId = PageId("p2"), pageIndex = 1, point = PointEMU(Emu(10L), Emu(20L))),
         text = TextViewportAnchor(
             paragraphId = ParagraphId("para"),
             charOffset = 3,
             affinity = CursorAffinity.Downstream,
-            offsetFromCaret = PointEMU(0L, 0L),
+            offsetFromCaret = PointEMU(Emu(0L), Emu(0L)),
         ),
     )
     private var anchorReads = 0

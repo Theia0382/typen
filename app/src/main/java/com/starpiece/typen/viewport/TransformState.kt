@@ -40,10 +40,10 @@ import com.starpiece.typen.document.Px
  * var transform = TransformState.IDENTITY
  *
  * // Apply zoom (pinch gesture)
- * transform = transform.zoom(factor = 1.5f, pivotX = 500f, pivotY = 300f)
+ * transform = transform.zoom(factor = 1.5f, pivotX = Px(500f), pivotY = Px(300f))
  *
  * // Apply pan (drag gesture)
- * transform = transform.pan(deltaX = 100f, deltaY = 50f)
+ * transform = transform.pan(deltaX = Px(100f), deltaY = Px(50f))
  *
  * // Reset to default
  * transform = transform.reset()
@@ -58,10 +58,10 @@ import com.starpiece.typen.document.Px
  */
 data class TransformState(
     val scale: Float = DEFAULT_SCALE,
-    val offsetX: Float = 0f,
-    val offsetY: Float = 0f,
-    val pivotX: Float = 0f,
-    val pivotY: Float = 0f
+    val offsetX: Px = Px(0f),
+    val offsetY: Px = Px(0f),
+    val pivotX: Px = Px(0f),
+    val pivotY: Px = Px(0f)
 ) {
     companion object {
         /**
@@ -202,7 +202,7 @@ data class TransformState(
          * 길이를 전달하면 긴 문서에서 과축소되므로 fit/center 대상은 단일 페이지로 한정한다
          * (pan/padding/culling 은 누적 길이 사용).
          *
-         * Domain Layer pure — Float 인자만 수용 (Compose / Android Framework 의존 0).
+         * Domain Layer pure — [Px] 인자만 수용 (Compose / Android Framework 의존 0).
          *
          * # 구현 — [ContainPlacement] 위임
          *
@@ -228,10 +228,10 @@ data class TransformState(
          * @throws IllegalArgumentException 네 인자 중 하나라도 0 이하면.
          */
         fun computeFitScale(
-            viewportWidthPx: Float,
-            viewportHeightPx: Float,
-            fitWidthPx: Float,
-            fitHeightPx: Float,
+            viewportWidthPx: Px,
+            viewportHeightPx: Px,
+            fitWidthPx: Px,
+            fitHeightPx: Px,
             marginFactor: Float = MARGIN_FACTOR
         ): Float {
             val raw = ContainPlacement.of(
@@ -269,7 +269,7 @@ data class TransformState(
          * 목표점 = pivot 인 중앙 배치를 **의도적으로 공유**한다 — 추종([bringRectIntoViewOffset])은
          * 목표점이 가장자리라 이 함수의 소비자가 아니다.
          *
-         * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
+         * Domain Layer pure — [Px] 스칼라만 수용 (Compose / Android Framework 의존 0).
          *
          * @param segmentStartPx 대상 구간의 content space 시작 좌표 (pixel).
          * @param segmentLengthPx 대상 구간 길이 (pixel — 단일 page 또는 문서 전체 누적 길이).
@@ -279,10 +279,10 @@ data class TransformState(
          * @see centered
          */
         fun segmentCenterOffset(
-            segmentStartPx: Float,
-            segmentLengthPx: Float,
-            viewportLengthPx: Float
-        ): Float = segmentStartPx + (segmentLengthPx - viewportLengthPx) / 2f
+            segmentStartPx: Px,
+            segmentLengthPx: Px,
+            viewportLengthPx: Px
+        ): Px = segmentStartPx + (segmentLengthPx - viewportLengthPx) / 2f
 
         /**
          * pan 경계의 **주축** offset clamp (순수 함수) — 화면 중앙이 가리키는 content 주축 좌표를
@@ -303,8 +303,8 @@ data class TransformState(
          * @param pivotPx viewport 주축 pivot (screen px — viewport 주축 길이의 절반).
          * @return clamp 된 주축 offset.
          */
-        fun clampMainAxisOffset(offsetPx: Float, contentLengthPx: Float, pivotPx: Float): Float =
-            offsetPx.coerceIn(-pivotPx, contentLengthPx - pivotPx)
+        fun clampMainAxisOffset(offsetPx: Px, contentLengthPx: Px, pivotPx: Px): Px =
+            Px(offsetPx.value.coerceIn(-pivotPx.value, contentLengthPx.value - pivotPx.value))
 
         /**
          * pan 경계의 **교차축** offset clamp (순수 함수) — 문서가 화면에 (여유까지) 들어오면 중앙
@@ -328,23 +328,27 @@ data class TransformState(
          * @return clamp 된 교차축 offset.
          */
         fun clampCrossAxisOffset(
-            offsetPx: Float,
-            contentLengthPx: Float,
-            viewportLengthPx: Float,
-            pivotPx: Float,
+            offsetPx: Px,
+            contentLengthPx: Px,
+            viewportLengthPx: Px,
+            pivotPx: Px,
             scale: Float,
-            marginPx: Float
-        ): Float {
+            marginPx: Px
+        ): Px {
             val centerOffset = segmentCenterOffset(
-                segmentStartPx = 0f,
+                segmentStartPx = Px(0f),
                 segmentLengthPx = contentLengthPx,
                 viewportLengthPx = viewportLengthPx
             )
-            if (scale * contentLengthPx + 2f * marginPx <= viewportLengthPx) return centerOffset
-            val minOffset = pivotPx * (1f - scale) / scale - marginPx / scale
-            val maxOffset = contentLengthPx - (viewportLengthPx - pivotPx * (1f - scale)) / scale + marginPx / scale
+            val content = contentLengthPx.value
+            val viewport = viewportLengthPx.value
+            val pivot = pivotPx.value
+            val margin = marginPx.value
+            if (scale * content + 2f * margin <= viewport) return centerOffset
+            val minOffset = pivot * (1f - scale) / scale - margin / scale
+            val maxOffset = content - (viewport - pivot * (1f - scale)) / scale + margin / scale
             if (minOffset > maxOffset) return centerOffset
-            return offsetPx.coerceIn(minOffset, maxOffset)
+            return Px(offsetPx.value.coerceIn(minOffset, maxOffset))
         }
     }
 
@@ -381,7 +385,7 @@ data class TransformState(
      * val zoomed = state.zoom(factor = 2.0f, pivotX = 500f, pivotY = 300f)
      * ```
      */
-    fun zoom(factor: Float, pivotX: Float, pivotY: Float): TransformState {
+    fun zoom(factor: Float, pivotX: Px, pivotY: Px): TransformState {
         // Calculate new scale, clamped to valid range
         val newScale = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
 
@@ -426,7 +430,7 @@ data class TransformState(
      * val panned = state.pan(deltaX = 100f, deltaY = 50f)
      * ```
      */
-    fun pan(deltaX: Float, deltaY: Float): TransformState {
+    fun pan(deltaX: Px, deltaY: Px): TransformState {
         return copy(
             offsetX = offsetX + deltaX,
             offsetY = offsetY + deltaY
@@ -467,7 +471,7 @@ data class TransformState(
      * scale = 0 입력을 자연 차단. 본 함수에서 별도 require 불필요.
      *
      * ## Domain Layer pure
-     * Float 인자만 사용 (Compose `Offset` / Android Framework 의존성 0).
+     * [Px] 인자만 사용 (Compose `Offset` / Android Framework 의존성 0).
      *
      * @param deltaScreenX Screen X delta (screen pixels — drag 부호 그대로)
      * @param deltaScreenY Screen Y delta (screen pixels — drag 부호 그대로)
@@ -486,7 +490,7 @@ data class TransformState(
      *
      * @see pan
      */
-    fun pan(deltaScreenX: Float, deltaScreenY: Float, scale: Float): TransformState {
+    fun pan(deltaScreenX: Px, deltaScreenY: Px, scale: Float): TransformState {
         // screen pixel → content pixel 변환 (DRY SSoT)
         val deltaContentX = deltaScreenX / scale
         val deltaContentY = deltaScreenY / scale
@@ -514,7 +518,7 @@ data class TransformState(
      *
      * 두 축 항은 [segmentCenterOffset] (`segmentStartPx = 0f`) 위임이다 (DRY).
      *
-     * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
+     * Domain Layer pure — [Px] 인자만 수용 (Compose IntSize/Offset 의존 0).
      *
      * @param viewportWidthPx viewport 가로 pixel.
      * @param viewportHeightPx viewport 세로 pixel.
@@ -528,19 +532,19 @@ data class TransformState(
      * @see segmentCenterOffset
      */
     fun centered(
-        viewportWidthPx: Float,
-        viewportHeightPx: Float,
-        fitWidthPx: Float,
-        fitHeightPx: Float,
+        viewportWidthPx: Px,
+        viewportHeightPx: Px,
+        fitWidthPx: Px,
+        fitHeightPx: Px,
         scale: Float = DEFAULT_SCALE
     ): TransformState {
         val centeredOffsetX = segmentCenterOffset(
-            segmentStartPx = 0f,
+            segmentStartPx = Px(0f),
             segmentLengthPx = fitWidthPx,
             viewportLengthPx = viewportWidthPx
         )
         val centeredOffsetY = segmentCenterOffset(
-            segmentStartPx = 0f,
+            segmentStartPx = Px(0f),
             segmentLengthPx = fitHeightPx,
             viewportLengthPx = viewportHeightPx
         )
@@ -563,12 +567,12 @@ data class TransformState(
      *
      * @param contentX Content X coordinate (pixels)
      * @param contentY Content Y coordinate (pixels)
-     * @return Pair of screen coordinates (screenX, screenY)
+     * @return screen 좌표 점
      */
-    fun contentToScreen(contentX: Float, contentY: Float): Pair<Float, Float> {
+    fun contentToScreen(contentX: Px, contentY: Px): PointPx {
         val screenX = (contentX - offsetX) * scale
         val screenY = (contentY - offsetY) * scale
-        return Pair(screenX, screenY)
+        return PointPx(screenX, screenY)
     }
 
     /**
@@ -612,19 +616,19 @@ data class TransformState(
      *                         (기본 0f — pivot 미적용).
      * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @return Pair of screen coordinates (screenX, screenY)
+     * @return screen 좌표 점
      *
      * @see screenToContent
      */
     fun contentToScreen(
-        contentX: Float,
-        contentY: Float,
-        transformOriginX: Float = 0f,
-        transformOriginY: Float = 0f
-    ): Pair<Float, Float> {
+        contentX: Px,
+        contentY: Px,
+        transformOriginX: Px = Px(0f),
+        transformOriginY: Px = Px(0f)
+    ): PointPx {
         val screenX = (contentX - offsetX) * scale + transformOriginX * (1 - scale)
         val screenY = (contentY - offsetY) * scale + transformOriginY * (1 - scale)
-        return Pair(screenX, screenY)
+        return PointPx(screenX, screenY)
     }
 
     /**
@@ -645,16 +649,16 @@ data class TransformState(
      * 늘어난다 (zoom out 시 더 넓은 content 가 한 화면에 들어온다). scale 은 [init] 불변식이
      * [MIN_SCALE]..[MAX_SCALE] 로 강제하므로 0 division 은 구조적으로 차단된다.
      *
-     * Domain Layer pure — Float 인자만 수용 (Compose `IntSize` 는 호출부에서 unwrap, DIP).
+     * Domain Layer pure — [Px] 인자만 수용 (Compose `IntSize` 는 호출부에서 unwrap, DIP).
      *
      * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
      * @param viewportHeightPx viewport 세로 pixel.
-     * @return 가시 영역 content 치수 `Pair(visibleW, visibleH)` (content pixel).
+     * @return 가시 영역 content 치수 (content pixel).
      *
      * @see graphicsLayerSpec
      */
-    fun visibleSize(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
-        Pair(viewportWidthPx / scale, viewportHeightPx / scale)
+    fun visibleSize(viewportWidthPx: Px, viewportHeightPx: Px): SizePx =
+        SizePx(viewportWidthPx / scale, viewportHeightPx / scale)
 
     /**
      * 변환 layer 인자 산출 — content px → screen px 정변환의 layer 표현 단일 권위.
@@ -690,9 +694,9 @@ data class TransformState(
      * 않는다 — 이 메서드 밖의 소비처는 원값을 그대로 쓴다. pivot 은 layer-local px 값이라 절사와
      * 무관하다.
      *
-     * Domain Layer pure — Compose `Offset` 미반환, Float 스칼라만 보유 ([GraphicsLayerSpec]).
-     * Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
-     * [maxNodeExtentPx] 도 같은 이유로 Float 스칼라 인자다 — 이 값의 유도(Compose `Constraints` 비트
+     * Domain Layer pure — Compose `Offset` 미반환, [Px] 스칼라만 보유 ([GraphicsLayerSpec]).
+     * Compose 타입 wrapping 및 `IntSize` → [Px] unwrap 은 presentation 잔류 (DIP).
+     * [maxNodeExtentPx] 도 같은 이유로 [Px] 스칼라 인자다 — 이 값의 유도(Compose `Constraints` 비트
      * 패킹)는 presentation 이 소유하며, domain 은 "어떤 유한 상한" 이라는 사실만 안다.
      *
      * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
@@ -707,15 +711,15 @@ data class TransformState(
      * @see GraphicsLayerSpec
      */
     fun graphicsLayerSpec(
-        viewportWidthPx: Float,
-        viewportHeightPx: Float,
-        cumulativeContentWidthPx: Float,
-        cumulativeContentHeightPx: Float,
-        maxNodeExtentPx: Float
+        viewportWidthPx: Px,
+        viewportHeightPx: Px,
+        cumulativeContentWidthPx: Px,
+        cumulativeContentHeightPx: Px,
+        maxNodeExtentPx: Px
     ): GraphicsLayerSpec {
         val (marginW, marginH) = coverMargin(viewportWidthPx, viewportHeightPx)
-        val paddedW = (cumulativeContentWidthPx + 2f * marginW).coerceAtMost(maxNodeExtentPx)
-        val paddedH = (cumulativeContentHeightPx + 2f * marginH).coerceAtMost(maxNodeExtentPx)
+        val paddedW = Px((cumulativeContentWidthPx.value + 2f * marginW.value).coerceAtMost(maxNodeExtentPx.value))
+        val paddedH = Px((cumulativeContentHeightPx.value + 2f * marginH.value).coerceAtMost(maxNodeExtentPx.value))
         return GraphicsLayerSpec(
             scale = scale,
             translationX = (-offsetX - marginW) * scale,
@@ -735,8 +739,8 @@ data class TransformState(
      * 최소 배율에서의 가시 치수 이상이라 모든 배율의 가시 치수([visibleSize])를 덮는다.
      * 소비처는 [graphicsLayerSpec] 하나다.
      */
-    private fun coverMargin(viewportWidthPx: Float, viewportHeightPx: Float): Pair<Float, Float> =
-        Pair(ceil(viewportWidthPx / MIN_SCALE), ceil(viewportHeightPx / MIN_SCALE))
+    private fun coverMargin(viewportWidthPx: Px, viewportHeightPx: Px): SizePx =
+        SizePx(Px(ceil(viewportWidthPx.value / MIN_SCALE)), Px(ceil(viewportHeightPx.value / MIN_SCALE)))
 
     /**
      * Reverse transform: screen coordinates -> content coordinates
@@ -787,19 +791,19 @@ data class TransformState(
      *                         (기본 0f — pivot 미적용).
      * @param transformOriginY 화면 변환 layer pivot Y in screen pixels
      *                         (기본 0f — pivot 미적용).
-     * @return Pair of content coordinates (contentX, contentY)
+     * @return content 좌표 점
      */
     fun screenToContent(
-        screenX: Float,
-        screenY: Float,
-        transformOriginX: Float = 0f,
-        transformOriginY: Float = 0f
-    ): Pair<Float, Float> {
+        screenX: Px,
+        screenY: Px,
+        transformOriginX: Px = Px(0f),
+        transformOriginY: Px = Px(0f)
+    ): PointPx {
         // origin/pivot 반영 정확한 inverse:
         // content = (screen - transformOrigin * (1 - scale)) / scale + offset
         val contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
         val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY
-        return Pair(contentX, contentY)
+        return PointPx(contentX, contentY)
     }
 
     /**
@@ -820,7 +824,7 @@ data class TransformState(
      * `end + p − viewport/scale + P*(1-scale)/scale` 로 pivot 항이 남는 **scale 의존** 식이다 —
      * 목표점이 pivot 이라 항이 소거되는 [segmentCenterOffset] 와 성질이 다르다.
      * 결과는 출발 offset 과 무관하다(술어에만 쓰인다). 커서 추종과 Undo/Redo 되돌림 노출이 이 함수
-     * 하나를 쓴다 — 두 축이 같은 규칙이라 사본이 없다. Domain pure — Float 스칼라만.
+     * 하나를 쓴다 — 두 축이 같은 규칙이라 사본이 없다. Domain pure — [Px] 스칼라만.
      *
      * @param rectLeftPx content-space 사각형 left (pixel).
      * @param rectTopPx content-space 사각형 top (pixel).
@@ -832,7 +836,8 @@ data class TransformState(
      * @param transformOriginY 화면 변환 layer pivot Y in screen pixels.
      * @param paddingFactor 가시 구간 양 가장자리 들여놓기 비율 (기본 [FOLLOW_EDGE_INSET_FACTOR], 두 축
      *   공통). `0f` 이면 여백 없는 raw edge 정렬로 퇴화한다. 유효 범위 `0 ≤ factor < 0.5`.
-     * @return (정렬 offsetX, 정렬 offsetY) — 그 축이 이미 여백 밴드 안이면 그 성분은 null.
+     * @return 축별 정렬 offset — 그 축이 이미 여백 밴드 안이면 그 축은 옮기지 않는다([BringIntoViewOffset.movesX] ·
+     *   [BringIntoViewOffset.movesY] 가 false, offset 은 지금 값).
      * @throws IllegalArgumentException [paddingFactor] 가 `0 ≤ factor < 0.5` 범위를 벗어나면.
      *
      * @see visibleSize
@@ -841,39 +846,50 @@ data class TransformState(
      * @see FOLLOW_EDGE_INSET_FACTOR
      */
     fun bringRectIntoViewOffset(
-        rectLeftPx: Float, rectTopPx: Float,
-        rectRightPx: Float, rectBottomPx: Float,
-        viewportWidthPx: Float, viewportHeightPx: Float,
-        transformOriginX: Float, transformOriginY: Float,
+        rectLeftPx: Px, rectTopPx: Px,
+        rectRightPx: Px, rectBottomPx: Px,
+        viewportWidthPx: Px, viewportHeightPx: Px,
+        transformOriginX: Px, transformOriginY: Px,
         paddingFactor: Float = FOLLOW_EDGE_INSET_FACTOR
-    ): Pair<Float?, Float?> {
+    ): BringIntoViewOffset {
         require(paddingFactor >= 0f && paddingFactor < 0.5f) {
             "paddingFactor must be in [0, 0.5), but was: $paddingFactor"
         }
-        val (visibleLeft, visibleTop) = screenToContent(0f, 0f, transformOriginX, transformOriginY)
+        val (visibleLeft, visibleTop) = screenToContent(Px(0f), Px(0f), transformOriginX, transformOriginY)
         val (visibleWidth, visibleHeight) = visibleSize(viewportWidthPx, viewportHeightPx)
-        return Pair(
-            alignSegmentIntoInsetBand(offsetX, rectLeftPx, rectRightPx, visibleLeft, visibleWidth, paddingFactor),
-            alignSegmentIntoInsetBand(offsetY, rectTopPx, rectBottomPx, visibleTop, visibleHeight, paddingFactor)
+        val exitX = insetBandExitOrNaN(rectLeftPx, rectRightPx, visibleLeft, visibleWidth, paddingFactor)
+        val exitY = insetBandExitOrNaN(rectTopPx, rectBottomPx, visibleTop, visibleHeight, paddingFactor)
+        val movesX = !exitX.value.isNaN()
+        val movesY = !exitY.value.isNaN()
+        return BringIntoViewOffset(
+            offsetX = if (movesX) offsetX + exitX else offsetX,
+            offsetY = if (movesY) offsetY + exitY else offsetY,
+            movesX = movesX,
+            movesY = movesY
         )
     }
 
-    /** 한 축의 여백 밴드 술어 + edge 정렬 — [bringRectIntoViewOffset] 의 축별 본체. */
-    private fun alignSegmentIntoInsetBand(
-        offset: Float,
-        segmentStart: Float,
-        segmentEnd: Float,
-        visibleStart: Float,
-        visibleLength: Float,
+    /**
+     * 한 축의 여백 밴드 술어 + edge 이탈량 — [bringRectIntoViewOffset] 의 축별 본체.
+     *
+     * 구간이 여백 밴드 안이면 NaN(옮기지 않음), 시작 쪽 이탈이면 `구간 시작 − 밴드 시작`, 끝 쪽 이탈이면 `구간 끝 − 밴드 끝` 이다.
+     * 술어가 모두 거짓이면(입력에 NaN 이 섞인 경우 포함) NaN 이고, 참인 갈래의 뺄셈은 NaN 을 내지 않는다(∞ − ∞ 는 술어가 막는다).
+     * NaN 을 "옮기지 않음" 표지로 쓰는 것은 nullable 반환이 값을 감싸지 않게 하려는 것이다.
+     */
+    private fun insetBandExitOrNaN(
+        segmentStart: Px,
+        segmentEnd: Px,
+        visibleStart: Px,
+        visibleLength: Px,
         paddingFactor: Float
-    ): Float? {
-        val pad = paddingFactor * visibleLength
-        val insetStart = visibleStart + pad
-        val insetEnd = visibleStart + visibleLength - pad
+    ): Px {
+        val pad = paddingFactor * visibleLength.value
+        val insetStart = visibleStart.value + pad
+        val insetEnd = visibleStart.value + visibleLength.value - pad
         return when {
-            segmentStart < insetStart -> offset + (segmentStart - insetStart)
-            segmentEnd > insetEnd -> offset + (segmentEnd - insetEnd)
-            else -> null
+            segmentStart.value < insetStart -> Px(segmentStart.value - insetStart)
+            segmentEnd.value > insetEnd -> Px(segmentEnd.value - insetEnd)
+            else -> Px(Float.NaN)
         }
     }
 }

@@ -53,13 +53,13 @@ class CanvasTransformHelperElementMatrixTest : BaseTest() {
         assertSameMapping(
             "offset · 30° · scale (1.5, 0.75)",
             ElementTransform(offsetX = Emu(91_440L), offsetY = Emu(-45_720L), rotation = 30f, scaleX = 1.5f, scaleY = 0.75f),
-            RectEMU(914_400L, 457_200L, 2_743_200L, 1_828_800L)
+            RectEMU(Emu(914_400L), Emu(457_200L), Emu(2_743_200L), Emu(1_828_800L))
         )
     }
 
     @Test
     fun `회전만 · scale 만 · 항등 변환에서도 두 표현이 같다`() {
-        val bounds = RectEMU(0L, 0L, 914_400L, 685_800L)
+        val bounds = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(685_800L))
         assertSameMapping("회전만", ElementTransform(rotation = 245f), bounds)
         assertSameMapping("scale 만", ElementTransform(scaleX = 2f, scaleY = 0.5f), bounds)
         assertSameMapping("항등", ElementTransform.IDENTITY, bounds)
@@ -69,7 +69,7 @@ class CanvasTransformHelperElementMatrixTest : BaseTest() {
     fun `90도 회전은 pivot 둘레로 시계 방향 — 손계산 리터럴`() {
         // bounds 1 inch @ 160 dpi = (0, 0)-(160, 160) px, pivot (80, 80). 점 (160, 80) 은 시계 방향 90° 로 (80, 160).
         val matrix = CanvasTransformHelper.elementMatrix(
-            ElementTransform(rotation = 90f), RectEMU(0L, 0L, 914_400L, 914_400L), dpi, Matrix()
+            ElementTransform(rotation = 90f), RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L)), dpi, Matrix()
         )
 
         val point = mapped(matrix, floatArrayOf(160f, 80f))

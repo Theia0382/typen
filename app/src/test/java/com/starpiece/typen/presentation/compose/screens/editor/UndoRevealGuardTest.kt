@@ -177,10 +177,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val rightPx = 250L
         val bottomPx = 350L
         val bounds = RectEMU(
-            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
-            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
-            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(leftPx * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(topPx * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(rightPx * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(bottomPx * PageNavigationGuardHarness.EMU_PER_PX)
         )
 
         editorViewModel.dispatch(
@@ -242,10 +242,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val rightPx = 250L
         val bottomPx = 350L
         val bounds = RectEMU(
-            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
-            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
-            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(leftPx * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(topPx * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(rightPx * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(bottomPx * PageNavigationGuardHarness.EMU_PER_PX)
         )
         val deltaPx = 300L
         val deltaEmu = deltaPx * PageNavigationGuardHarness.EMU_PER_PX
@@ -273,7 +273,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
 
         // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
         val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
-        val bandBottomPx = pageTop + px(bounds.bottom + deltaEmu)
+        val bandBottomPx = pageTop + px(bounds.bottom.value + Emu(deltaEmu).value)
         val pR = 0.04f * viewportRect.height
         val expectedOffsetY = bandBottomPx - viewportRect.height + pR
         assertWithMessage(
@@ -353,12 +353,12 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val caret = layoutEngine.resolveCaretPosition(
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
-        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
+        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(Emu(0L))
 
         // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
         val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
         ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
@@ -427,9 +427,9 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val pR = 0.04f * viewportRect.height
         val insetBottom = viewportRect.height - pR
         assertWithMessage(
-            "전제 — caret band(top=${px(preCaret.rect.top)}, bottom=${px(preCaret.rect.bottom)}) 가 " +
+            "전제 — caret band(top=${px(preCaret.rect.top.value)}, bottom=${px(preCaret.rect.bottom.value)}) 가 " +
                 "여백 밴드 안(insetTop=$pR..insetBottom=$insetBottom)이어야 이동-0 을 판별한다"
-        ).that(px(preCaret.rect.top) >= pR && px(preCaret.rect.bottom) <= insetBottom).isTrue()
+        ).that(px(preCaret.rect.top.value) >= pR && px(preCaret.rect.bottom.value) <= insetBottom).isTrue()
 
         recorder.clear()
         editorViewModel.undo()
@@ -476,10 +476,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val rightPx = 250L
         val bottomPx = 350L
         val bounds = RectEMU(
-            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
-            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
-            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(leftPx * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(topPx * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(rightPx * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(bottomPx * PageNavigationGuardHarness.EMU_PER_PX)
         )
 
         editorViewModel.dispatch(
@@ -549,10 +549,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val bottomPx = 350L
         val deltaPx = 100L
         val bounds = RectEMU(
-            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
-            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
-            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(leftPx * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(topPx * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(rightPx * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(bottomPx * PageNavigationGuardHarness.EMU_PER_PX)
         )
         val deltaEmu = deltaPx * PageNavigationGuardHarness.EMU_PER_PX
 
@@ -620,10 +620,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val page3 = document.pages[2]
         val elementId = ElementId.generate()
         val bounds = RectEMU(
-            left = 100L * PageNavigationGuardHarness.EMU_PER_PX,
-            top = 200L * PageNavigationGuardHarness.EMU_PER_PX,
-            right = 250L * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = 350L * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(100L * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(200L * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(250L * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(350L * PageNavigationGuardHarness.EMU_PER_PX)
         )
 
         editorViewModel.dispatch(
@@ -692,12 +692,12 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val caret = layoutEngine.resolveCaretPosition(
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
-        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
+        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(Emu(0L))
 
         // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
         val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -749,7 +749,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         // page3(index 2) top = 2 × (900 + 이웃한 page 사이 간격 54,000 / 5,715 = 9.448819).
         val pageTop = 2 * (PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_GAP_PX)
         val pR = 0.04f * viewportRect.height
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedOffsetY = pageTop + px(caret.rect.bottom.value) - viewportRect.height + pR
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 pan 직후(${panTopOffsetY(viewportRect)})보다 1 넘게 커야 구분된다"
         ).that(expectedOffsetY).isGreaterThan(panTopOffsetY(viewportRect) + 1f)
@@ -788,10 +788,10 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val rightPx = 250L
         val bottomPx = 550L
         val bounds = RectEMU(
-            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
-            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
-            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
-            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+            left = Emu(leftPx * PageNavigationGuardHarness.EMU_PER_PX),
+            top = Emu(topPx * PageNavigationGuardHarness.EMU_PER_PX),
+            right = Emu(rightPx * PageNavigationGuardHarness.EMU_PER_PX),
+            bottom = Emu(bottomPx * PageNavigationGuardHarness.EMU_PER_PX)
         )
         val pR = 0.04f * viewportRect.height
         val insetBottom = viewportRect.height - pR
@@ -919,7 +919,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         // 주축 pan 밴드 [−viewportHeight/2, cumulative − viewportHeight/2] (cumulative = 900 + 9.448819 + 2000).
         val minOffsetY = panTopOffsetY(viewportRect)
         val maxOffsetY = 900f + 9.448819f + 2_000f - viewportRect.height / 2f
-        val expectedOffsetYBand = (pageTop + px(bandRect.top) - pR).coerceIn(minOffsetY, maxOffsetY)
+        val expectedOffsetYBand = (pageTop + px(bandRect.top.value) - pR).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYBand = viewportRect.top - expectedOffsetYBand
 
         // 판별력 — caret(p3, 복원 selection 의 focus)기준 착지와 달라야 leg① 이 "배치 권위 =
@@ -928,7 +928,7 @@ class UndoRevealGuardTest : com.starpiece.typen.core.testing.BaseTest() {
         val caret = layoutEngine.resolveCaretPosition(
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
         ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
-        val expectedOffsetYCaret = (pageTop + px(caret.rect.top) - pR).coerceIn(minOffsetY, maxOffsetY)
+        val expectedOffsetYCaret = (pageTop + px(caret.rect.top.value) - pR).coerceIn(minOffsetY, maxOffsetY)
         val expectedRootYCaret = viewportRect.top - expectedOffsetYCaret
         assertWithMessage(
             "전제(판별력) — band 기대 rootY($expectedRootYBand) 와 caret 기대 rootY(" +

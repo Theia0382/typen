@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.model
 
 import androidx.compose.ui.geometry.Offset
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.domain.editor.SelectionEdge
@@ -24,21 +25,21 @@ class SelectionHandleGeometryTest {
     @Test
     fun `two rects on same page yield bottomLeft start, bottomRight end and center-y focus refs`() {
         val pageId = PageId("page-1")
-        val first = RectEMU(left = 1000L, top = 2000L, right = 5000L, bottom = 3000L)
-        val last = RectEMU(left = 1000L, top = 3000L, right = 3000L, bottom = 4000L)
+        val first = RectEMU(left = Emu(1000L), top = Emu(2000L), right = Emu(5000L), bottom = Emu(3000L))
+        val last = RectEMU(left = Emu(1000L), top = Emu(3000L), right = Emu(3000L), bottom = Emu(4000L))
 
         val result = selectionHandleAnchors(listOf(PageAnchoredRect(pageId, first), PageAnchoredRect(pageId, last)))
 
         assertThat(result).isNotNull()
         val anchors = requireNotNull(result)
-        assertThat(anchors.start.point.x).isEqualTo(1000L)
-        assertThat(anchors.start.point.y).isEqualTo(3000L)
-        assertThat(anchors.end.point.x).isEqualTo(3000L)
-        assertThat(anchors.end.point.y).isEqualTo(4000L)
-        assertThat(anchors.startFocusRef.point.x).isEqualTo(1000L)
-        assertThat(anchors.startFocusRef.point.y).isEqualTo(2500L)
-        assertThat(anchors.endFocusRef.point.x).isEqualTo(3000L)
-        assertThat(anchors.endFocusRef.point.y).isEqualTo(3500L)
+        assertThat(anchors.start.point.x).isEqualTo(Emu(1000L))
+        assertThat(anchors.start.point.y).isEqualTo(Emu(3000L))
+        assertThat(anchors.end.point.x).isEqualTo(Emu(3000L))
+        assertThat(anchors.end.point.y).isEqualTo(Emu(4000L))
+        assertThat(anchors.startFocusRef.point.x).isEqualTo(Emu(1000L))
+        assertThat(anchors.startFocusRef.point.y).isEqualTo(Emu(2500L))
+        assertThat(anchors.endFocusRef.point.x).isEqualTo(Emu(3000L))
+        assertThat(anchors.endFocusRef.point.y).isEqualTo(Emu(3500L))
     }
 
     /**
@@ -49,8 +50,8 @@ class SelectionHandleGeometryTest {
     fun `two rects on different pages carry first page for start anchor and last page for end anchor`() {
         val firstPage = PageId("page-1")
         val lastPage = PageId("page-2")
-        val first = RectEMU(left = 1000L, top = 2000L, right = 5000L, bottom = 3000L)
-        val last = RectEMU(left = 1000L, top = 3000L, right = 3000L, bottom = 4000L)
+        val first = RectEMU(left = Emu(1000L), top = Emu(2000L), right = Emu(5000L), bottom = Emu(3000L))
+        val last = RectEMU(left = Emu(1000L), top = Emu(3000L), right = Emu(3000L), bottom = Emu(4000L))
 
         val result = selectionHandleAnchors(
             listOf(PageAnchoredRect(firstPage, first), PageAnchoredRect(lastPage, last))

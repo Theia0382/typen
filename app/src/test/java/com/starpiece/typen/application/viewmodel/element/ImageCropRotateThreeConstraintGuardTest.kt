@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
@@ -72,7 +73,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
     /** committed bounds (= crop rect) — pixel (16,32,80,96). */
-    private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
+    private val bounds = RectEMU(left = Emu(91_440L), top = Emu(182_880L), right = Emu(457_200L), bottom = Emu(548_640L))
 
     /** 독립 손계산 리터럴 — crop rect 중심(pixel). 목표 pivot. */
     private val bCenterPixelX = 48f
@@ -226,12 +227,12 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     private val bodyTransform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
     private val frameABase = element(
         crop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f),
-        bounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L), // px (16,16,96,96), center (56,56)
+        bounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L)), // px (16,16,96,96), center (56,56)
         transform = bodyTransform
     )
-    private val frameBBounds = RectEMU(91_440L, 91_440L, 365_760L, 365_760L) // px (16,16,64,64), center (40,40)
+    private val frameBBounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(365_760L), Emu(365_760L)) // px (16,16,64,64), center (40,40)
     private val frameBCrop = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f)
-    private val frameCBounds = RectEMU(274_320L, 274_320L, 548_640L, 548_640L) // px (48,48,96,96), center (72,72)
+    private val frameCBounds = RectEMU(Emu(274_320L), Emu(274_320L), Emu(548_640L), Emu(548_640L)) // px (48,48,96,96), center (72,72)
     private val frameCCrop = ImageCrop(0.3f, 0.3f, 0.6f, 0.6f)
 
     /** 본체(F) pixel 4 코너 (0,0,160,160). */

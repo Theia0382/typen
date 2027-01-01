@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import android.content.ContentResolver
 import com.starpiece.typen.document.model.Document
@@ -88,7 +89,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         val shape = rectangle(6_547_300, 7_547_300, LineStyle())
         val committed = commitShapeStyle(shape, ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
 
-        assertEquals(7_509_200L, committed.displayBoundsEmu().right)
+        assertEquals(Emu(7_509_200L), committed.displayBoundsEmu().right)
         // 선택(핸들)도 평행 이동한 커밋 인스턴스 그 자체다.
         assertSame(committed, selectedAfterCommit)
     }
@@ -112,7 +113,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         val image = image(6_560_000, 7_560_000)
         val committed = commitImageStyle(image, ImageStyle(border = LineStyle(width = Pt(4f))))
 
-        assertEquals(7_534_600L, committed.displayBoundsEmu().right)
+        assertEquals(Emu(7_534_600L), committed.displayBoundsEmu().right)
         // 선택(핸들)도 평행 이동한 커밋 인스턴스 그 자체다.
         assertSame(committed, selectedAfterCommit)
     }
@@ -139,7 +140,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         val shape = rectangle(6_560_000, 7_560_000, LineStyle())
         val committed = commitShapeStyle(shape, ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(color = 0xFF2266EE.toInt())))
 
-        assertEquals(7_547_300L, committed.displayBoundsEmu().right)
+        assertEquals(Emu(7_547_300L), committed.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -182,11 +183,11 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
 
     private fun rectangle(left: Int, right: Int, line: LineStyle): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left.toLong(), 1_000_000L, right.toLong(), 2_000_000L),
+        bounds = RectEMU(Emu(left.toLong()), Emu(1_000_000L), Emu(right.toLong()), Emu(2_000_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(left.toLong(), 1_000_000L), PointEMU(right.toLong(), 2_000_000L))
+            vertices = listOf(PointEMU(Emu(left.toLong()), Emu(1_000_000L)), PointEMU(Emu(right.toLong()), Emu(2_000_000L)))
         ),
         style = ShapeStyle.DEFAULT.copy(lineStyle = line),
         transform = ElementTransform.IDENTITY
@@ -194,7 +195,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
 
     private fun image(left: Int, right: Int): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left.toLong(), 1_000_000L, right.toLong(), 2_000_000L),
+        bounds = RectEMU(Emu(left.toLong()), Emu(1_000_000L), Emu(right.toLong()), Emu(2_000_000L)),
         zOrder = 0,
         media = testMedia("media/img-fixture.png"),
         mimeType = "image/png",

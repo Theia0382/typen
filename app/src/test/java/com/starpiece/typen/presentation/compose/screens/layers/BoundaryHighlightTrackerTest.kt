@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.element.BoundaryBlock
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PageSide
@@ -19,8 +20,8 @@ class BoundaryHighlightTrackerTest {
     private val page = PageId("page-1")
     private val right = PageSides(left = false, top = false, right = true, bottom = false)
     private val bottom = PageSides(left = false, top = false, right = false, bottom = true)
-    private val near = RectEMU(5_000_000L, 1_000_000L, 7_560_000L, 2_000_000L)
-    private val slid = RectEMU(5_000_000L, 1_500_000L, 7_560_000L, 2_500_000L)
+    private val near = RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_000_000L))
+    private val slid = RectEMU(Emu(5_000_000L), Emu(1_500_000L), Emu(7_560_000L), Emu(2_500_000L))
 
     private fun ms(value: Long): Long = value * 1_000_000L
 
@@ -114,7 +115,7 @@ class BoundaryHighlightTrackerTest {
         tracker.update(listOf(BoundaryBlock(page, right, near), BoundaryBlock(page, right, slid)), ms(10))
 
         assertThat(tracker.edges(ms(10))).containsExactly(
-            BoundaryEdge(page, PageSide.RIGHT, RectEMU(5_000_000L, 1_000_000L, 7_560_000L, 2_500_000L), 1f)
+            BoundaryEdge(page, PageSide.RIGHT, RectEMU(Emu(5_000_000L), Emu(1_000_000L), Emu(7_560_000L), Emu(2_500_000L)), 1f)
         )
     }
 

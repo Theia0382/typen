@@ -5,6 +5,7 @@ import android.graphics.Path
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
@@ -86,13 +87,13 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
         val extent = 914_400L + frame.toLong() * 12_700L
         return ShapeElement(
             id = id,
-            bounds = RectEMU(left = 0, top = 0, right = extent, bottom = extent),
+            bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(extent), bottom = Emu(extent)),
             zOrder = 0,
             shapeType = type,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(x = 0, y = 0),
-                    PointEMU(x = extent, y = extent)
+                    PointEMU(x = Emu(0), y = Emu(0)),
+                    PointEMU(x = Emu(extent), y = Emu(extent))
                 )
             ),
             style = ShapeStyle.DEFAULT
@@ -110,8 +111,8 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
         val verts = (0 until vertexCount).map { i ->
             val theta = 2.0 * Math.PI * i / vertexCount
             PointEMU(
-                x = (cx + radius * Math.cos(theta)).toLong(),
-                y = (cy + radius * Math.sin(theta)).toLong()
+                x = Emu((cx + radius * Math.cos(theta)).toLong()),
+                y = Emu((cy + radius * Math.sin(theta)).toLong())
             )
         }
         val geometry = ShapeGeometry(verts)

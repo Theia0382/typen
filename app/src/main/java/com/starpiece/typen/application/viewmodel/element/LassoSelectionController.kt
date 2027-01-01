@@ -63,7 +63,7 @@ data class BundleMovePreview(
     val offsetEmu: PointEMU
 ) {
     /** 옮긴 element — [ownerPageId] page-local. 그리기에는 쓰지 않는다(판정 · 테스트용). */
-    fun movedElements(): List<PageElement> = grabbed.map { it.translatedBy(Emu(offsetEmu.x), Emu(offsetEmu.y)) }
+    fun movedElements(): List<PageElement> = grabbed.map { it.translatedBy(offsetEmu.x, offsetEmu.y) }
 }
 
 /**
@@ -212,7 +212,7 @@ class LassoSelectionController(
      */
     fun contains(point: PointEMU, marginEmu: Emu): Boolean {
         val bounds = _boundsEmu.value ?: return false
-        val margin = marginEmu.value
+        val margin = marginEmu
         return point.x >= bounds.left - margin && point.x <= bounds.right + margin &&
             point.y >= bounds.top - margin && point.y <= bounds.bottom + margin
     }
@@ -334,7 +334,7 @@ class LassoSelectionController(
 
     private fun publishPreview() {
         val session = moveSession ?: return
-        val grabVisible = session.grabVisible.offset(session.rebaseX.value, session.rebaseY.value)
+        val grabVisible = session.grabVisible.offset(session.rebaseX, session.rebaseY)
         val page = pageRect(session.ownerPageId)
         var blocked = PageSides.NONE
         if (page == null) {
@@ -344,18 +344,18 @@ class LassoSelectionController(
             val move = placement.bundleMoveDelta(
                 grabVisible,
                 page,
-                PointEMU(session.intentX.value, session.intentY.value),
+                PointEMU(session.intentX, session.intentY),
                 session.allowance
             )
-            session.deltaX = Emu(move.delta.x)
-            session.deltaY = Emu(move.delta.y)
+            session.deltaX = move.delta.x
+            session.deltaY = move.delta.y
             session.allowance = move.allowance
             blocked = move.blocked
         }
         val totalX = session.rebaseX + session.deltaX
         val totalY = session.rebaseY + session.deltaY
-        val shownBounds = session.grabVisible.offset(totalX.value, totalY.value)
-        _movePreview.value = BundleMovePreview(session.sourcePageId, session.ownerPageId, session.elements, PointEMU(totalX.value, totalY.value))
+        val shownBounds = session.grabVisible.offset(totalX, totalY)
+        _movePreview.value = BundleMovePreview(session.sourcePageId, session.ownerPageId, session.elements, PointEMU(totalX, totalY))
         _boundsEmu.value = shownBounds
         _boundaryBlock.value = if (blocked.isEmpty) null else BoundaryBlock(session.ownerPageId, blocked, shownBounds)
     }

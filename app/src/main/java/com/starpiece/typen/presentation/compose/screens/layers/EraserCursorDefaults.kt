@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import androidx.compose.ui.graphics.Color
+import com.starpiece.typen.document.Px
 
 /**
  * ERASER cursor 실시간 시각화 표준 상수.
@@ -27,5 +28,5 @@ object EraserCursorDefaults {
     const val ALPHA: Float = 0.5f
 
     /** ERASER cursor outline stroke width (px, 기본 2f). */
-    const val OUTLINE_STROKE_WIDTH_PX: Float = 2f
+    val OUTLINE_STROKE_WIDTH_PX: Px = Px(2f)
 }

@@ -116,7 +116,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
             pageId = secondPage,
             element = testImage(
                 id = ElementId.generate(),
-                bounds = RectEMU(914_400L, 914_400L, 1_828_800L, 1_828_800L),
+                bounds = RectEMU(Emu(914_400L), Emu(914_400L), Emu(1_828_800L), Emu(1_828_800L)),
                 zOrder = StackingTier.GRAPHICS.zOrder,
                 media = testMedia("media/img-pending.png"),
                 mimeType = "image/png"
@@ -130,8 +130,8 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         assertThat(ghostCall).isNotNull()
         val origin = ghostCall!!.result
         assertThat(origin).isNotNull()
-        assertThat(origin!!.x).isWithin(0.01f).of(400f)
-        assertThat(origin.y).isWithin(0.01f).of(1_600f + 9.448819f)
+        assertThat(origin!!.x.value).isWithin(0.01f).of(400f)
+        assertThat(origin.y.value).isWithin(0.01f).of(1_600f + 9.448819f)
     }
 
     // ==================== 호스팅 / fixture ====================
@@ -181,7 +181,7 @@ class EditorCanvasImagePlacementWiringTest : BaseTest() {
         body = testMedia("media/img-pending.png").key,
         lod = ImageLodForTest,
         mimeType = "image/png",
-        natural = RectEMU(0L, 0L, 914_400L, 914_400L)
+        natural = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
     )
 
     private fun twoPageDocument(): Document {

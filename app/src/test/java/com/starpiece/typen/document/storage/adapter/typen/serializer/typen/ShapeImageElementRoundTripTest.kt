@@ -111,8 +111,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `LINE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
  val original = makeRectShapeElement(
  shapeType = ShapeType.LINE,
- startEMU = PointEMU(1000, 2000),
- endEMU = PointEMU(3000, 4000)
+ startEMU = PointEMU(Emu(1000), Emu(2000)),
+ endEMU = PointEMU(Emu(3000), Emu(4000))
  )
  val restored = roundTripShape(original)
 
@@ -123,8 +123,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `RECTANGLE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
  val original = makeRectShapeElement(
  shapeType = ShapeType.RECTANGLE,
- startEMU = PointEMU(0, 0),
- endEMU = PointEMU(5000, 3000)
+ startEMU = PointEMU(Emu(0), Emu(0)),
+ endEMU = PointEMU(Emu(5000), Emu(3000))
  )
  val restored = roundTripShape(original)
 
@@ -135,8 +135,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ELLIPSE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
  val original = makeRectShapeElement(
  shapeType = ShapeType.ELLIPSE,
- startEMU = PointEMU(500, 500),
- endEMU = PointEMU(2500, 2500)
+ startEMU = PointEMU(Emu(500), Emu(500)),
+ endEMU = PointEMU(Emu(2500), Emu(2500))
  )
  val restored = roundTripShape(original)
 
@@ -147,11 +147,11 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `POLYGON ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
  val polygonGeometry = ShapeGeometry(
  vertices = listOf(
- PointEMU(0, 0),
- PointEMU(2000, 0),
- PointEMU(2000, 2000),
- PointEMU(1000, 3000),
- PointEMU(0, 2000)
+ PointEMU(Emu(0), Emu(0)),
+ PointEMU(Emu(2000), Emu(0)),
+ PointEMU(Emu(2000), Emu(2000)),
+ PointEMU(Emu(1000), Emu(3000)),
+ PointEMU(Emu(0), Emu(2000))
  )
  )
  val bounds = polygonGeometry.calculateBounds()
@@ -174,8 +174,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ARROW ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
  val original = makeRectShapeElement(
  shapeType = ShapeType.ARROW,
- startEMU = PointEMU(100, 200),
- endEMU = PointEMU(900, 800)
+ startEMU = PointEMU(Emu(100), Emu(200)),
+ endEMU = PointEMU(Emu(900), Emu(800))
  )
  val restored = roundTripShape(original)
 
@@ -200,8 +200,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  rotation = 45.0f
  )
  val geometry = ShapeType.RECTANGLE.createGeometry(
- start = PointEMU(0, 0),
- end = PointEMU(2000, 1000)
+ start = PointEMU(Emu(0), Emu(0)),
+ end = PointEMU(Emu(2000), Emu(1000))
  )
  val original = ShapeElement(
  id = ElementId.generate(),
@@ -233,8 +233,8 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ShapeElement 의 PageElement polymorphic discriminator 는 shape 으로 영속화된다`() {
  val element: PageElement = makeRectShapeElement(
  shapeType = ShapeType.RECTANGLE,
- startEMU = PointEMU(0, 0),
- endEMU = PointEMU(1000, 1000)
+ startEMU = PointEMU(Emu(0), Emu(0)),
+ endEMU = PointEMU(Emu(1000), Emu(1000))
  )
  val output = json.encodeToString(PageElementSerializer, element)
  val tree = Json.parseToJsonElement(output).jsonObject
@@ -251,7 +251,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ImageElement 의 ZIP round-trip 후 referenceKey 와 mimeType 이 보존된다`() {
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(5000), bottom = Emu(4000)),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  media = testMedia("media/img-test-uuid-001.png"),
  mimeType = "image/png"
@@ -275,7 +275,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  )
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 100, top = 200, right = 1100, bottom = 800),
+ bounds = RectEMU(left = Emu(100), top = Emu(200), right = Emu(1100), bottom = Emu(800)),
  zOrder = 7,
  media = testMedia("media/img-rotated.jpg"),
  mimeType = "image/jpeg",
@@ -295,7 +295,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ImageElement 의 PageElement polymorphic discriminator 는 image 로 영속화된다`() {
  val element: PageElement = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 0,
  media = testMedia("media/img-discriminator.webp"),
  mimeType = "image/webp"
@@ -315,26 +315,26 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `Page overlays 안 ShapeElement 와 ImageElement 가 zOrder 순서로 보존된다`() {
  val shape0 = makeRectShapeElement(
  shapeType = ShapeType.RECTANGLE,
- startEMU = PointEMU(0, 0),
- endEMU = PointEMU(1000, 1000),
+ startEMU = PointEMU(Emu(0), Emu(0)),
+ endEMU = PointEMU(Emu(1000), Emu(1000)),
  zOrderOverride = 0
  )
  val image1 = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 100, top = 100, right = 600, bottom = 500),
+ bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(600), bottom = Emu(500)),
  zOrder = 1,
  media = testMedia("media/img-mid.png", byteArrayOf(0x4D, 0x49, 0x44)),
  mimeType = "image/png"
  )
  val shape2 = makeRectShapeElement(
  shapeType = ShapeType.ELLIPSE,
- startEMU = PointEMU(500, 500),
- endEMU = PointEMU(1500, 1500),
+ startEMU = PointEMU(Emu(500), Emu(500)),
+ endEMU = PointEMU(Emu(1500), Emu(1500)),
  zOrderOverride = 2
  )
  val image3 = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 1000, top = 1000, right = 2000, bottom = 1800),
+ bounds = RectEMU(left = Emu(1000), top = Emu(1000), right = Emu(2000), bottom = Emu(1800)),
  zOrder = 3,
  media = testMedia("media/img-top.jpg", byteArrayOf(0x54, 0x4F, 0x50, 0x21)),
  mimeType = "image/jpeg"
@@ -445,7 +445,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `ImageElement 의 기본 style (border null + crop null) 이 ZIP round-trip 후 보존된다`() {
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 3000, bottom = 2000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(3000), bottom = Emu(2000)),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  media = testMedia("media/img-default-style.png"),
  mimeType = "image/png"
@@ -469,7 +469,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  )
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 500, top = 500, right = 4500, bottom = 3500),
+ bounds = RectEMU(left = Emu(500), top = Emu(500), right = Emu(4500), bottom = Emu(3500)),
  zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  media = testMedia("media/img-bordered.png"),
  mimeType = "image/png",
@@ -494,7 +494,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  )
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 1500),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(2000), bottom = Emu(1500)),
  zOrder = 0,
  media = testMedia("media/img-cropped.webp"),
  mimeType = "image/webp",
@@ -517,7 +517,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  )
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 1500),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(2000), bottom = Emu(1500)),
  zOrder = 0,
  media = testMedia("media/img-tilted.webp"),
  mimeType = "image/webp",
@@ -566,7 +566,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `신규 저장 crop wire 에 오프셋 두 키가 0 이어도 명시 출력된다`() {
  val element: PageElement = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 0,
  media = testMedia("media/img-wire-crop.png"),
  mimeType = "image/png",
@@ -597,7 +597,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  )
  val original = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 91_440, top = 91_440, right = 548_640, bottom = 365_760),
+ bounds = RectEMU(left = Emu(91_440), top = Emu(91_440), right = Emu(548_640), bottom = Emu(365_760)),
  zOrder = 0,
  media = testMedia("media/img-scaled-cropped.webp"),
  mimeType = "image/webp",
@@ -731,7 +731,7 @@ class ShapeImageElementRoundTripTest : BaseTest() {
  fun `신규 저장 ImageElement wire 에 style 키가 항상 존재하고 border 와 crop 의 null 이 명시 출력된다`() {
  val element: PageElement = testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 0,
  media = testMedia("media/img-wire-shape.png"),
  mimeType = "image/png"

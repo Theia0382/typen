@@ -146,7 +146,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, image.id)
         assertEquals(HandlePosition.TOP_LEFT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId) // owner page grabBase (band 아님)
-        assertTrue("cross-band 은 owner-local Y<0", element.grabBase.point.y < 0)
+        assertTrue("cross-band 은 owner-local Y<0", element.grabBase.point.y < Emu(0))
     }
 
     @Test
@@ -163,7 +163,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, image.id)
         assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue(element.grabBase.point.y < 0)
+        assertTrue(element.grabBase.point.y < Emu(0))
     }
 
     @Test
@@ -179,7 +179,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, image.id)
         assertEquals(HandlePosition.CROP_TOP_LEFT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue(element.grabBase.point.y < 0)
+        assertTrue(element.grabBase.point.y < Emu(0))
     }
 
     // ========================================
@@ -200,7 +200,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, image.id)
         assertEquals(HandlePosition.MIDDLE_RIGHT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue("수평 page-out 은 owner-local X>pageWidth", element.grabBase.point.x > pageWidthEmu)
+        assertTrue("수평 page-out 은 owner-local X>pageWidth", element.grabBase.point.x > Emu(pageWidthEmu))
     }
 
     // ========================================
@@ -219,7 +219,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, shape.id)
         assertEquals(HandlePosition.TOP_LEFT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue(element.grabBase.point.y < 0)
+        assertTrue(element.grabBase.point.y < Emu(0))
     }
 
     @Test
@@ -236,7 +236,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, shape.id)
         assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue(element.grabBase.point.y < 0)
+        assertTrue(element.grabBase.point.y < Emu(0))
     }
 
     @Test
@@ -251,7 +251,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val element = assertElement(result, shape.id)
         assertEquals(HandlePosition.MIDDLE_RIGHT, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
-        assertTrue(element.grabBase.point.x > pageWidthEmu)
+        assertTrue(element.grabBase.point.x > Emu(pageWidthEmu))
     }
 
     // ========================================
@@ -315,7 +315,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, p1, _) = twoPageDocOwnerFirst(shape)
         selectShape(shape.id, doc)
 
-        val element = assertElement(resolve(PointPx(525f, -40f), shapeSelected(doc)), shape.id)
+        val element = assertElement(resolve(PointPx(Px(525f), Px(-40f)), shapeSelected(doc)), shape.id)
         assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
         assertEquals(p1, element.grabBase.pageId)
     }
@@ -327,7 +327,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, p1, _) = twoPageDocOwnerFirst(shape)
         selectShape(shape.id, doc)
 
-        val element = assertElement(resolve(PointPx(525f, -10f), shapeSelected(doc)), shape.id)
+        val element = assertElement(resolve(PointPx(Px(525f), Px(-10f)), shapeSelected(doc)), shape.id)
         assertEquals(HandlePosition.TOP_CENTER, element.grabbedHandle)
         assertEquals(p1, element.grabBase.pageId)
     }
@@ -344,7 +344,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        val element = assertElement(resolve(PointPx(525f, 2019.45f), imageSelected(doc)), image.id)
+        val element = assertElement(resolve(PointPx(Px(525f), Px(2019.45f)), imageSelected(doc)), image.id)
         assertEquals(HandlePosition.BOTTOM_CENTER, element.grabbedHandle)
         assertEquals(p2, element.grabBase.pageId)
     }
@@ -360,7 +360,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, _) = twoPageDocOwnerFirst(shape)
         selectShape(shape.id, doc)
 
-        assertEquals(HitTarget.Empty, resolve(PointPx(525f, -87.5f), shapeSelected(doc)))
+        assertEquals(HitTarget.Empty, resolve(PointPx(Px(525f), Px(-87.5f)), shapeSelected(doc)))
     }
 
     // ========================================
@@ -375,7 +375,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
 
         // 첫 page 최상단 위 (content Y < 0). 이미지는 둘째 page 소유라 핸들이 content Y ≥ 2,715,000 EMU 로
         //   문서 안에 있어, 이 down 은 어느 핸들 반경(24 px = 137,160 EMU) 안에도 들지 않는다.
-        val down = PointPx(200f, -100f)
+        val down = PointPx(Px(200f), Px(-100f))
         assertEquals(HitTarget.Empty, resolve(down, imageSelected(doc)))
     }
 
@@ -385,7 +385,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, _) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        val down = PointPx(200f, totalHeightPx + 100f) // 누적 extent 아래 — 아랫변 핸들(y 4,000,000 EMU)에서 먼 곳
+        val down = PointPx(Px(200f), Px(totalHeightPx + 100f)) // 누적 extent 아래 — 아랫변 핸들(y 4,000,000 EMU)에서 먼 곳
         assertEquals(HitTarget.Empty, resolve(down, imageSelected(doc)))
     }
 
@@ -395,7 +395,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, _) = twoPageDoc(shape)
         selectShape(shape.id, doc)
 
-        val down = PointPx(200f, -100f)
+        val down = PointPx(Px(200f), Px(-100f))
         assertEquals(HitTarget.Empty, resolve(down, shapeSelected(doc)))
     }
 
@@ -406,8 +406,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
-            x = Emu(visualLocalXEmu).toPx(dpi).value,
-            y = page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value
+            x = Emu(visualLocalXEmu).toPx(dpi),
+            y = Px(page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value)
         )
 
     private fun resolve(down: PointPx, controllers: ElementControllerSet): HitTarget = InputHitResolver(
@@ -431,8 +431,8 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     private fun assertPointWithin(expected: PointEMU, actual: PointEMU, tolerance: Long) {
         assertTrue(
             "expected $expected within ±$tolerance of $actual",
-            kotlin.math.abs(expected.x - actual.x) <= tolerance &&
-                kotlin.math.abs(expected.y - actual.y) <= tolerance
+            kotlin.math.abs((expected.x - actual.x).value) <= tolerance &&
+                kotlin.math.abs((expected.y - actual.y).value) <= tolerance
         )
     }
 
@@ -510,10 +510,10 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         offsetX: Long = 0L, offsetY: Long = 0L
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform(offsetX = Emu(offsetX), offsetY = Emu(offsetY))
     )
@@ -523,7 +523,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         offsetX: Long = 0L, offsetY: Long = 0L
     ): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",

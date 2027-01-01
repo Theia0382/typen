@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PointEMU
@@ -52,7 +53,7 @@ class EditorCommandTest {
     @Test
     fun `MoveCursor with Coordinate target carries pageId and pointPageLocal`() {
         val pageId = PageId("page-001")
-        val point = PointEMU(914_400, 457_200)
+        val point = PointEMU(Emu(914_400), Emu(457_200))
         val target = CursorTarget.Coordinate(pageId, point)
         val command = EditorCommand.MoveCursor(target)
         val resolvedTarget = command.target as CursorTarget.Coordinate
@@ -147,7 +148,7 @@ class EditorCommandTest {
 
     private fun imageElement(elementId: ElementId): ImageElement = testImage(
         id = elementId,
-        bounds = RectEMU(left = 0, top = 0, right = 100, bottom = 100),
+        bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100)),
         zOrder = 0,
         media = testMedia("media/test.png"),
         mimeType = "image/png"

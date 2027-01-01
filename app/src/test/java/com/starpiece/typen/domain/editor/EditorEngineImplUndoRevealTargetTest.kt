@@ -372,10 +372,10 @@ class EditorEngineImplUndoRevealTargetTest {
         val bottom = top + 1_000_000L
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left, top, right, bottom),
+            bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom))))
         )
         val replaced = PermanentPage(
             id = page.id,

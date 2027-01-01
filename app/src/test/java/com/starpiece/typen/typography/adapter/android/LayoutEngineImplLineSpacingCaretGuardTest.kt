@@ -49,8 +49,8 @@ class LayoutEngineImplLineSpacingCaretGuardTest {
     fun `single spacing caret spans the whole line box`() {
         val single = para("ab", 1.0f)
         val rect = engine.resolveCaretPosition(docOf(single), single.id, 1, CursorAffinity.Downstream)!!.rect
-        assertThat(rect.top).isEqualTo(2_000L)
-        assertThat(rect.bottom).isEqualTo(52_000L)
+        assertThat(rect.top).isEqualTo(Emu(2_000L))
+        assertThat(rect.bottom).isEqualTo(Emu(52_000L))
     }
 
     @Test
@@ -58,8 +58,8 @@ class LayoutEngineImplLineSpacingCaretGuardTest {
         val spaced = para("ab", 2.0f)
         val caret = engine.resolveCaretPosition(docOf(spaced), spaced.id, 1, CursorAffinity.Downstream)!!
         // 줄 top 2,000 + leading 50,000 · 줄 박스 아래 끝 2,000 + 100,000
-        assertThat(caret.rect.top).isEqualTo(52_000L)
-        assertThat(caret.rect.bottom).isEqualTo(102_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(52_000L))
+        assertThat(caret.rect.bottom).isEqualTo(Emu(102_000L))
         // baseline 은 caret top 기준 40,000(글자 baseline)
         assertThat(caret.baselineOffsetEmu.value).isEqualTo(40_000L)
     }
@@ -69,15 +69,15 @@ class LayoutEngineImplLineSpacingCaretGuardTest {
         // 12 글자 → 10 + 2. 둘째 줄 top = 2,000 + 100,000, caret top = + 50,000
         val spaced = para("abcdefghijkl", 2.0f)
         val rect = engine.resolveCaretPosition(docOf(spaced), spaced.id, 11, CursorAffinity.Downstream)!!.rect
-        assertThat(rect.top).isEqualTo(152_000L)
-        assertThat(rect.bottom).isEqualTo(202_000L)
+        assertThat(rect.top).isEqualTo(Emu(152_000L))
+        assertThat(rect.bottom).isEqualTo(Emu(202_000L))
     }
 
     @Test
     fun `double spacing selection still covers the whole line box`() {
         val spaced = para("ab", 2.0f)
         val rect = engine.resolveSelectionBounds(docOf(spaced), spaced.id, 0, spaced.id, 2).single().rects.single()
-        assertThat(rect.top).isEqualTo(2_000L)
-        assertThat(rect.bottom).isEqualTo(102_000L)
+        assertThat(rect.top).isEqualTo(Emu(2_000L))
+        assertThat(rect.bottom).isEqualTo(Emu(102_000L))
     }
 }

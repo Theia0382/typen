@@ -494,14 +494,14 @@ class ShapeRendererImpl : ShapeRenderer {
         val g = element.geometry
         var h = 1L
         for (p in g.vertices) {
-            h = 31L * h + p.x
-            h = 31L * h + p.y
+            h = 31L * h + p.x.value
+            h = 31L * h + p.y.value
         }
         // vertices↔controlPoints 경계 각인: 좌표 시퀀스 동일·리스트 분할만 다른 geometry 의 aliasing 제거
         h = 31L * h + GEOMETRY_BOUNDARY_SENTINEL
         for (p in g.controlPoints) {
-            h = 31L * h + p.x
-            h = 31L * h + p.y
+            h = 31L * h + p.x.value
+            h = 31L * h + p.y.value
         }
         return h.toString()
     }
@@ -546,10 +546,10 @@ class ShapeRendererImpl : ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU, dpi: Float): Path {
-        val sx = Emu(start.x).toPx(dpi).value
-        val sy = Emu(start.y).toPx(dpi).value
-        val ex = Emu(end.x).toPx(dpi).value
-        val ey = Emu(end.y).toPx(dpi).value
+        val sx = start.x.toPx(dpi).value
+        val sy = start.y.toPx(dpi).value
+        val ex = end.x.toPx(dpi).value
+        val ey = end.y.toPx(dpi).value
 
         // 닫힌 도형의 경우 좌상단/우하단으로 정규화
         val left = minOf(sx, ex)
@@ -575,7 +575,7 @@ class ShapeRendererImpl : ShapeRenderer {
                     moveTo(sx, sy)
                     lineTo(ex, ey)
                     lineTo(
-                        Emu(start.x).toPx(dpi).value,
+                        start.x.toPx(dpi).value,
                         ey
                     )
                     close()
@@ -599,13 +599,13 @@ class ShapeRendererImpl : ShapeRenderer {
         }
 
         return Path().apply {
-            val firstX = Emu(vertices[0].x).toPx(dpi).value
-            val firstY = Emu(vertices[0].y).toPx(dpi).value
+            val firstX = vertices[0].x.toPx(dpi).value
+            val firstY = vertices[0].y.toPx(dpi).value
             moveTo(firstX, firstY)
 
             for (i in 1 until vertices.size) {
-                val px = Emu(vertices[i].x).toPx(dpi).value
-                val py = Emu(vertices[i].y).toPx(dpi).value
+                val px = vertices[i].x.toPx(dpi).value
+                val py = vertices[i].y.toPx(dpi).value
                 lineTo(px, py)
             }
 
@@ -698,10 +698,10 @@ class ShapeRendererImpl : ShapeRenderer {
         dpi: Float,
         strokeWidthMarginPt: Pt = Pt(0f)
     ) {
-        val ex = Emu(end.x).toPx(dpi).value
-        val ey = Emu(end.y).toPx(dpi).value
-        val sx = Emu(start.x).toPx(dpi).value
-        val sy = Emu(start.y).toPx(dpi).value
+        val ex = end.x.toPx(dpi).value
+        val ey = end.y.toPx(dpi).value
+        val sx = start.x.toPx(dpi).value
+        val sy = start.y.toPx(dpi).value
 
         // 시작점->끝점 방향의 각도 (라디안)
         val angle = kotlin.math.atan2(

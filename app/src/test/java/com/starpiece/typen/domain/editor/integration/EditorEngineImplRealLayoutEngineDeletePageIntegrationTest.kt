@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.EphemeralPage
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.model.PermanentPage
@@ -926,7 +927,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             cursor = selectResult.cursor,
             selection = selectResult.selection,
             command = EditorCommand.MoveCursor(
-                target = CursorTarget.Coordinate(pageId = parentPageId, pointPageLocal = PointEMU(0L, 100_000L))
+                target = CursorTarget.Coordinate(pageId = parentPageId, pointPageLocal = PointEMU(Emu(0L), Emu(100_000L)))
             )
         )
         assertThat((tapResult.outcome as? ExecutionOutcome.NoOp)?.reason)

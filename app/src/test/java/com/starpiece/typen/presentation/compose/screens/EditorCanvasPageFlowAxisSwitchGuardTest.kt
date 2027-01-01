@@ -170,7 +170,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
                         viewportCalculatorFor = { managers.getValue(it) },
                         inputCoordinateResolverFor = { managers.getValue(it) },
                         pageFlowAxis = axis,
-                        restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(3_780_000L, 5_346_000L)),
+                        restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(Emu(3_780_000L), Emu(5_346_000L))),
                         onViewportAnchorCaptured = { captured += it },
                         modifier = Modifier
                             .requiredSize(viewportW.dp(), viewportH.dp())
@@ -237,7 +237,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
                     cursor = Cursor(paragraphIdOf(caretPage), 0),
                     layoutEngine = engine,
                     pageFlowAxis = axis,
-                    restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(3_780_000L, 5_346_000L)),
+                    restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(Emu(3_780_000L), Emu(5_346_000L))),
                     modifier = Modifier
                         .requiredSize(viewportW.dp(), viewportH.dp())
                         .onGloballyPositioned { rootPos.set(it.positionInRoot()) }
@@ -282,7 +282,7 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
                     cursor = cursor,
                     layoutEngine = engine,
                     pageFlowAxis = axis,
-                    restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(3_780_000L, 5_346_000L)),
+                    restoreAnchor = ViewportAnchor(doc.pages[1].id, 1, PointEMU(Emu(3_780_000L), Emu(5_346_000L))),
                     modifier = Modifier
                         .requiredSize(viewportW.dp(), viewportH.dp())
                         .onGloballyPositioned { rootPos.set(it.positionInRoot()) }
@@ -389,10 +389,10 @@ class EditorCanvasPageFlowAxisSwitchGuardTest : BaseTest() {
 
     /** page-local px 사각형 → EMU (1 px = 5,715 EMU). */
     private fun pxRect(left: Float, top: Float, right: Float, bottom: Float) = RectEMU(
-        left = (left * EMU_PER_PX).toLong(),
-        top = (top * EMU_PER_PX).toLong(),
-        right = (right * EMU_PER_PX).toLong(),
-        bottom = (bottom * EMU_PER_PX).toLong()
+        left = Emu((left * EMU_PER_PX).toLong()),
+        top = Emu((top * EMU_PER_PX).toLong()),
+        right = Emu((right * EMU_PER_PX).toLong()),
+        bottom = Emu((bottom * EMU_PER_PX).toLong())
     )
 
     private fun paragraphIdOf(page: Page): ParagraphId = (page as PermanentPage).flow.paragraphs.first().id

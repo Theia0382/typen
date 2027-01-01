@@ -322,4 +322,13 @@ class LengthTest {
         assertThat(absent).isNotEqualTo(present)
         assertThat((present as OptionalEmu.Some).value).isEqualTo(Emu(12_700))
     }
+
+    @Test
+    fun `toString writes the wrapped number like the primitive`() {
+        assertThat(Emu(-12_700L).toString()).isEqualTo("-12700")
+        assertThat(Px(1.5f).toString()).isEqualTo("1.5")
+        assertThat(Pt(2f).toString()).isEqualTo("2.0")
+        // 성분이 값 타입인 data class 의 문자열도 원시 필드일 때와 같은 꼴이다
+        assertThat(RectEMU(Emu(1L), Emu(-2L), Emu(3L), Emu(4L)).toString()).isEqualTo("RectEMU(left=1, top=-2, right=3, bottom=4)")
+    }
 }

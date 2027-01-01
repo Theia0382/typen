@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -57,14 +58,14 @@ class ProgressTerminationTest : BaseTest() {
 
     @Test
     fun `progress termination returns empty for Panning`() {
-        assertThat(ProgressTermination.actionsFor(GestureState.Panning(PointPx(2f, 2f)))).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.Panning(PointPx(Px(2f), Px(2f))))).isEmpty()
     }
 
     @Test
     fun `progress termination returns empty for Idle and SingleTouch and ZoomPan and Lingering`() {
         assertThat(ProgressTermination.actionsFor(GestureState.Idle)).isEmpty()
-        assertThat(ProgressTermination.actionsFor(GestureState.SingleTouch(PointPx(0f, 0f)))).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.SingleTouch(PointPx(Px(0f), Px(0f))))).isEmpty()
         assertThat(ProgressTermination.actionsFor(GestureState.ZoomPan)).isEmpty()
-        assertThat(ProgressTermination.actionsFor(GestureState.Lingering(PointPx(0f, 0f), panEligible = true))).isEmpty()
+        assertThat(ProgressTermination.actionsFor(GestureState.Lingering(PointPx(Px(0f), Px(0f)), panEligible = true))).isEmpty()
     }
 }

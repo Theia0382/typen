@@ -27,14 +27,14 @@ class PageElementTranslatedByTest {
 
     private val stroke = testStroke(
         id = ElementId("s"),
-        bounds = RectEMU(1_000L, 2_000L, 3_000L, 5_000L),
+        bounds = RectEMU(Emu(1_000L), Emu(2_000L), Emu(3_000L), Emu(5_000L)),
         zOrder = StackingTier.HANDWRITING.zOrder,
         penType = PenType.PRESSURE_PEN,
         color = 0xFF112233.toInt(),
         baseWidth = 3f,
         points = listOf(
-            StrokePoint(x = 1_000L, y = 2_000L, pressure = 0.3f, timestamp = 0L),
-            StrokePoint(x = 3_000L, y = 5_000L, pressure = 0.9f, timestamp = 1L)
+            StrokePoint(x = Emu(1_000L), y = Emu(2_000L), pressure = 0.3f, timestamp = 0L),
+            StrokePoint(x = Emu(3_000L), y = Emu(5_000L), pressure = 0.9f, timestamp = 1L)
         )
     )
 
@@ -42,7 +42,7 @@ class PageElementTranslatedByTest {
     fun `stroke translated moves bounds and absolute points by the delta keeping body key and lod`() {
         val moved = stroke.translated(Emu(500L), Emu(-700L))
 
-        assertThat(moved.bounds).isEqualTo(RectEMU(1_500L, 1_300L, 3_500L, 4_300L))
+        assertThat(moved.bounds).isEqualTo(RectEMU(Emu(1_500L), Emu(1_300L), Emu(3_500L), Emu(4_300L)))
         assertThat(moved.body).isSameInstanceAs(stroke.body)
         assertThat(moved.lod).isSameInstanceAs(stroke.lod)
         assertThat(moved.id).isEqualTo(stroke.id)
@@ -51,7 +51,7 @@ class PageElementTranslatedByTest {
         assertThat(moved.color).isEqualTo(0xFF112233.toInt())
         assertThat(moved.baseWidth.value).isEqualTo(3f)
         assertThat(moved.absolutePoints.map { PointEMU(it.x, it.y) })
-            .containsExactly(PointEMU(1_500L, 1_300L), PointEMU(3_500L, 4_300L)).inOrder()
+            .containsExactly(PointEMU(Emu(1_500L), Emu(1_300L)), PointEMU(Emu(3_500L), Emu(4_300L))).inOrder()
         assertThat(moved.absolutePoints.map { it.pressure }).containsExactly(0.3f, 0.9f).inOrder()
     }
 
@@ -64,21 +64,21 @@ class PageElementTranslatedByTest {
     fun `translatedBy dispatches stroke shape and image so display rect moves by the delta`() {
         val shape = ShapeElement(
             id = ElementId("r"),
-            bounds = RectEMU(100L, 100L, 300L, 200L),
+            bounds = RectEMU(Emu(100L), Emu(100L), Emu(300L), Emu(200L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(100L, 100L), PointEMU(300L, 200L)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(100L), Emu(100L)), PointEMU(Emu(300L), Emu(200L))))
         )
         val image = testImage(
             id = ElementId("i"),
-            bounds = RectEMU(0L, 0L, 400L, 400L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(400L), Emu(400L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             media = testMedia("media/translated-by.png"),
             mimeType = "image/png"
         )
 
-        assertThat(stroke.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(1_010L, 2_020L, 3_010L, 5_020L))
-        assertThat(shape.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(110L, 120L, 310L, 220L))
-        assertThat(image.translatedBy(Emu(-10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(-10L, 20L, 390L, 420L))
+        assertThat(stroke.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(Emu(1_010L), Emu(2_020L), Emu(3_010L), Emu(5_020L)))
+        assertThat(shape.translatedBy(Emu(10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(Emu(110L), Emu(120L), Emu(310L), Emu(220L)))
+        assertThat(image.translatedBy(Emu(-10L), Emu(20L)).displayBoundsEmu()).isEqualTo(RectEMU(Emu(-10L), Emu(20L), Emu(390L), Emu(420L)))
     }
 }

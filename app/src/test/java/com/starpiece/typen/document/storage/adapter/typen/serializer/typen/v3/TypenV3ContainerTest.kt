@@ -61,9 +61,9 @@ class TypenV3ContainerTest {
     private val serializer = testTypenSerializer()
 
     /** 페이지 A 의 획 둘 · 페이지 B 의 획 하나(page-local 절대 EMU). */
-    private val strokeA1 = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
-    private val strokeA2 = listOf(StrokePoint(5_000, 5_000, 1.0f, 200), StrokePoint(4_000, 6_000, 0.25f, 208))
-    private val strokeB1 = listOf(StrokePoint(9_000, 100, 0.75f, 300), StrokePoint(9_500, 900, 0.5f, 308))
+    private val strokeA1 = listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 100), StrokePoint(Emu(1_300), Emu(2_600), 0.625f, 108))
+    private val strokeA2 = listOf(StrokePoint(Emu(5_000), Emu(5_000), 1.0f, 200), StrokePoint(Emu(4_000), Emu(6_000), 0.25f, 208))
+    private val strokeB1 = listOf(StrokePoint(Emu(9_000), Emu(100), 0.75f, 300), StrokePoint(Emu(9_500), Emu(900), 0.5f, 308))
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
     private val iconBytes = byteArrayOf(0x49, 0x43, 0x4F, 0x4E)
 
@@ -148,7 +148,7 @@ class TypenV3ContainerTest {
         val lodBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46)
         val image = ImageElement(
             id = ElementId("img"),
-            bounds = RectEMU(0, 0, 200, 300),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(200), Emu(300)),
             zOrder = 1,
             body = key,
             mimeType = "image/png",
@@ -224,14 +224,14 @@ class TypenV3ContainerTest {
         val reopenedA1 = reopened.document.pages[0].overlays.filterIsInstance<StrokeElement>().first { it.id.raw == "a1" }
         assertThat(reopened.bodies.peek(reopenedA1.body)).isNull()
         assertThat(absolute(runBlocking { reopened.bodies.require(reopenedA1.body) }, reopenedA1))
-            .containsExactly(StrokePoint(1_500, 1_300, 0.5f, 100), StrokePoint(1_800, 1_900, 0.625f, 108)).inOrder()
+            .containsExactly(StrokePoint(Emu(1_500), Emu(1_300), 0.5f, 100), StrokePoint(Emu(1_800), Emu(1_900), 0.625f, 108)).inOrder()
         reopened.close()
     }
 
     @Test
     fun writer_rejectsTwoStrokesWithTheSameBodyKey() {
         val key = BodyKey.newStroke()
-        val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(1, 1, 0.5f, 8)))
+        val body = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(1), Emu(1), 0.5f, 8)))
         val store = MemoryBodyStore().apply { pin(key, body) }
         val one = stroke("s1", key, body, PenType.PEN)
         val two = stroke("s2", key, body, PenType.PEN)
@@ -362,7 +362,7 @@ class TypenV3ContainerTest {
         }
         val photo = BodyKey.newMedia(MediaFormat.JPEG).also { store.pin(it, MediaBody(MediaBytes(photoBytes))) }
         val icon = BodyKey.newMedia(MediaFormat.PNG).also { store.pin(it, MediaBody(MediaBytes(iconBytes))) }
-        val line = ShapeType.LINE.createGeometry(PointEMU(0, 0), PointEMU(10_000, 10_000))
+        val line = ShapeType.LINE.createGeometry(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(10_000), Emu(10_000)))
         val shape = ShapeElement(ElementId.generate(), line.calculateBounds(), zOrder = 1, shapeType = ShapeType.LINE, geometry = line)
         val pageA = page(
             createPermanentPage("page a"),
@@ -376,13 +376,13 @@ class TypenV3ContainerTest {
     }
 
     private fun imageOf(id: String, key: com.starpiece.typen.document.MediaBodyKey, mime: String) =
-        ImageElement(ElementId(id), RectEMU(0, 0, 1_000, 1_000), 1, key, mime, ImageLod.Undecodable)
+        ImageElement(ElementId(id), RectEMU(Emu(0), Emu(0), Emu(1_000), Emu(1_000)), 1, key, mime, ImageLod.Undecodable)
 
     private fun stroke(id: String, key: com.starpiece.typen.document.StrokeBodyKey, body: StrokeBody, pen: PenType) =
-        StrokeElement(ElementId(id), RectEMU(0, 0, 2, 2), 2, pen, 0, Pt(2f), key, ArrayStrokeLod.of(body))
+        StrokeElement(ElementId(id), RectEMU(Emu(0), Emu(0), Emu(2), Emu(2)), 2, pen, 0, Pt(2f), key, ArrayStrokeLod.of(body))
 
     private fun boundsOf(points: List<StrokePoint>) =
-        RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
+        RectEMU(Emu(points.minOf { it.x.value }), Emu(points.minOf { it.y.value }), Emu(points.maxOf { it.x.value } + 1), Emu(points.maxOf { it.y.value } + 1))
 
     private fun documentOf(overlays: List<PageElement>) =
         Document(id = DocumentId.generate(), pages = listOf(page(createPermanentPage("x"), overlays)))

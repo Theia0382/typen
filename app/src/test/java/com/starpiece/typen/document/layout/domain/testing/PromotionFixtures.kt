@@ -119,7 +119,7 @@ object PromotionFixtures {
      */
     fun newStrokeOverlay(
         id: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
+        bounds: RectEMU = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200)),
         zOrder: Int = 0
     ): PageElement = testStroke(
         id = id,

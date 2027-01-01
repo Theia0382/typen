@@ -155,7 +155,7 @@ class EditorEngineImplRealLayoutEngineHitTestClampIntegrationTest {
             command = EditorCommand.MoveCursor(
                 target = CursorTarget.Coordinate(
                     pageId = page2Id,
-                    pointPageLocal = PointEMU(x = 2_000_000, y = 500_000)
+                    pointPageLocal = PointEMU(x = Emu(2_000_000), y = Emu(500_000))
                 )
             )
         )

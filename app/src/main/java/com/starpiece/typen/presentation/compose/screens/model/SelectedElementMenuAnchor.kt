@@ -67,7 +67,7 @@ internal fun selectedElementMenuAnchors(
     bottomGapEmu: Emu
 ): Pair<PointEMU, PointEMU> {
     val aabb = transform.transformedAabb(bounds)
-    val topAnchor = aabb.topCenter.offset(0L, -topGapEmu.value)
-    val bottomAnchor = aabb.bottomCenter.offset(0L, bottomGapEmu.value)
+    val topAnchor = aabb.topCenter.offset(Emu.ZERO, -topGapEmu)
+    val bottomAnchor = aabb.bottomCenter.offset(Emu.ZERO, bottomGapEmu)
     return topAnchor to bottomAnchor
 }

@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.editor
 
 import com.starpiece.typen.document.Emu
 import androidx.compose.runtime.CompositionLocalProvider
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.layout.domain.LayoutEngineImpl
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -87,7 +88,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
 
     /** 커서 추종이 쓴 기록마다 그 기준값의 offsetY. */
     private fun followBaseOffsetYs(): List<Float> =
-        recorder.wrote(ViewportWriter.CARET_FOLLOW).map { (it.detail as ViewportWriteDetail.CaretFollow).base.offsetY }
+        recorder.wrote(ViewportWriter.CARET_FOLLOW).map { (it.detail as ViewportWriteDetail.CaretFollow).base.offsetY.value }
 
     private val fullW = 2000
     private val fullH = 1400
@@ -129,7 +130,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
     private fun anchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
         pageIndex = 2,
-        point = PointEMU(3_780_000L, 2_000_000L)
+        point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
     )
 
     /** 같은 문서 id 로, 맨 앞에 새 A4 [PermanentPage] 를 끼워 넣은 문서 — 원 페이지 인스턴스는 그대로 재사용한다. */
@@ -224,8 +225,8 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         ) ?: error("전제 — caret 해상 실패")
         val pageOrigin = viewportManager.pageOriginContentPx(documentState, caretPosition.pageId, dpi)
             ?: error("전제 — 앵커 페이지의 원점 해상 실패")
-        val caretContentY = pageOrigin.y + caretPosition.rect.top / 5_715f
-        val caretScreen = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, caretContentY)
+        val caretContentY = Px(pageOrigin.y.value + caretPosition.rect.top.value / 5_715f)
+        val caretScreen = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, caretContentY.value)
 
         assertWithMessage(
             "교체 뒤 caret 화면 top 이 가시 밴드 [0,1400) 밖이다(실측=${caretScreen.y}) — 추종이 " +

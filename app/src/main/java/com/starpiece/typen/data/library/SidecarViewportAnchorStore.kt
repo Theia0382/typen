@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.library
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -94,6 +95,6 @@ class SidecarViewportAnchorStore(
 private data class ViewportAnchorWirePayload(
     val pageId: String,
     val pageIndex: Int,
-    val x: Long,
-    val y: Long,
+    val x: Emu,
+    val y: Emu,
 )

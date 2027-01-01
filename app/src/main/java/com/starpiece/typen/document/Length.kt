@@ -70,6 +70,9 @@ value class Emu(val value: Long) {
 
     operator fun compareTo(other: Emu): Int = value.compareTo(other.value)
 
+    /** 감싼 수의 문자열 — 원시 `Long` 과 같은 표기라 로그 · 예외 메시지와 이 값을 성분으로 가진 data class 의 문자열이 원시 수일 때와 같다. */
+    override fun toString(): String = value.toString()
+
     /** 절댓값 — `Long` 절댓값과 같다([Long.MIN_VALUE] 는 그대로). */
     fun abs(): Emu = Emu(kotlin.math.abs(value))
 
@@ -193,6 +196,9 @@ value class Px(val value: Float) {
 
     operator fun div(divisor: Float): Px = Px(value / divisor)
 
+    /** 감싼 수의 문자열 — 원시 `Float` 과 같은 표기라 로그 · 예외 메시지와 이 값을 성분으로 가진 data class 의 문자열이 원시 수일 때와 같다. */
+    override fun toString(): String = value.toString()
+
     companion object {
         /**
          * 둘 중 큰 값 — `maxOf(Float, Float)` 와 같다(NaN 이 있으면 NaN). [Px] 는 `Comparable` 이 아니어서 제네릭 `maxOf` 대신 이 함수를
@@ -298,6 +304,9 @@ value class Pt(val value: Float) {
     operator fun times(factor: Float): Pt = Pt(value * factor)
 
     operator fun plus(other: Pt): Pt = Pt(value + other.value)
+
+    /** 감싼 수의 문자열 — 원시 `Float` 과 같은 표기라 로그 · 예외 메시지와 이 값을 성분으로 가진 data class 의 문자열이 원시 수일 때와 같다. */
+    override fun toString(): String = value.toString()
 
     companion object {
         /** 1 inch = 72 points (Adobe/DTP 표준). */

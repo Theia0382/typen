@@ -114,7 +114,7 @@ class TextRendererImplJustifyTest : BaseTest() {
     }
 
     private fun render(canvas: Canvas, paragraph: Paragraph, layout: ParagraphLineLayout) =
-        renderer.renderParagraph(canvas, paragraph, layout, 0..0, PointEMU(0L, 0L), mediaContext())
+        renderer.renderParagraph(canvas, paragraph, layout, 0..0, PointEMU(Emu(0L), Emu(0L)), mediaContext())
 
     @Test
     fun `units of one segment are drawn one by one with the gap before each later unit`() {

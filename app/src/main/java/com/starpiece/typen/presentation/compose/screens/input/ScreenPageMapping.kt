@@ -105,8 +105,8 @@ internal class ScreenPageMapping(
      */
     fun pageBandOf(global: PointEMU): PageId? = resolver.screenPixelToNearestPageLocalEMU(
         document = documentProvider(),
-        screenX = Emu(global.x).toPx(dpi).value,
-        screenY = Emu(global.y).toPx(dpi).value,
+        screenX = global.x.toPx(dpi),
+        screenY = global.y.toPx(dpi),
         dpi = dpi,
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { Px(0f) },
@@ -134,7 +134,7 @@ internal class ScreenPageMapping(
         val axis = resolver.axis
         // nullable 갈래는 원시 EMU 수로 지난다 — `Emu?` 는 입력 경로에서 객체로 감싸진다.
         return isPageLocalOutsideSpan(
-            localEmu = axis.cross(Emu(local.x), Emu(local.y)),
+            localEmu = axis.cross(local.x, local.y),
             spanEmu = Emu(
                 documentProvider().findPage(hit.pageId)?.pageSettings?.pageSize
                     ?.let { axis.cross(it.widthEmu, it.heightEmu).value } ?: return false

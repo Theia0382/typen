@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.core.rendering.ViewportManagerImpl
@@ -288,8 +289,8 @@ class DrawingLoopOrderTest : BaseTest() {
                             firstDown = firstDown,
                             handler = handler,
                             mapping = mapping,
-                            touchSlop = TOUCH_SLOP_PX,
-                            judge = if (judged) FingerPenJudge(firstDown, TOUCH_SLOP_PX, LONG_PRESS_MILLIS) else null,
+                            touchSlop = Px(TOUCH_SLOP_PX),
+                            judge = if (judged) FingerPenJudge(firstDown, Px(TOUCH_SLOP_PX), LONG_PRESS_MILLIS) else null,
                             onTapOutsidePage = { calls += "onTapOutsidePage" }
                         )
                     }

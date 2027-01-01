@@ -121,8 +121,8 @@ sealed interface PageElement {
      */
     fun inkBoundsEmu(): RectEMU = when (this) {
         is StrokeElement -> strokeInkBoundsEmu()
-        is ShapeElement -> displayBoundsEmu().expand(inkOutsetEmu().value)
-        is ImageElement -> displayBoundsEmu().expand(inkOutsetEmu().value)
+        is ShapeElement -> displayBoundsEmu().expand(inkOutsetEmu())
+        is ImageElement -> displayBoundsEmu().expand(inkOutsetEmu())
     }
 
     /**

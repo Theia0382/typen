@@ -153,7 +153,7 @@ class RevealGeometryResolverTest {
     fun `L-B0 산출에서 해상까지 합성 — 이동 이력 element 삭제 되돌림의 band 는 표시 rect`() {
         val pageId = PageId.generate()
         val flow = TextFlow(listOf(paragraph("Body")))
-        val bounds = RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 4_000_000L)
+        val bounds = RectEMU(left = Emu(1_000_000L), top = Emu(2_000_000L), right = Emu(3_000_000L), bottom = Emu(4_000_000L))
         val delta = 500_000L
         assertThat(delta).isNotEqualTo(0L) // vacuous 금지 — Δ != 0
 
@@ -175,7 +175,7 @@ class RevealGeometryResolverTest {
         val geometry = resolveRevealGeometry(target!!, after, newEngine())
 
         assertThat(geometry?.bandRect).isEqualTo(
-            RectEMU(left = bounds.left, top = bounds.top + delta, right = bounds.right, bottom = bounds.bottom + delta)
+            RectEMU(left = bounds.left, top = bounds.top + Emu(delta), right = bounds.right, bottom = bounds.bottom + Emu(delta))
         )
     }
 
@@ -187,7 +187,7 @@ class RevealGeometryResolverTest {
     fun `Overlays — 대상 페이지가 있으면 band 은 element 표시 rect(항등 변환) 그대로, 형상은 revealBandShapes 분류`() {
         val (document, _) = singleParagraphDocument("Hello")
         val pageId = document.pages.first().id
-        val rect = RectEMU(left = 10_000L, top = 20_000L, right = 30_000L, bottom = 40_000L)
+        val rect = RectEMU(left = Emu(10_000L), top = Emu(20_000L), right = Emu(30_000L), bottom = Emu(40_000L))
         val element = shapeAt(rect) // transform 항등 — displayBoundsEmu() == bounds == rect
         val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Overlays(listOf(element)))
 
@@ -211,7 +211,7 @@ class RevealGeometryResolverTest {
     @Test
     fun `Overlays — 대상 페이지가 문서에 없으면 null`() {
         val (document, _) = singleParagraphDocument("Hello")
-        val rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000L), bottom = Emu(1_000L))
         val element = shapeAt(rect)
         val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.Overlays(listOf(element)))
 
@@ -238,7 +238,7 @@ class RevealGeometryResolverTest {
         val parent = laid.pages.first { it.id == parentId } as PermanentPage
         val childId = parent.ephemeralPageIds[0] // fixture 입력 읽기 — resolveRevealGeometry 재유도 아님.
 
-        val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L))
         val stroke = strokeAt(rect)
         val target = RevealTarget(
             ownerPageId = parentId,
@@ -273,7 +273,7 @@ class RevealGeometryResolverTest {
         // 전제 — 이 문서는 자식 2 개(index 0·1)뿐이다.
         assertThat(parent.ephemeralPageIds).hasSize(2)
 
-        val rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000L), bottom = Emu(1_000L))
         val stroke = strokeAt(rect)
         val target = RevealTarget(
             ownerPageId = parentId,
@@ -297,16 +297,16 @@ class RevealGeometryResolverTest {
         val (document, _) = singleParagraphDocument("Hello")
         val pageId = document.pages.first().id
 
-        val strokeBounds = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L)
+        val strokeBounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L))
         val strokeEl = strokeAt(strokeBounds) // transform 없음 — displayBoundsEmu == bounds
 
-        val shapeBounds = RectEMU(left = 2_000_000L, top = 6_000_000L, right = 2_500_000L, bottom = 6_500_000L)
-        val shapeDelta = PointEMU(x = 100_000L, y = 200_000L)
-        val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = Emu(shapeDelta.x), offsetY = Emu(shapeDelta.y)))
+        val shapeBounds = RectEMU(left = Emu(2_000_000L), top = Emu(6_000_000L), right = Emu(2_500_000L), bottom = Emu(6_500_000L))
+        val shapeDelta = PointEMU(x = Emu(100_000L), y = Emu(200_000L))
+        val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = shapeDelta.x, offsetY = shapeDelta.y))
 
         // ElementDisplayBoundsTest 와 같은 bounds — 그 파일이 이미 손계산·검증한 90° 회전 리터럴을
         // 재인용한다(재호출 아님 — 상수 재사용).
-        val imageBounds = RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L)
+        val imageBounds = RectEMU(left = Emu(1_000_000L), top = Emu(2_000_000L), right = Emu(3_000_000L), bottom = Emu(5_000_000L))
         val imageEl = imageAt(imageBounds, transform = ElementTransform(rotation = 90f))
 
         val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Overlays(listOf(strokeEl, shapeEl, imageEl)))
@@ -320,7 +320,7 @@ class RevealGeometryResolverTest {
         // union → left=0 / top=0 / right=3_500_000(이미지 회전이 결정) / bottom=6_700_000(도형 이동이 결정).
         // 기대값은 리터럴 그대로 둔다 — RectEMU.union·minOf/maxOf 조립·transformedAabb·resolveRevealGeometry
         // 어느 것으로도 기대값을 재유도하지 않는다.
-        val expectedUnion = RectEMU(left = 0L, top = 0L, right = 3_500_000L, bottom = 6_700_000L)
+        val expectedUnion = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(3_500_000L), bottom = Emu(6_700_000L))
         // vacuous 금지 — union 의 right·bottom 이 변환 미반영 값(회전 전 이미지 right, 이동 전 도형 bottom)과
         // 달라야 transform 반영 여부를 판별한다.
         assertThat(expectedUnion.right).isNotEqualTo(imageBounds.right)
@@ -342,10 +342,10 @@ class RevealGeometryResolverTest {
 
     /** [ElementTransform.apply] 의 Double 경유 회전 절단(±1 EMU, 사전 규정)을 흡수하는 근접 비교. */
     private fun assertRectEmuWithinTolerance(expected: RectEMU, actual: RectEMU, toleranceEmu: Long = 1L) {
-        assertThat(kotlin.math.abs(expected.left - actual.left) <= toleranceEmu).isTrue()
-        assertThat(kotlin.math.abs(expected.top - actual.top) <= toleranceEmu).isTrue()
-        assertThat(kotlin.math.abs(expected.right - actual.right) <= toleranceEmu).isTrue()
-        assertThat(kotlin.math.abs(expected.bottom - actual.bottom) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs((expected.left - actual.left).value) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs((expected.top - actual.top).value) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs((expected.right - actual.right).value) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs((expected.bottom - actual.bottom).value) <= toleranceEmu).isTrue()
     }
 
     // =================================================================================
@@ -444,7 +444,7 @@ class RevealGeometryResolverTest {
         val geometry = resolveRevealGeometry(target, document, engine)
 
         assertThat(geometry?.bandRect).isEqualTo(
-            RectEMU(left = 0L, top = 0L, right = 10_000_000L, bottom = 50_000L)
+            RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000_000L), bottom = Emu(50_000L))
         )
     }
 
@@ -482,11 +482,11 @@ class RevealGeometryResolverTest {
 
         // vacuous 금지 — L-A2(본문 폭 10,000,000)와 이 leg(측정 폭 5,000)의 밴드 폭이 실제로
         // 다름을 같은 엔진·같은 fixture 로 스스로 대조한다.
-        assertThat(emptyGeometry?.bandRect?.width).isNotEqualTo(5_000L)
+        assertThat(emptyGeometry?.bandRect?.width).isNotEqualTo(Emu(5_000L))
         assertThat(emptyGeometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
 
         assertThat(measuredGeometry?.bandRect).isEqualTo(
-            RectEMU(left = 0L, top = 0L, right = 5_000L, bottom = 50_000L)
+            RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(5_000L), bottom = Emu(50_000L))
         )
         assertThat(measuredGeometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
@@ -640,7 +640,7 @@ class RevealGeometryResolverTest {
         assertThat(target).isNotNull()
         val geometry = resolveRevealGeometry(target!!, after, engine)
 
-        assertThat(geometry?.bandRect).isEqualTo(RectEMU(5_000L, 0L, 6_000L, 50_000L))
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(Emu(5_000L), Emu(0L), Emu(6_000L), Emu(50_000L)))
         assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_SPAN)
     }
 
@@ -656,7 +656,7 @@ class RevealGeometryResolverTest {
         assertThat(target).isNotNull()
         val geometry = resolveRevealGeometry(target!!, after, engine)
 
-        assertThat(geometry?.bandRect).isEqualTo(RectEMU(2_000L, 0L, 5_000L, 50_000L))
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(Emu(2_000L), Emu(0L), Emu(5_000L), Emu(50_000L)))
         assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
 
@@ -672,8 +672,8 @@ class RevealGeometryResolverTest {
         assertThat(target).isNotNull()
         val geometry = resolveRevealGeometry(target!!, after, engine)
 
-        assertThat(geometry?.bandRect?.top).isEqualTo(750_000L)
-        assertThat(geometry?.bandRect?.bottom).isEqualTo(800_000L)
+        assertThat(geometry?.bandRect?.top).isEqualTo(Emu(750_000L))
+        assertThat(geometry?.bandRect?.bottom).isEqualTo(Emu(800_000L))
         assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_SPAN)
     }
 
@@ -691,9 +691,9 @@ class RevealGeometryResolverTest {
         assertThat(target).isNotNull()
         val geometry = resolveRevealGeometry(target!!, after, engine)
 
-        assertThat(geometry?.bandRect?.top).isEqualTo(750_000L)
-        assertThat(geometry?.bandRect?.bottom).isEqualTo(800_000L)
-        assertThat(geometry?.bandRect?.width).isEqualTo(3_000L)
+        assertThat(geometry?.bandRect?.top).isEqualTo(Emu(750_000L))
+        assertThat(geometry?.bandRect?.bottom).isEqualTo(Emu(800_000L))
+        assertThat(geometry?.bandRect?.width).isEqualTo(Emu(3_000L))
         assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
 
@@ -763,7 +763,7 @@ class RevealGeometryResolverTest {
         assertThat(target).isNotNull()
         val geometry = resolveRevealGeometry(target!!, after, engine)
 
-        assertThat(geometry?.bandRect).isEqualTo(RectEMU(3_000L, 0L, 6_000L, 50_000L))
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(Emu(3_000L), Emu(0L), Emu(6_000L), Emu(50_000L)))
         assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
 }

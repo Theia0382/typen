@@ -148,8 +148,8 @@ class ElementClipboardController(
         val ink = PageElement.unionInkBoundsEmu(clones) ?: return null
         val intoPage = page?.let {
             placement.translationInto(ink.offset(toPointX, toPointY), it)
-        } ?: PointEMU(0L, 0L)
-        val placed = clones.map { it.translatedBy(Emu(toPointX + intoPage.x), Emu(toPointY + intoPage.y)) }
+        } ?: PointEMU.ZERO
+        val placed = clones.map { it.translatedBy(toPointX + intoPage.x, toPointY + intoPage.y) }
 
         editorViewModel.dispatch(EditorCommand.AddOverlays(EditorCommand.AddOverlay.Target.Page(pageId), placed))
         val ids = placed.map { it.id }

@@ -2,6 +2,7 @@ package com.starpiece.typen.document.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.model.PageElement
 import com.starpiece.typen.document.model.ShapeElement
@@ -26,7 +27,7 @@ import com.starpiece.typen.document.model.domain.testing.testImage
  */
 class PageElementCompositionOrderTest {
 
-    private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
+    private val sampleBounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100_000), bottom = Emu(100_000))
 
     private fun shape(zOrder: Int): ShapeElement = ShapeElement(
         id = ElementId.generate(),
@@ -58,8 +59,8 @@ class PageElementCompositionOrderTest {
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 100_000, y = 100_000, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = Emu(100_000), y = Emu(100_000), pressure = 0.5f, timestamp = 1L)
         )
     )
 

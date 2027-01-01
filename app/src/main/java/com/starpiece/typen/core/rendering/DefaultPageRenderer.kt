@@ -249,7 +249,7 @@ class DefaultPageRenderer(
         mediaContext: RenderMediaContext
     ) {
         val contentArea = layoutEngine.computeContentArea(pageSettings)
-        val contentWidthEmu = Emu(contentArea.width)
+        val contentWidthEmu = contentArea.width
         val dirtyRect = mediaContext.dirtyRect
 
         for (entry in slice.entries) {
@@ -262,7 +262,7 @@ class DefaultPageRenderer(
                 contentWidthEmu = contentWidthEmu
             ) ?: continue  // paragraph 미발견 skip — 호출자 책임 (강제 산출 안 함)
 
-            val topYPageLocal = contentArea.top + entry.topYInContent.value
+            val topYPageLocal = contentArea.top + entry.topYInContent
 
             // dirtyRect culling — entry 의 page-local bounds 로 교차 검사 (순수 skip, 부기 불요).
             // entryBounds 는 contentArea 폭·부분 높이 기준이라 텍스트 clip 이 page bounds 로
@@ -274,8 +274,8 @@ class DefaultPageRenderer(
                 val entryBounds = RectEMU(
                     left = contentArea.left,
                     top = topYPageLocal,
-                    right = contentArea.left + contentWidthEmu.value,
-                    bottom = topYPageLocal + entry.partialHeight.value
+                    right = contentArea.left + contentWidthEmu,
+                    bottom = topYPageLocal + entry.partialHeight
                 )
                 if (!entryBounds.intersects(dirtyRect)) continue
             }

@@ -50,14 +50,14 @@ class ImageCropPivotGuardTest : BaseTest() {
         //   (기각된 구 F 중심 + offset = (530,460) → pivot 이 F 로 회귀하면 RED.)
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(200, 200, 600, 600),
+            bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600)),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = Emu(30), offsetY = Emu(-40)),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
         )
-        assertEquals(PointEMU(430, 360), imageRebuilder.rotationCenter(image))
+        assertEquals(PointEMU(Emu(430), Emu(360)), imageRebuilder.rotationCenter(image))
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ class ImageCropPivotGuardTest : BaseTest() {
         // bounds (200,200,600,600) 중심 (400,400). scale 2배. crop off-center → F 중심 (500,500).
         // 점 (700,700). 규약(bounds.center pivot (400,400), scale2): (700-400)/2+400 = 550 → (550,550).
         //   (기각된 구 F 중심 (500,500): (700-500)/2+500 = 600 → (600,600) → pivot 이 F 로 회귀하면 RED.)
-        val bounds = RectEMU(200, 200, 600, 600)
+        val bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600))
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val image = testImage(
             id = ElementId.generate(),
@@ -80,11 +80,11 @@ class ImageCropPivotGuardTest : BaseTest() {
             transform = transform,
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
         )
-        val point = PointEMU(700, 700)
+        val point = PointEMU(Emu(700), Emu(700))
         val actual = imageRebuilder.inverseTransformPoint(image, point)
 
         // 목표 = bounds.center pivot 역변환 (공용 inverseApplyWithBounds 와 동치).
-        assertEquals(PointEMU(550, 550), actual)
+        assertEquals(PointEMU(Emu(550), Emu(550)), actual)
         assertEquals(transform.inverseApplyWithBounds(point, bounds), actual)
         // F 중심 pivot(500,500) 경로와 실제로 상이 — off-center fixture 판별력 확인(false-green 차단).
         assertNotEquals(transform.inverseApply(point, Emu(500), Emu(500)), actual)

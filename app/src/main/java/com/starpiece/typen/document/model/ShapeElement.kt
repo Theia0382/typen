@@ -77,7 +77,7 @@ class ShapeElement(
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
-        if (bounds.width <= 0 || bounds.height <= 0) {
+        if (bounds.width <= Emu.ZERO || bounds.height <= Emu.ZERO) {
             throw DomainInvariantViolation(
                 message = "ShapeElement.bounds must have positive width and height " +
                         "(got width=${bounds.width}, height=${bounds.height})",
@@ -89,11 +89,11 @@ class ShapeElement(
         // geometry 가 도형의 SSoT 이므로, bounds 는 geometry.calculateBounds() 와
         // RectEMU.EPSILON (1 EMU) 이내로 정합해야 한다.
         val geometryBounds = geometry.calculateBounds()
-        val epsilon = Emu(RectEMU.EPSILON)
-        if (!(withinEpsilon(Emu(bounds.left), Emu(geometryBounds.left), epsilon) &&
-                    withinEpsilon(Emu(bounds.top), Emu(geometryBounds.top), epsilon) &&
-                    withinEpsilon(Emu(bounds.right), Emu(geometryBounds.right), epsilon) &&
-                    withinEpsilon(Emu(bounds.bottom), Emu(geometryBounds.bottom), epsilon))
+        val epsilon = RectEMU.EPSILON
+        if (!(withinEpsilon(bounds.left, geometryBounds.left, epsilon) &&
+                    withinEpsilon(bounds.top, geometryBounds.top, epsilon) &&
+                    withinEpsilon(bounds.right, geometryBounds.right, epsilon) &&
+                    withinEpsilon(bounds.bottom, geometryBounds.bottom, epsilon))
         ) {
             throw DomainInvariantViolation(
                 message = "ShapeElement.bounds must match geometry.calculateBounds() " +
@@ -195,8 +195,8 @@ class ShapeElement(
             if (start == null || end == null) {
                 0.0
             } else {
-                val dx = (end.x - start.x) * transform.scaleX.toDouble()
-                val dy = (end.y - start.y) * transform.scaleY.toDouble()
+                val dx = (end.x - start.x).value * transform.scaleX.toDouble()
+                val dy = (end.y - start.y).value * transform.scaleY.toDouble()
                 if (dx == 0.0 && dy == 0.0) 0.0 else Math.toDegrees(atan2(dy, dx))
             }
         }

@@ -1,10 +1,12 @@
 package com.starpiece.typen.core.rendering
 
 import com.starpiece.typen.document.MediaBodyKey
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.model.ShapeElement
 import com.starpiece.typen.document.model.StrokeElement
 import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RangePx
 import com.starpiece.typen.viewport.RectPx
 
 /**
@@ -16,9 +18,9 @@ internal const val RETENTION_SCREENS = 1
 /**
  * 화면 주축 구간 [visible] (content px) 을 양쪽으로 화면 주축 길이 × [RETENTION_SCREENS] 만큼 넓힌 띠.
  */
-fun retentionBand(visible: ClosedFloatingPointRange<Float>): ClosedFloatingPointRange<Float> {
-    val margin = (visible.endInclusive - visible.start) * RETENTION_SCREENS
-    return (visible.start - margin)..(visible.endInclusive + margin)
+fun retentionBand(visible: RangePx): RangePx {
+    val margin = Px((visible.endInclusive.value - visible.start.value) * RETENTION_SCREENS)
+    return RangePx(visible.start - margin, visible.endInclusive + margin)
 }
 
 /**
@@ -45,7 +47,7 @@ fun retentionBand(visible: ClosedFloatingPointRange<Float>): ClosedFloatingPoint
 fun originalBitmapRetentionKeys(
     visiblePages: List<PageViewport>,
     bandPages: List<PageViewport>,
-    band: ClosedFloatingPointRange<Float>,
+    band: RangePx,
     axis: PageFlowAxis,
     dpi: Float,
 ): Set<MediaBodyKey> {
@@ -66,7 +68,7 @@ fun originalBitmapRetentionKeys(
                     val rect = RectPx.fromPageLocal(element.displayBoundsEmu(), viewport.pageOriginContentPx, dpi)
                     val start = axis.main(rect.left, rect.top)
                     val end = axis.main(rect.right, rect.bottom)
-                    if (start < band.endInclusive && end > band.start) keys += element.body
+                    if (start.value < band.endInclusive.value && end.value > band.start.value) keys += element.body
                 }
                 is StrokeElement, is ShapeElement -> Unit
             }

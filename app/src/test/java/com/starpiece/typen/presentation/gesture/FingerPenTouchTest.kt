@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.PageId
@@ -30,7 +31,7 @@ import org.junit.Test
 class FingerPenTouchTest : BaseTest() {
 
     private val longPress = 400L
-    private val base = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+    private val base = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))
 
     @Test
     fun `같은 프레임 제자리는 판정을 기다린다`() {

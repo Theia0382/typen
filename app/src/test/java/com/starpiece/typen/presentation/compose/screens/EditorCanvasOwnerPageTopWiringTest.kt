@@ -143,7 +143,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private val ownerP1LeftPx = 195.27557f
 
     /** owner(두 번째 page) 의 원점([ownerP1LeftPx], [ownerP1TopPx]) — 배선 가드 공통 리터럴. */
-    private val ownerP1OriginPx = PointPx(ownerP1LeftPx, ownerP1TopPx)
+    private val ownerP1OriginPx = PointPx(Px(ownerP1LeftPx), Px(ownerP1TopPx))
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
@@ -472,8 +472,8 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
         LiveShapeState(
             shapeType = ShapeType.RECTANGLE,
-            start = PointEMU(0L, 0L),
-            end = PointEMU(1000L, 1000L),
+            start = PointEMU(Emu(0L), Emu(0L)),
+            end = PointEMU(Emu(1000L), Emu(1000L)),
             style = ShapeStyle.DEFAULT,
             ownerPageId = ownerPageId
         )
@@ -495,13 +495,13 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -511,7 +511,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",

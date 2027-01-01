@@ -343,7 +343,7 @@ fun EditorInputLayer(
             //   바뀌므로 입력 세션을 새 인스턴스로 재시작한다(진행 중 제스처는 inputMode 변경과 같은 처분).
             .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers, lassoController, inputCoordinateResolver.axis) {
                 // touchSlop SSoT — PointerInputScope 가 노출하는 ViewConfiguration.
-                val touchSlop = viewConfiguration.touchSlop
+                val touchSlop = Px(viewConfiguration.touchSlop)
                 val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
                 // 선택 핸들 dp → px 1회 환산 — dp 단위 SSoT 는 SelectionHandleMetrics.
                 val selectionHandleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx()
@@ -352,9 +352,9 @@ fun EditorInputLayer(
                 val elementHandleHitRadiusPx = ElementHandleMetrics.HIT_RADIUS_DP.dp.toPx()
                 val elementRotationHandleOffsetPx = ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP.dp.toPx()
                 // 더블탭 escalation 거리 판정 dp → px 1회 환산.
-                val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP.dp.toPx()
+                val doubleTapSlopPx = Px(DOUBLE_TAP_SLOP_DP.dp.toPx())
                 // 가장자리 자동 스크롤 밴드 폭 dp → px 1회 환산 — dp 단위 SSoT 는 TextSelectionEdgeScroll.
-                val edgeBandPx = TextSelectionEdgeScroll.EDGE_BAND_DP.dp.toPx()
+                val edgeBandPx = Px(TextSelectionEdgeScroll.EDGE_BAND_DP.dp.toPx())
                 // 좌표 변환 · 화면 이동 쓰기 · hit 해상 — 입력 코루틴 수명에 하나. 문서와 변환 상태는 부를 때마다 provider 로 다시 읽는다.
                 val mapping = ScreenPageMapping(
                     documentProvider = documentProvider,

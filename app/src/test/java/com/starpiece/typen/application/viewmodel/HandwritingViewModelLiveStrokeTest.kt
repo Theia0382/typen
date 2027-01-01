@@ -213,28 +213,28 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         val firstOwner = PageId.generate()
         handwritingViewModel.updateEraserCursor(
             ownerPageId = firstOwner,
-            center = PointEMU(500_000L, 300_000L),
+            center = PointEMU(Emu(500_000L), Emu(300_000L)),
             radiusEmu = Emu(101_600L)
         )
 
         val first = handwritingViewModel.eraserCursor.value
         assertNotNull(first)
         assertEquals(firstOwner, first!!.ownerPageId)
-        assertEquals(PointEMU(500_000L, 300_000L), first.center)
+        assertEquals(PointEMU(Emu(500_000L), Emu(300_000L)), first.center)
         assertEquals(Emu(101_600L), first.radiusEmu)
 
         // drag 다음 프레임 — owner / center / radius 전부 새 값으로 대체(이전 값 잔존 0).
         val secondOwner = PageId.generate()
         handwritingViewModel.updateEraserCursor(
             ownerPageId = secondOwner,
-            center = PointEMU(700_000L, 900_000L),
+            center = PointEMU(Emu(700_000L), Emu(900_000L)),
             radiusEmu = Emu(203_200L)
         )
 
         val second = handwritingViewModel.eraserCursor.value
         assertNotNull(second)
         assertEquals(secondOwner, second!!.ownerPageId)
-        assertEquals(PointEMU(700_000L, 900_000L), second.center)
+        assertEquals(PointEMU(Emu(700_000L), Emu(900_000L)), second.center)
         assertEquals(Emu(203_200L), second.radiusEmu)
     }
 
@@ -247,7 +247,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     @Test
     fun `clearEraserCursor 는 커서만 null 로 되돌리고 liveStroke 수명과 독립`() {
         handwritingViewModel.startLiveStroke(PageId.generate(), strokePoint(0L, 0L))
-        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), Emu(101_600L))
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(Emu(0L), Emu(0L)), Emu(101_600L))
         assertNotNull(handwritingViewModel.eraserCursor.value)
 
         handwritingViewModel.clearEraserCursor()
@@ -256,7 +256,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
         assertNotNull(handwritingViewModel.liveStroke.value)
 
         // 역방향 — stroke 취소가 커서를 되살리거나 지우지 않는다.
-        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(0L, 0L), Emu(101_600L))
+        handwritingViewModel.updateEraserCursor(PageId.generate(), PointEMU(Emu(0L), Emu(0L)), Emu(101_600L))
         handwritingViewModel.cancelLiveStroke()
 
         assertNull(handwritingViewModel.liveStroke.value)
@@ -315,7 +315,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
     @Test
     fun `보이던 지우개 커서가 사라지면 소멸이 1 늘고 없던 커서를 지우면 늘지 않는다`() {
-        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), Emu(101_600L))
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(Emu(0L), Emu(0L)), Emu(101_600L))
         handwritingViewModel.clearEraserCursor()
         assertEquals(1L, handwritingViewModel.eraserReleases.value)
 
@@ -326,7 +326,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
     @Test
     fun `거둔 지우개 커서는 소멸이 아니다`() {
-        handwritingViewModel.updateEraserCursor(pageId, PointEMU(0L, 0L), Emu(101_600L))
+        handwritingViewModel.updateEraserCursor(pageId, PointEMU(Emu(0L), Emu(0L)), Emu(101_600L))
 
         handwritingViewModel.withdrawEraserCursor()
 
@@ -351,10 +351,10 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
 
         val points = handwritingViewModel.liveStroke.value!!.points
         assertEquals(100_000, points.size)
-        assertEquals(0L, points.first().x)
-        assertEquals(0L, points.first().y)
-        assertEquals(99_999L, points.last().x)
-        assertEquals(199_998L, points.last().y)
+        assertEquals(Emu(0L), points.first().x)
+        assertEquals(Emu(0L), points.first().y)
+        assertEquals(Emu(99_999L), points.last().x)
+        assertEquals(Emu(199_998L), points.last().y)
     }
 
     /** 이미 내보낸 상태의 점 목록은 그 뒤 점을 더해도 바뀌지 않는다. */
@@ -381,7 +381,7 @@ class HandwritingViewModelLiveStrokeTest : BaseTest() {
     // ========================================
 
     private fun strokePoint(x: Long, y: Long): StrokePoint =
-        StrokePoint(x = x, y = y, pressure = 1.0f)
+        StrokePoint(x = Emu(x), y = Emu(y), pressure = 1.0f)
 
     private fun emptyDocument(): Document {
         val base = Document.createEmpty()

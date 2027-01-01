@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageSettings
 import com.starpiece.typen.domain.editor.fixtures.EditorEngineFixtures
@@ -98,7 +99,7 @@ class EditorEngineImplRebindCollaboratorGuardTest {
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 0)
         val command = EditorCommand.SelectTextUnitAt(
             builder.permanentPageIds.first(),
-            PointEMU(1_000, 1_000),
+            PointEMU(Emu(1_000), Emu(1_000)),
             TextSelectionUnit.Sentence
         )
         assertCommandUsesReboundEngine("SelectTextUnitAt", targetCalls = { it.hitTestTextCalls.size }) {
@@ -122,7 +123,7 @@ class EditorEngineImplRebindCollaboratorGuardTest {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 0)
         val command = EditorCommand.MoveCursor(
-            CursorTarget.Coordinate(builder.permanentPageIds.first(), PointEMU(1_000, 1_000))
+            CursorTarget.Coordinate(builder.permanentPageIds.first(), PointEMU(Emu(1_000), Emu(1_000)))
         )
         assertCommandUsesReboundEngine("MoveCursor Coordinate", targetCalls = { it.hitTestTextCalls.size }) {
             it.execute(builder.document, cursor, Selection.collapsed(cursor), command)

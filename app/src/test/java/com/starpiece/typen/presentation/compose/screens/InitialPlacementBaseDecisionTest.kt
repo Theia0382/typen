@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import org.junit.Test
 
@@ -25,7 +26,7 @@ class InitialPlacementBaseDecisionTest {
     ): CenterTrigger = CenterTrigger(
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
-        crossExtentPx = crossExtentPx,
+        crossExtentPx = Px(crossExtentPx),
         axis = axis,
         userHasTransformed = false,
         documentId = documentId

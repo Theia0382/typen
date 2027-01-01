@@ -130,10 +130,10 @@ class LassoRoutingTest : BaseTest() {
             f.lasso.selectByLasso(
                 f.pageId,
                 listOf(
-                    PointEMU(1_270_000L, 1_270_000L),
-                    PointEMU(3_810_000L, 1_270_000L),
-                    PointEMU(3_810_000L, 3_810_000L),
-                    PointEMU(1_270_000L, 3_810_000L)
+                    PointEMU(Emu(1_270_000L), Emu(1_270_000L)),
+                    PointEMU(Emu(3_810_000L), Emu(1_270_000L)),
+                    PointEMU(Emu(3_810_000L), Emu(3_810_000L)),
+                    PointEMU(Emu(1_270_000L), Emu(3_810_000L))
                 ),
                 kinds
             )
@@ -182,7 +182,7 @@ class LassoRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        assertThat(longPresses).containsExactly(f.pageId to PointEMU(3_175_000L, 3_810_000L))
+        assertThat(longPresses).containsExactly(f.pageId to PointEMU(Emu(3_175_000L), Emu(3_810_000L)))
         verify(atLeast = 1) { f.lasso.updateLassoPath(null) }
         verify(exactly = 0) { f.lasso.selectByLasso(any(), any(), any()) }
         verify(exactly = 0) { f.lasso.selectNothing() }
@@ -562,9 +562,9 @@ class LassoRoutingTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         assertThat(paths.last()?.points).containsExactly(
-            PointEMU(1_270_000L, 1_270_000L),
-            PointEMU(3_810_000L, 1_270_000L),
-            PointEMU(3_810_000L, 3_810_000L)
+            PointEMU(Emu(1_270_000L), Emu(1_270_000L)),
+            PointEMU(Emu(3_810_000L), Emu(1_270_000L)),
+            PointEMU(Emu(3_810_000L), Emu(3_810_000L))
         ).inOrder()
     }
 
@@ -639,7 +639,7 @@ class LassoRoutingTest : BaseTest() {
         val selection = if (bundleOwnerHit) BundleSelection(page.id, listOf(ElementId("a"), ElementId("b"))) else null
         every { lasso.selection } returns MutableStateFlow(selection).asStateFlow()
         // 이동 중 소유 페이지 — 실 controller 는 beginMove 가 미리보기를 낸다. 묶음은 첫 장 소유.
-        val preview = if (bundleOwnerHit) BundleMovePreview(page.id, page.id, emptyList(), PointEMU(0L, 0L)) else null
+        val preview = if (bundleOwnerHit) BundleMovePreview(page.id, page.id, emptyList(), PointEMU(Emu(0L), Emu(0L))) else null
         every { lasso.movePreview } returns MutableStateFlow(preview).asStateFlow()
         every { lasso.contains(any(), any()) } returns bundleOwnerHit
         every { lasso.selectByLasso(any(), any(), any()) } returns LassoOutcome.None

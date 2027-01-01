@@ -103,7 +103,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 0..lineLayout.lines.lastIndex,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -135,7 +135,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 0..lineLayout.lines.lastIndex,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -167,7 +167,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 0..lineLayout.lines.lastIndex,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -196,7 +196,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 0..lineLayout.lines.lastIndex,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -224,7 +224,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 0..lineLayout.lines.lastIndex,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -260,7 +260,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 1..2,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -296,7 +296,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = 1..2,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -337,7 +337,7 @@ class TextRendererImplTest : BaseTest() {
             paragraph = paragraph,
             lineLayout = lineLayout,
             visibleLines = IntRange.EMPTY,
-            paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+            paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
             mediaContext = makeMediaContext()
         )
 
@@ -372,7 +372,7 @@ class TextRendererImplTest : BaseTest() {
                 paragraph = paragraph,
                 lineLayout = lineLayout,
                 visibleLines = 0..lineLayout.lines.lastIndex,
-                paragraphTopPageLocal = PointEMU(x = 0, y = 0),
+                paragraphTopPageLocal = PointEMU(x = Emu(0), y = Emu(0)),
                 mediaContext = makeMediaContext()
             )
         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -73,7 +74,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         val documentState = remember(document.id) { ViewportDocumentState(PageFlowAxis.VERTICAL) }
         val cumulativeHeight = calculator.computeCumulativeContentHeightPx(document, dpi).value
         val cumulativeWidth = calculator.computeCumulativeContentWidthPx(document, dpi).value
-        val crossExtent = PageFlowAxis.VERTICAL.cross(cumulativeWidth, cumulativeHeight)
+        val crossExtent = PageFlowAxis.VERTICAL.cross(Px(cumulativeWidth), Px(cumulativeHeight))
         remember(documentState) {
             documentState.seedReclampBasis(ContentWidthBasis(document.id, dpi, PageFlowAxis.VERTICAL, crossExtent))
         }
@@ -105,8 +106,8 @@ class EditorViewportWriterEffectsTest : BaseTest() {
                 documentId = document.id,
                 pageFlowAxis = PageFlowAxis.VERTICAL,
                 appliedAxis = PageFlowAxis.VERTICAL,
-                cumulativeContentHeightPx = cumulativeHeight,
-                cumulativeContentWidthPx = cumulativeWidth,
+                cumulativeContentHeightPx = Px(cumulativeHeight),
+                cumulativeContentWidthPx = Px(cumulativeWidth),
                 viewportSize = viewportSize.value,
                 pageJumpRequest = null,
                 caretFollowKey = null,
@@ -150,7 +151,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val commit = commits().single()
-        assertThat(commit.after.offsetX.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
+        assertThat(commit.after.offsetX.value.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
         assertThat(commit.after.scale.toDouble()).isWithin(0.0001).of(expectedFitScale)
         assertThat(arbiter.transformState).isEqualTo(commit.after)
         assertWithMessage("center write 는 래치를 세우지 않는다").that(arbiter.userHasTransformed).isFalse()
@@ -173,7 +174,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("문서 전환 래치 초기화 뒤 재방출로 center 를 commit 한다").that(commits()).hasSize(1)
-        assertThat(commits().single().after.offsetX.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
+        assertThat(commits().single().after.offsetX.value.toDouble()).isWithin(0.01).of(expectedCenterOffsetX)
     }
 
     @Test
@@ -207,7 +208,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertThat(commits()).hasSize(1)
-        assertThat(commits().single().after.offsetX).isLessThan(0f)
+        assertThat(commits().single().after.offsetX.value).isLessThan(0f)
     }
 
     @Test
@@ -217,7 +218,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.setContent { Host(documentState.value, viewport) }
         composeTestRule.runOnIdle { viewport.value = landscape }
         composeTestRule.waitForIdle()
-        composeTestRule.runOnIdle { arbiter.onGestureTransform(arbiter.transformState.copy(offsetX = 123f)) }
+        composeTestRule.runOnIdle { arbiter.onGestureTransform(arbiter.transformState.copy(offsetX = Px(123f))) }
         composeTestRule.waitForIdle()
         val before = commits().size
 
@@ -225,7 +226,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("문서 교체에 정확히 한 번 재center").that(commits().size - before).isEqualTo(1)
-        assertThat(arbiter.transformState.offsetX).isNotEqualTo(123f)
+        assertThat(arbiter.transformState.offsetX).isNotEqualTo(Px(123f))
     }
 
     @Test
@@ -236,7 +237,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.setContent { Host(documentState.value, viewport) }
         composeTestRule.runOnIdle { viewport.value = landscape }
         composeTestRule.waitForIdle()
-        composeTestRule.runOnIdle { arbiter.onGestureTransform(arbiter.transformState.copy(offsetX = 123f)) }
+        composeTestRule.runOnIdle { arbiter.onGestureTransform(arbiter.transformState.copy(offsetX = Px(123f))) }
         composeTestRule.waitForIdle()
         val before = commits().size
 
@@ -244,7 +245,7 @@ class EditorViewportWriterEffectsTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertWithMessage("같은 id 의 교체는 재center 하지 않는다").that(commits().size).isEqualTo(before)
-        assertThat(arbiter.transformState.offsetX).isEqualTo(123f)
+        assertThat(arbiter.transformState.offsetX).isEqualTo(Px(123f))
     }
 
     private fun a4Document(id: DocumentId = DocumentId.generate()): Document {

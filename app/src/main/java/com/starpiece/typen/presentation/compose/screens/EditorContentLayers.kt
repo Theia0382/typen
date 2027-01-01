@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import androidx.tracing.trace
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.GraphicsLayerSpec
+import com.starpiece.typen.viewport.SizePx
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.document.CropRotationDrag
@@ -109,12 +111,12 @@ internal fun EditorContentLayers(
     composingFragments: List<SelectionFragment>,
     viewportPages: List<PageViewport>,
     visiblePageRects: List<RectPx>,
-    cumulativeContentWidthPx: Float,
-    cumulativeContentHeightPx: Float,
-    nodeContentWidthPx: Float,
-    nodeContentHeightPx: Float,
-    nodeFitBoxWidthPx: Float,
-    nodeFitBoxHeightPx: Float,
+    cumulativeContentWidthPx: Px,
+    cumulativeContentHeightPx: Px,
+    nodeContentWidthPx: Px,
+    nodeContentHeightPx: Px,
+    nodeFitBoxWidthPx: Px,
+    nodeFitBoxHeightPx: Px,
     renderingPipeline: RenderingPipeline,
     mediaContext: RenderMediaContext,
     residencyEpoch: State<Long>,
@@ -173,11 +175,11 @@ internal fun EditorContentLayers(
     //   다시 구성된다. 아래 값은 파생 상태이고, 읽는 곳은 inner Box layout 블록의 배치 단계(배율 · 이동 · pivot — 명시
     //   layer 속성) · layout 블록(padded 치수 · content origin 배치) · 그리기 단계(배치 dim 바깥 사각형)뿐이다.
     // ============================================================================
-    val visibleSizeState: State<Pair<Float, Float>> = remember {
+    val visibleSizeState: State<SizePx> = remember {
         derivedStateOf {
             transformState().visibleSize(
-                viewportWidthPx = viewportSize().width.toFloat(),
-                viewportHeightPx = viewportSize().height.toFloat()
+                viewportWidthPx = Px(viewportSize().width.toFloat()),
+                viewportHeightPx = Px(viewportSize().height.toFloat())
             )
         }
     }
@@ -189,26 +191,28 @@ internal fun EditorContentLayers(
     //   [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
     //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
     //   하므로 정변환 권위가 TransformState 단일점에 수렴한다
-    //   (참고: renderer Spec §8.6.2 INV-B). IntSize → Float unwrap 은 presentation 잔류
-    //   (Domain 순수성, DIP).
-    val graphicsLayerSpecState: State<GraphicsLayerSpec> = remember(cumulativeContentWidthPx, cumulativeContentHeightPx) {
+    //   (참고: renderer Spec §8.6.2 INV-B). IntSize → Px unwrap 은 presentation 잔류
+    //   (Domain 순수성, DIP). remember 키는 `Any?` 라 값 타입을 감싸므로 px 수(`value`)로 건다.
+    val graphicsLayerSpecState: State<GraphicsLayerSpec> = remember(cumulativeContentWidthPx.value, cumulativeContentHeightPx.value) {
         derivedStateOf {
             transformState().graphicsLayerSpec(
-                viewportWidthPx = viewportSize().width.toFloat(),
-                viewportHeightPx = viewportSize().height.toFloat(),
+                viewportWidthPx = Px(viewportSize().width.toFloat()),
+                viewportHeightPx = Px(viewportSize().height.toFloat()),
                 cumulativeContentWidthPx = cumulativeContentWidthPx,
                 cumulativeContentHeightPx = cumulativeContentHeightPx,
-                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
+                maxNodeExtentPx = Px(ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX)
             )
         }
     }
     // padded 치수만 — viewport 크기 · 문서 치수가 바뀔 때만 값이 바뀐다(pan · pinch 는 배율 · 이동만 바꿔 같은 값이라
     //   inner Box 를 다시 측정하지 않는다). inner Box 의 layout 블록이 읽는다.
-    val paddedSizeState: State<Pair<Float, Float>> = remember(graphicsLayerSpecState) {
+    val paddedSizeState: State<SizePx> = remember(graphicsLayerSpecState) {
         derivedStateOf {
             val gfx = graphicsLayerSpecState.value
-            gfx.paddedWidth to
+            SizePx(
+                gfx.paddedWidth,
                 gfx.paddedHeight
+            )
         }
     }
     // content origin 배치만 — padded 치수와 같은 조건에서만 바뀐다. 세 content origin 노드의 layout 블록(측정 람다)이 읽는다
@@ -216,8 +220,8 @@ internal fun EditorContentLayers(
     val contentOriginState: State<Pair<Int, Int>> = remember(graphicsLayerSpecState) {
         derivedStateOf {
             val gfx = graphicsLayerSpecState.value
-            gfx.contentOriginX.roundToInt() to
-                gfx.contentOriginY.roundToInt()
+            gfx.contentOriginX.value.roundToInt() to
+                gfx.contentOriginY.value.roundToInt()
         }
     }
     // inner Box 변환 전용 명시 layer — 속성은 [applyContentTransform] 하나만 쓴다.
@@ -287,8 +291,8 @@ internal fun EditorContentLayers(
             //   이 배치만 다시 실행한다(같은 layer · 같은 위치 — 레이아웃 변화 통지 없음).
             .layout { measurable, _ ->
                 val (paddedWidth, paddedHeight) = paddedSizeState.value
-                val width = paddedWidth.toDp().roundToPx().coerceAtLeast(0)
-                val height = paddedHeight.toDp().roundToPx().coerceAtLeast(0)
+                val width = paddedWidth.value.toDp().roundToPx().coerceAtLeast(0)
+                val height = paddedHeight.value.toDp().roundToPx().coerceAtLeast(0)
                 val placeable = measurable.measure(Constraints.fixed(width, height))
                 layout(placeable.width, placeable.height) {
                     contentTransformLayer.applyContentTransform(graphicsLayerSpecState.value)
@@ -317,8 +321,8 @@ internal fun EditorContentLayers(
                 }
             }
             .size(
-                width = with(density) { nodeContentWidthPx.toDp() },
-                height = with(density) { nodeContentHeightPx.toDp() }
+                width = with(density) { nodeContentWidthPx.value.toDp() },
+                height = with(density) { nodeContentHeightPx.value.toDp() }
             )
 
         // ============================================================================
@@ -429,8 +433,8 @@ internal fun EditorContentLayers(
             modifier = Modifier
                 .testTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
                 .size(
-                    width = with(density) { nodeFitBoxWidthPx.toDp() },
-                    height = with(density) { nodeFitBoxHeightPx.toDp() }
+                    width = with(density) { nodeFitBoxWidthPx.value.toDp() },
+                    height = with(density) { nodeFitBoxHeightPx.value.toDp() }
                 )
         )
 
@@ -788,14 +792,14 @@ internal fun EditorContentLayers(
  * 노드 크기가 아니라 문서 누적 치수에서 잡는다 — 콘텐츠 노드 치수는 치수 예산으로 절사될 수 있어 노드 크기로 잡으면 긴 문서의
  * 주축 끝 쪽이 dim 되지 않는다.
  *
- * @param visibleSize 가시 영역 content 치수(가로, 세로) — [TransformState.visibleSize].
+ * @param visibleSize 가시 영역 content 치수 — [TransformState.visibleSize].
  * @param cumulativeContentWidthPx 문서 누적 폭(content px).
  * @param cumulativeContentHeightPx 문서 누적 높이(content px).
  */
 private fun editorDimOuter(
-    visibleSize: Pair<Float, Float>,
-    cumulativeContentWidthPx: Float,
-    cumulativeContentHeightPx: Float
+    visibleSize: SizePx,
+    cumulativeContentWidthPx: Px,
+    cumulativeContentHeightPx: Px
 ): RectPx {
     val (visibleWidthPx, visibleHeightPx) = visibleSize
     return RectPx(

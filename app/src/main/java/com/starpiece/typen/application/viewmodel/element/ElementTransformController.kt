@@ -554,13 +554,13 @@ class ElementTransformController<E : PageElement>(
         val rotation = resultRotation(baseRotation, pointerSweepDegrees, if (snap) imageAxis else null)
         val applied = rotation.toDouble() - baseRotation.toDouble()
         val wrapped = applied - 360.0 * kotlin.math.round(applied / 360.0)
-        _cropRotationDrag.value = CropRotationDrag(grabHalfHeightEmu = Emu(base.bounds.height / 2))
+        _cropRotationDrag.value = CropRotationDrag(grabHalfHeightEmu = base.bounds.height / 2)
         _selectedElement.value = if (kotlin.math.abs(wrapped) <= CROP_RECT_ROTATION_EPSILON_DEGREES) {
             base
         } else {
             val center = Vec2(
-                (base.bounds.left + base.bounds.right) / 2.0,
-                (base.bounds.top + base.bounds.bottom) / 2.0
+                (base.bounds.left + base.bounds.right).value / 2.0,
+                (base.bounds.top + base.bounds.bottom).value / 2.0
             )
             val fixedSource = cropGeometry.sourceForCropRectRotation(source, center, baseTransform, applied)
             val fitted = cropGeometry.fitCropRect(base.bounds, fixedSource)
@@ -635,8 +635,8 @@ class ElementTransformController<E : PageElement>(
         dragIntent = null
         // crop rect 를 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 벽 쪽으로
         // 미는 성분만 멈춘다([fitTotalDelta]) — 좁히는 방향은 그대로다.
-        _selectedElement.value = fitTotalDelta(Emu(cur.x - grab.x), Emu(cur.y - grab.y), base) { dx, dy ->
-            croppedCandidate(base, handle, grab, PointEMU(grab.x + dx.value, grab.y + dy.value))
+        _selectedElement.value = fitTotalDelta(cur.x - grab.x, cur.y - grab.y, base) { dx, dy ->
+            croppedCandidate(base, handle, grab, PointEMU(grab.x + dx, grab.y + dy))
         }
     }
 
@@ -648,8 +648,8 @@ class ElementTransformController<E : PageElement>(
         // 회전 de-rotate 를 놓쳐 crop rect 가 과/오이동한다.
         val localGrab = rebuilder.inverseTransformPoint(base, grab)
         val localCur = rebuilder.inverseTransformPoint(base, cur)
-        val totalDx = Emu(localCur.x - localGrab.x)
-        val totalDy = Emu(localCur.y - localGrab.y)
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
         // source 를 element 로컬에 둔 채 crop rect 의 변 · 꼭짓점만 옮긴다 — 기운 source 면 움직이는 꼭짓점이 source 변에
         // 닿는 자리에서 멈춘다(source rect 끝 포화).
         val source = cropGeometry.sourcePlacement(base.bounds, rebuilder.currentCrop(base))
@@ -691,8 +691,8 @@ class ElementTransformController<E : PageElement>(
                 yAxis = transform.linear(Vec2(0.0, 1.0))
             )
         }
-        val totalDx = Emu(localCur.x - localGrab.x)
-        val totalDy = Emu(localCur.y - localGrab.y)
+        val totalDx = localCur.x - localGrab.x
+        val totalDy = localCur.y - localGrab.y
         val newRect = cropGeometry.translateCropRect(base.bounds, totalDx, totalDy, source, pageRegion)
         val result = if (newRect == base.bounds) {
             base
@@ -1066,8 +1066,8 @@ class ElementTransformController<E : PageElement>(
     /** [element] 의 잉크 경계를 [page] 사각형 안으로 축별 평행 이동한 element — 이미 안이면 같은 인스턴스. */
     private fun placedIn(element: E, page: RectEMU): E {
         val shift = placement.translationInto(element.inkBoundsEmu(), page)
-        if (shift.x == 0L && shift.y == 0L) return element
-        return rebuilder.rebuildMoved(element, Emu(shift.x), Emu(shift.y))
+        if (shift.x == Emu.ZERO && shift.y == Emu.ZERO) return element
+        return rebuilder.rebuildMoved(element, shift.x, shift.y)
     }
 
     /**
@@ -1098,7 +1098,7 @@ class ElementTransformController<E : PageElement>(
             dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build.at(x, y).inkBoundsEmu() }, lastWallSlide
         )
         lastWallSlide = slide
-        val result = build.at(Emu(slide.delta.x), Emu(slide.delta.y))
+        val result = build.at(slide.delta.x, slide.delta.y)
         _boundaryBlock.value = ownerBlock(slide.blocked, result)
         return result
     }

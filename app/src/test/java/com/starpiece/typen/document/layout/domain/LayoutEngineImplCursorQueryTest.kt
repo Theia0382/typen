@@ -148,13 +148,13 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // paragraph 1 의 contentArea-local Y = paragraph 0 height (50,000 EMU)
-        assertThat(caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(50_000))
         // contentArea.left = 0 (margins 0) + xOffset 0 (charOffset = 0) = 0
-        assertThat(caretPosition.rect.left).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
         // CARET_WIDTH_EMU = 1 — caret rect width 검증
-        assertThat(caretPosition.rect.right - caretPosition.rect.left).isEqualTo(1)
+        assertThat(caretPosition.rect.right - caretPosition.rect.left).isEqualTo(Emu(1))
         // line height = 50,000 EMU
-        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(Emu(50_000))
     }
 
     @Test
@@ -184,7 +184,7 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // segment.widthEMU 누적 + 부분 폭 0 (charOffsetInSegment == segmentLength)
         // → xOffset = segment.widthEMU = 5,000 EMU
-        assertThat(caretPosition.rect.left).isEqualTo(5_000)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(5_000))
     }
 
     // =============================================================
@@ -239,7 +239,7 @@ class LayoutEngineImplCursorQueryTest {
         // paragraph 2 가 PermanentPage fit 영역 안 (largePageSettings) → P 우선
         assertThat(caretPosition!!.pageId).isEqualTo(parentPermanent.id)
         // paragraph 2 의 contentArea-local Y = paragraph 0 + 1 height = 100,000 EMU
-        assertThat(caretPosition.rect.top).isEqualTo(100_000)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(100_000))
     }
 
     @Test
@@ -286,7 +286,7 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(ephemeralId)
         // EphemeralPage 안 paragraph 2 의 contentArea-local Y = 0 (viewport 첫 paragraph)
-        assertThat(caretPosition.rect.top).isEqualTo(0)
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(0))
     }
 
     // =============================================================
@@ -325,10 +325,10 @@ class LayoutEngineImplCursorQueryTest {
         // rect.right = contentArea.left + xEnd (segment.widthEMU = 5,000) = 5,000
         // rect.top = contentArea.top + paragraphTop (0) + lineTop (0) = 0
         // rect.bottom = rect.top + lineHeight (50,000) = 50,000
-        assertThat(fragments[0].rects[0].left).isEqualTo(0)
-        assertThat(fragments[0].rects[0].right).isEqualTo(5_000)
-        assertThat(fragments[0].rects[0].top).isEqualTo(0)
-        assertThat(fragments[0].rects[0].bottom).isEqualTo(50_000)
+        assertThat(fragments[0].rects[0].left).isEqualTo(Emu(0))
+        assertThat(fragments[0].rects[0].right).isEqualTo(Emu(5_000))
+        assertThat(fragments[0].rects[0].top).isEqualTo(Emu(0))
+        assertThat(fragments[0].rects[0].bottom).isEqualTo(Emu(50_000))
     }
 
     // =============================================================
@@ -594,10 +594,10 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // 빈 paragraph 의 caret = paragraph 시작 (xOffset = 0, yOffset = 0)
-        assertThat(caretPosition.rect.left).isEqualTo(0)
-        assertThat(caretPosition.rect.top).isEqualTo(0)
+        assertThat(caretPosition.rect.left).isEqualTo(Emu(0))
+        assertThat(caretPosition.rect.top).isEqualTo(Emu(0))
         // line height = 50,000 EMU (MockSingleLineBreaker default)
-        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(50_000)
+        assertThat(caretPosition.rect.bottom - caretPosition.rect.top).isEqualTo(Emu(50_000))
     }
 
     // =============================================================
@@ -661,19 +661,19 @@ class LayoutEngineImplCursorQueryTest {
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
         assertThat(upstream).isNotNull()
-        assertThat(upstream!!.rect.left).isEqualTo(4_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream!!.rect.left).isEqualTo(Emu(4_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
 
         // 안전 대조 ⑴ — 같은 offset 을 Downstream 으로 물으면 line 1 시작(x = 0).
         val downstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Downstream)
         assertThat(downstream).isNotNull()
-        assertThat(downstream!!.rect.left).isEqualTo(0L)
+        assertThat(downstream!!.rect.left).isEqualTo(Emu(0L))
 
         // 안전 대조 ⑵ — 말단 offset(11, 문단 끝)은 Upstream 요청도 정규화가 기각해
         // Downstream 과 같은 값(line 2 내부, x = 3,000)이 된다.
         val terminalUpstream = engine.resolveCaretPosition(document, paragraph.id, 11, CursorAffinity.Upstream)
         assertThat(terminalUpstream).isNotNull()
-        assertThat(terminalUpstream!!.rect.left).isEqualTo(3_000L)
+        assertThat(terminalUpstream!!.rect.left).isEqualTo(Emu(3_000L))
     }
 
     // =============================================================
@@ -709,15 +709,15 @@ class LayoutEngineImplCursorQueryTest {
 
         val upstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Upstream)
         assertThat(upstream).isNotNull()
-        assertThat(upstream!!.rect.left).isEqualTo(1_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream!!.rect.left).isEqualTo(Emu(1_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
 
         // 안전 대조 — 같은 offset 을 Downstream 으로 물으면 line 1 시작(top 이 line 0 높이만큼
         // 내려가고 left 는 그 line 의 시작인 0).
         val downstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Downstream)
         assertThat(downstream).isNotNull()
-        assertThat(downstream!!.rect.top).isEqualTo(50_000L)
-        assertThat(downstream.rect.left).isEqualTo(0L)
+        assertThat(downstream!!.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(downstream.rect.left).isEqualTo(Emu(0L))
     }
 
     // =============================================================

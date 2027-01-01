@@ -63,7 +63,7 @@ class PromotedDocumentReadingOrderParityTest : BaseTest() {
     /** paragraphId.raw -> ParagraphLineLayout 매핑 registry (MockK inline value class 우회). */
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
 
-    private val contentArea = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L)
+    private val contentArea = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(200_000L))
 
     @Before
     fun setUp() {

@@ -69,7 +69,7 @@ class LassoSelectionControllerTest : BaseTest() {
 
     private val pageA = PageId("page-a")
     private val pageB = PageId("page-b")
-    private val pageRect = RectEMU(0L, 0L, 100_000L, 100_000L)
+    private val pageRect = RectEMU(Emu(0L), Emu(0L), Emu(100_000L), Emu(100_000L))
 
     private lateinit var editorViewModel: EditorViewModel
     private lateinit var shapeViewModel: ShapeViewModel
@@ -93,8 +93,8 @@ class LassoSelectionControllerTest : BaseTest() {
     private fun stroke(id: String, from: Pair<Long, Long>, to: Pair<Long, Long>): StrokeElement {
         val created = testCreateStroke(
             points = listOf(
-                StrokePoint(x = from.first, y = from.second, pressure = 0.5f, timestamp = 0L),
-                StrokePoint(x = to.first, y = to.second, pressure = 0.5f, timestamp = 1L)
+                StrokePoint(x = Emu(from.first), y = Emu(from.second), pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = Emu(to.first), y = Emu(to.second), pressure = 0.5f, timestamp = 1L)
             ),
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
@@ -151,7 +151,7 @@ class LassoSelectionControllerTest : BaseTest() {
 
     /** (left, top)-(right, bottom) 사각형 올가미. */
     private fun square(left: Long, top: Long, right: Long, bottom: Long) =
-        listOf(PointEMU(left, top), PointEMU(right, top), PointEMU(right, bottom), PointEMU(left, bottom))
+        listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(top)), PointEMU(Emu(right), Emu(bottom)), PointEMU(Emu(left), Emu(bottom)))
 
     private val all = setOf(LassoKind.HANDWRITING, LassoKind.SHAPE, LassoKind.IMAGE)
 
@@ -214,7 +214,7 @@ class LassoSelectionControllerTest : BaseTest() {
         val both = lasso.selectByLasso(pageA, square(0L, 0L, 50_000L, 50_000L), all)
         assertThat(both).isEqualTo(LassoOutcome.Bundle(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2")))))
         // 점 범위 (10 000, 10 000)-(40 000, 25 000) 를 14 140 만큼 넓힘.
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-4_140L, -4_140L, 54_140L, 39_140L))
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(Emu(-4_140L), Emu(-4_140L), Emu(54_140L), Emu(39_140L)))
         assertThat(lasso.menuRequest.value).isTrue()
     }
 
@@ -241,21 +241,21 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.beginMove()
         lasso.moveBy(Emu(5_000L), Emu(6_000L))
         assertThat(lasso.movePreview.value?.movedElements()?.map { it.bounds })
-            .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
+            .containsExactly(RectEMU(Emu(15_000L), Emu(16_000L), Emu(25_000L), Emu(26_000L)), RectEMU(Emu(35_000L), Emu(21_000L), Emu(45_000L), Emu(31_000L))).inOrder()
         lasso.finishMove()
 
         assertThat(overlaysOf(pageA).map { it.bounds })
-            .containsExactly(RectEMU(15_000L, 16_000L, 25_000L, 26_000L), RectEMU(35_000L, 21_000L, 45_000L, 31_000L)).inOrder()
+            .containsExactly(RectEMU(Emu(15_000L), Emu(16_000L), Emu(25_000L), Emu(26_000L)), RectEMU(Emu(35_000L), Emu(21_000L), Emu(45_000L), Emu(31_000L))).inOrder()
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
         assertThat(lasso.movePreview.value).isNull()
         // 옮긴 점 범위 (15 000, 16 000)-(45 000, 31 000) 를 14 140 만큼 넓힘.
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(860L, 1_860L, 59_140L, 45_140L))
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(Emu(860L), Emu(1_860L), Emu(59_140L), Emu(45_140L)))
 
         editorViewModel.dispatch(EditorCommand.Undo)
         assertThat(editorViewModel.document.value.pages).isEqualTo(before.pages)
         // Undo 로 제자리에 돌아온 묶음 — 선택은 남고 경계는 원래 자리로.
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageA, listOf(ElementId("s1"), ElementId("s2"))))
-        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(-4_140L, -4_140L, 54_140L, 39_140L))
+        assertThat(lasso.boundsEmu.value).isEqualTo(RectEMU(Emu(-4_140L), Emu(-4_140L), Emu(54_140L), Emu(39_140L)))
     }
 
     @Test
@@ -276,11 +276,11 @@ class LassoSelectionControllerTest : BaseTest() {
         assertThat(second.grabbed).isSameInstanceAs(first.grabbed)
         assertThat(second.grabbed[0]).isSameInstanceAs(inDocument[0])
         assertThat(second.grabbed[1]).isSameInstanceAs(inDocument[1])
-        assertThat(second.offsetEmu).isEqualTo(PointEMU(200L, 0L))
+        assertThat(second.offsetEmu).isEqualTo(PointEMU(Emu(200L), Emu(0L)))
         assertThat(second.sourcePageId).isEqualTo(pageA)
         assertThat(second.ownerPageId).isEqualTo(pageA)
         assertThat(second.movedElements().map { it.bounds })
-            .containsExactly(RectEMU(10_200L, 10_000L, 20_200L, 20_000L), RectEMU(30_200L, 15_000L, 40_200L, 25_000L)).inOrder()
+            .containsExactly(RectEMU(Emu(10_200L), Emu(10_000L), Emu(20_200L), Emu(20_000L)), RectEMU(Emu(30_200L), Emu(15_000L), Emu(40_200L), Emu(25_000L))).inOrder()
         lasso.cancelMove()
     }
 
@@ -294,8 +294,8 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.beginMove()
         // 잉크 왼쪽 · 위 = 10 000 − 12 700 = −2 700 — grab 시점에 이미 2 700 밖. 더 왼쪽은 막히고 아래로는 따른다.
         lasso.moveBy(Emu(-20_000L), Emu(3_000L))
-        assertThat(lasso.movePreview.value?.movedElements()?.single()?.bounds).isEqualTo(RectEMU(10_000L, 13_000L, 20_000L, 23_000L))
-        assertThat(lasso.movePreview.value?.offsetEmu).isEqualTo(PointEMU(0L, 3_000L))
+        assertThat(lasso.movePreview.value?.movedElements()?.single()?.bounds).isEqualTo(RectEMU(Emu(10_000L), Emu(13_000L), Emu(20_000L), Emu(23_000L)))
+        assertThat(lasso.movePreview.value?.offsetEmu).isEqualTo(PointEMU(Emu(0L), Emu(3_000L)))
         lasso.cancelMove()
         assertThat(editorViewModel.document.value).isSameInstanceAs(before)
 
@@ -326,7 +326,7 @@ class LassoSelectionControllerTest : BaseTest() {
         assertThat(overlaysOf(pageA)).isEmpty()
         // 새 페이지 기준 점 범위 (10 000, 0)-(20 000, 5 000) — 잉크 경계 (−4 140, −14 140)-(34 140, 19 140) 의 왼쪽 · 위가 페이지 밖이라
         // 축마다 그만큼(4 140 · 14 140) 들인다. 점 범위 = (10 000 + 4 140, 0 + 14 140) …
-        assertThat(overlaysOf(pageB).single().bounds).isEqualTo(RectEMU(14_140L, 14_140L, 24_140L, 19_140L))
+        assertThat(overlaysOf(pageB).single().bounds).isEqualTo(RectEMU(Emu(14_140L), Emu(14_140L), Emu(24_140L), Emu(19_140L)))
         assertThat(lasso.selection.value).isEqualTo(BundleSelection(pageB, listOf(ElementId("s1"))))
     }
 
@@ -377,9 +377,9 @@ class LassoSelectionControllerTest : BaseTest() {
         lasso.selectByLasso(pageA, square(0L, 0L, 30_000L, 30_000L), all)
 
         // 잉크 경계 (−4 140, −4 140)-(34 140, 34 140).
-        assertThat(lasso.contains(PointEMU(34_140L, 0L), marginEmu = Emu(0L))).isTrue()
-        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = Emu(0L))).isFalse()
-        assertThat(lasso.contains(PointEMU(34_500L, 0L), marginEmu = Emu(500L))).isTrue()
+        assertThat(lasso.contains(PointEMU(Emu(34_140L), Emu(0L)), marginEmu = Emu(0L))).isTrue()
+        assertThat(lasso.contains(PointEMU(Emu(34_500L), Emu(0L)), marginEmu = Emu(0L))).isFalse()
+        assertThat(lasso.contains(PointEMU(Emu(34_500L), Emu(0L)), marginEmu = Emu(500L))).isTrue()
     }
 
     /**
@@ -400,7 +400,7 @@ class LassoSelectionControllerTest : BaseTest() {
         assertThat(block.pageId).isEqualTo(pageA)
         assertThat(block.sides).isEqualTo(right)
         assertThat(block.contactBounds).isEqualTo(lasso.boundsEmu.value)
-        assertThat(block.contactBounds.right).isEqualTo(100_000L)
+        assertThat(block.contactBounds.right).isEqualTo(Emu(100_000L))
 
         lasso.moveBy(Emu(0L), Emu(0L))
         assertThat(lasso.boundaryBlock.value).isNull()

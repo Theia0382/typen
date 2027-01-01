@@ -3,6 +3,7 @@ package com.starpiece.typen.core.rendering
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.core.testing.BaseTest
@@ -36,7 +37,7 @@ class StrokePathGeneratorPositionInvarianceTest : BaseTest() {
 
     private fun boundsOf(xPx: List<Long>, yPx: Long): RectF {
         val points = xPx.mapIndexed { i, x ->
-            StrokePoint(x = x * EMU_PER_PX, y = yPx * EMU_PER_PX, pressure = 1f, timestamp = i.toLong())
+            StrokePoint(x = Emu(x * EMU_PER_PX), y = Emu(yPx * EMU_PER_PX), pressure = 1f, timestamp = i.toLong())
         }
         val path = generator.generateOutlinePath(StrokePointSource.ofAbsolute(points), PenType.PRESSURE_PEN, Pt(20f), Path())
         return RectF().also { path.computeBounds(it, true) }

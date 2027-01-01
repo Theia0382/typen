@@ -108,7 +108,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val dpi = Px.DEFAULT_DPI
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
-        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).second
+        val firstPageHeightPx = viewportManager.computeFitBoxPx(document, dpi).height.value
         val entry = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
@@ -117,18 +117,18 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val scale = entry.scale
         val px = viewportWidth.toFloat() / 2f
         val py = viewportHeight.toFloat() / 2f
-        val pageLeft = (0f - entry.offsetX) * scale + px * (1f - scale)
-        val pageRight = (contentWidthPx - entry.offsetX) * scale + px * (1f - scale)
-        val pageTop = (0f - entry.offsetY) * scale + py * (1f - scale)
-        val pageBottom = (firstPageHeightPx - entry.offsetY) * scale + py * (1f - scale)
+        val pageLeft = (0f - entry.offsetX.value) * scale + px * (1f - scale)
+        val pageRight = (contentWidthPx - entry.offsetX.value) * scale + px * (1f - scale)
+        val pageTop = (0f - entry.offsetY.value) * scale + py * (1f - scale)
+        val pageBottom = (firstPageHeightPx - entry.offsetY.value) * scale + py * (1f - scale)
         return PageMarginsPx(
             left = pageLeft,
             right = viewportWidth.toFloat() - pageRight,
             top = pageTop,
             bottom = viewportHeight.toFloat() - pageBottom,
             scale = scale,
-            offsetX = entry.offsetX,
-            offsetY = entry.offsetY
+            offsetX = entry.offsetX.value,
+            offsetY = entry.offsetY.value
         )
     }
 

@@ -113,10 +113,10 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
 
     private val shape = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(1_270_000L, 1_270_000L, 2_540_000L, 2_540_000L),
+        bounds = RectEMU(Emu(1_270_000L), Emu(1_270_000L), Emu(2_540_000L), Emu(2_540_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(1_270_000L, 1_270_000L), PointEMU(2_540_000L, 2_540_000L))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_270_000L), Emu(1_270_000L)), PointEMU(Emu(2_540_000L), Emu(2_540_000L)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
@@ -267,8 +267,8 @@ class GestureCoroutineCancelCleanupTest : BaseTest() {
             hitTestOverlay = { _, point, isCandidate ->
                 listOf<PageElement>(shape).lastOrNull { element ->
                     isCandidate(element) &&
-                        point.x in element.bounds.left..element.bounds.right &&
-                        point.y in element.bounds.top..element.bounds.bottom
+                        point.x.value in element.bounds.left.value..element.bounds.right.value &&
+                        point.y.value in element.bounds.top.value..element.bounds.bottom.value
                 }
             }
         )

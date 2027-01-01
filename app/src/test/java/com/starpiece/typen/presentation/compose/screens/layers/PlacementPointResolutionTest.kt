@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -70,24 +71,24 @@ class PlacementPointResolutionTest : BaseTest() {
 
     @Test
     fun `끌기 - 첫 페이지 위 문서 밖이면 첫 페이지 기준 음수 Y 로 이어진다`() {
-        assertThat(move(100f, -50f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(1_270_000L, -635_000L)))
+        assertThat(move(100f, -50f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(Emu(1_270_000L), Emu(-635_000L))))
     }
 
     @Test
     fun `끌기 - 마지막 페이지 아래 문서 밖이면 마지막 페이지 기준 페이지 높이를 넘는 Y 로 이어진다`() {
         // (1,470 − 720) × 12,700 − 간격 54,000
-        assertThat(move(100f, 1_470f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 9_471_000L)))
+        assertThat(move(100f, 1_470f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(Emu(1_270_000L), Emu(9_471_000L))))
     }
 
     @Test
     fun `끌기 - 문서 안에서는 포인터가 놓인 페이지다`() {
         // (800 − 720) × 12,700 − 간격 54,000
-        assertThat(move(100f, 800f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(1_270_000L, 962_000L)))
+        assertThat(move(100f, 800f)).isEqualTo(PlacementPoint(secondPageId, PointEMU(Emu(1_270_000L), Emu(962_000L))))
     }
 
     @Test
     fun `끌기 - 세로 band 안이어도 페이지 좌측 밖 X 는 자르지 않는다`() {
-        assertThat(move(-40f, 300f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(-508_000L, 3_810_000L)))
+        assertThat(move(-40f, 300f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(Emu(-508_000L), Emu(3_810_000L))))
     }
 
     // ========================================================================
@@ -101,7 +102,7 @@ class PlacementPointResolutionTest : BaseTest() {
 
     @Test
     fun `누르기 - 페이지 안이면 그 페이지와 page-local 점으로 시작한다`() {
-        assertThat(start(100f, 300f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(1_270_000L, 3_810_000L)))
+        assertThat(start(100f, 300f)).isEqualTo(PlacementPoint(firstPageId, PointEMU(Emu(1_270_000L), Emu(3_810_000L))))
     }
 
     @Test
@@ -119,7 +120,7 @@ class PlacementPointResolutionTest : BaseTest() {
         val session = PlacementGestureSession()
 
         assertThat(session.start(null)).isNull()
-        assertThat(session.move(PlacementPoint(firstPageId, PointEMU(1L, 1L)))).isNull()
+        assertThat(session.move(PlacementPoint(firstPageId, PointEMU(Emu(1L), Emu(1L))))).isNull()
         assertThat(session.end()).isNull()
         assertThat(session.cancel()).isFalse()
     }
@@ -127,8 +128,8 @@ class PlacementPointResolutionTest : BaseTest() {
     @Test
     fun `세션 - 활성 gesture 는 이동을 따라가고 점이 없는 프레임은 마지막 점을 유지한 채 확정한다`() {
         val session = PlacementGestureSession()
-        val started = PlacementPoint(firstPageId, PointEMU(10L, 20L))
-        val moved = PlacementPoint(secondPageId, PointEMU(30L, -40L))
+        val started = PlacementPoint(firstPageId, PointEMU(Emu(10L), Emu(20L)))
+        val moved = PlacementPoint(secondPageId, PointEMU(Emu(30L), Emu(-40L)))
 
         assertThat(session.start(started)).isEqualTo(started)
         assertThat(session.move(moved)).isEqualTo(moved)
@@ -141,7 +142,7 @@ class PlacementPointResolutionTest : BaseTest() {
     @Test
     fun `세션 - 취소는 활성일 때만 참이고 뒤이은 확정을 막는다`() {
         val session = PlacementGestureSession()
-        session.start(PlacementPoint(firstPageId, PointEMU(10L, 20L)))
+        session.start(PlacementPoint(firstPageId, PointEMU(Emu(10L), Emu(20L))))
 
         assertThat(session.cancel()).isTrue()
         assertThat(session.cancel()).isFalse()
@@ -152,9 +153,9 @@ class PlacementPointResolutionTest : BaseTest() {
     // helpers
     // ========================================================================
 
-    private fun move(x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).movePoint(PointPx(x, y))
+    private fun move(x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).movePoint(PointPx(Px(x), Px(y)))
 
-    private fun start(x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).startPoint(PointPx(x, y))
+    private fun start(x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).startPoint(PointPx(Px(x), Px(y)))
 
     private fun page(id: PageId) = PermanentPage(
         id = id,

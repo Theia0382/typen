@@ -112,17 +112,17 @@ interface ElementPagePlacement {
     /**
      * 페이지 사각형 네 변 밖으로 넘어간 양(넘지 않았으면 0, EMU) — [bundleMoveDelta] 의 허용 초과량.
      */
-    data class Overflow(val left: Long, val top: Long, val right: Long, val bottom: Long) {
+    data class Overflow(val left: Emu, val top: Emu, val right: Emu, val bottom: Emu) {
         companion object {
             /** 넘침 없음 — 페이지 전환 직후 묶음은 새 페이지 안으로 들어온다. */
-            val NONE = Overflow(0L, 0L, 0L, 0L)
+            val NONE = Overflow(Emu.ZERO, Emu.ZERO, Emu.ZERO, Emu.ZERO)
 
             /** [rect] 가 [page] 네 변 밖으로 넘어간 양. */
             fun of(rect: RectEMU, page: RectEMU): Overflow = Overflow(
-                left = maxOf(0L, page.left - rect.left),
-                top = maxOf(0L, page.top - rect.top),
-                right = maxOf(0L, rect.right - page.right),
-                bottom = maxOf(0L, rect.bottom - page.bottom)
+                left = Emu.max(Emu.ZERO, page.left - rect.left),
+                top = Emu.max(Emu.ZERO, page.top - rect.top),
+                right = Emu.max(Emu.ZERO, rect.right - page.right),
+                bottom = Emu.max(Emu.ZERO, rect.bottom - page.bottom)
             )
         }
     }

@@ -14,8 +14,8 @@ import com.starpiece.typen.document.Px
  * 점프는 이 두 역할로 나뉘어 산출되며, 축 값 자체는 화면 배치에만 쓰인다 — page-local 좌표 ·
  * 문서 모델 · PDF · 썸네일은 축과 무관하다.
  *
- * 성분 선택 함수는 [Float] · [Px] · [Emu] 전용이다 — 120Hz pan 경로의 원점 순회가 부르므로 제네릭
- * 박싱을 두지 않는다. [Px] · [Emu] 판은 폭 · 높이 같은 길이 쌍에, [Float] 판은 점 · 사각형 성분 쌍에 쓴다. 축 분기는 포괄 갈래 없는 `when` 이라 축이 늘면 빠진 갈래가 컴파일 오류가 된다.
+ * 성분 선택 함수는 [Px] · [Emu] 전용이다 — 120Hz pan 경로의 원점 순회가 부르므로 제네릭 박싱을 두지 않는다. 점 · 사각형 성분과
+ * 폭 · 높이 같은 길이 쌍에 같이 쓴다. 축 분기는 포괄 갈래 없는 `when` 이라 축이 늘면 빠진 갈래가 컴파일 오류가 된다.
  *
  * Domain Layer pure — Android 비의존.
  */
@@ -26,25 +26,13 @@ enum class PageFlowAxis {
     /** 좌우 — page 가 가로로 이어진다. */
     HORIZONTAL;
 
-    /** (x, y) 에서 주축 성분 — 상하는 y, 좌우는 x. */
-    fun main(x: Float, y: Float): Float = when (this) {
-        VERTICAL -> y
-        HORIZONTAL -> x
-    }
-
-    /** (x, y) 에서 교차축 성분 — 상하는 x, 좌우는 y. */
-    fun cross(x: Float, y: Float): Float = when (this) {
-        VERTICAL -> x
-        HORIZONTAL -> y
-    }
-
-    /** (x, y) 에서 주축 성분 (px 길이) — 상하는 y, 좌우는 x. */
+    /** (x, y) 에서 주축 성분 (px) — 상하는 y, 좌우는 x. */
     fun main(x: Px, y: Px): Px = when (this) {
         VERTICAL -> y
         HORIZONTAL -> x
     }
 
-    /** (x, y) 에서 교차축 성분 (px 길이) — 상하는 x, 좌우는 y. */
+    /** (x, y) 에서 교차축 성분 (px) — 상하는 x, 좌우는 y. */
     fun cross(x: Px, y: Px): Px = when (this) {
         VERTICAL -> x
         HORIZONTAL -> y
@@ -62,25 +50,13 @@ enum class PageFlowAxis {
         HORIZONTAL -> y
     }
 
-    /** 주축 · 교차축 성분에서 x 를 조립한다 — [main] / [cross] 의 역. */
-    fun xOf(main: Float, cross: Float): Float = when (this) {
-        VERTICAL -> cross
-        HORIZONTAL -> main
-    }
-
-    /** 주축 · 교차축 성분에서 y 를 조립한다 — [main] / [cross] 의 역. */
-    fun yOf(main: Float, cross: Float): Float = when (this) {
-        VERTICAL -> main
-        HORIZONTAL -> cross
-    }
-
-    /** 주축 · 교차축 성분에서 x 를 조립한다 (px 길이). */
+    /** 주축 · 교차축 성분에서 x 를 조립한다 (px) — [main] / [cross] 의 역. */
     fun xOf(main: Px, cross: Px): Px = when (this) {
         VERTICAL -> cross
         HORIZONTAL -> main
     }
 
-    /** 주축 · 교차축 성분에서 y 를 조립한다 (px 길이). */
+    /** 주축 · 교차축 성분에서 y 를 조립한다 (px) — [main] / [cross] 의 역. */
     fun yOf(main: Px, cross: Px): Px = when (this) {
         VERTICAL -> main
         HORIZONTAL -> cross

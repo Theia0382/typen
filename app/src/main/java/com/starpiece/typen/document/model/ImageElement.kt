@@ -75,7 +75,7 @@ class ImageElement(
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
-        if (bounds.width <= 0 || bounds.height <= 0) {
+        if (bounds.width <= Emu.ZERO || bounds.height <= Emu.ZERO) {
             throw DomainInvariantViolation(
                 message = "ImageElement.bounds must have positive width and height " +
                         "(got width=${bounds.width}, height=${bounds.height})",

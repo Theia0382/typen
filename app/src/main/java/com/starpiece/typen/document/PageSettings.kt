@@ -212,7 +212,7 @@ data class PageSize(
      * 실효 치수 그대로다 — 별도 방향 개념이 없다. 배경 · element clip · PDF 페이지 박스가
      * 같은 extent 를 소비한다.
      */
-    fun toRectEMU(): RectEMU = RectEMU(left = 0L, top = 0L, right = widthEmu.value, bottom = heightEmu.value)
+    fun toRectEMU(): RectEMU = RectEMU(left = Emu.ZERO, top = Emu.ZERO, right = widthEmu, bottom = heightEmu)
 
     companion object {
         /**

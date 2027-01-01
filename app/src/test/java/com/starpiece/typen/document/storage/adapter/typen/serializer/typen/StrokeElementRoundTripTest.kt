@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -135,14 +136,14 @@ class StrokeElementRoundTripTest : BaseTest() {
  fun `StrokePoint 의 4 필드 (x, y, pressure, timestamp) 가 모두 보존된다`() {
  // 명시적 timestamp 로 round-trip 검증 — 시각 정보 누락 회귀 방지.
  val knownPoints = listOf(
- StrokePoint(x = 1000, y = 2000, pressure = 0.25f, timestamp = 1700000000000L),
- StrokePoint(x = 1100, y = 2100, pressure = 0.50f, timestamp = 1700000000016L),
- StrokePoint(x = 1200, y = 2200, pressure = 0.75f, timestamp = 1700000000032L),
- StrokePoint(x = 1300, y = 2300, pressure = 1.00f, timestamp = 1700000000048L)
+ StrokePoint(x = Emu(1000), y = Emu(2000), pressure = 0.25f, timestamp = 1700000000000L),
+ StrokePoint(x = Emu(1100), y = Emu(2100), pressure = 0.50f, timestamp = 1700000000016L),
+ StrokePoint(x = Emu(1200), y = Emu(2200), pressure = 0.75f, timestamp = 1700000000032L),
+ StrokePoint(x = Emu(1300), y = Emu(2300), pressure = 1.00f, timestamp = 1700000000048L)
  )
  val original = testStroke(
  id = ElementId.generate(),
- bounds = RectEMU(left = 1000, top = 2000, right = 1300, bottom = 2300),
+ bounds = RectEMU(left = Emu(1000), top = Emu(2000), right = Emu(1300), bottom = Emu(2300)),
  zOrder = 0,
  penType = PenType.PRESSURE_PEN,
  color = 0xFF000000.toInt(),
@@ -268,21 +269,21 @@ class StrokeElementRoundTripTest : BaseTest() {
  ): StrokeElement {
  val points = (0 until pointCount).map { i ->
  StrokePoint(
- x = 1000L + i * 100L,
- y = 2000L + i * 100L,
+ x = Emu(1000L + i * 100L),
+ y = Emu(2000L + i * 100L),
  pressure = if (varyPressure) (0.1f + 0.1f * i).coerceAtMost(1.0f) else 0.5f,
  timestamp = 1700000000000L + i * 16L
  )
  }
- val xs = points.map { it.x }
- val ys = points.map { it.y }
+ val xs = points.map { it.x.value }
+ val ys = points.map { it.y.value }
  return testStroke(
  id = ElementId(idHint + "-" + java.util.UUID.randomUUID().toString().take(8)),
  bounds = RectEMU(
- left = xs.min(),
- top = ys.min(),
- right = xs.max(),
- bottom = ys.max()
+ left = Emu(xs.min()),
+ top = Emu(ys.min()),
+ right = Emu(xs.max()),
+ bottom = Emu(ys.max())
  ),
  zOrder = 1, // 정규형(StackingTier.HANDWRITING) — 이 헬퍼의 round-trip 은 항등(L-S3-1 성질)
  penType = penType,

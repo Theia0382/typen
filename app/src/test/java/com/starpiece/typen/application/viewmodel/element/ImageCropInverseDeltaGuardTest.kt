@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -83,15 +84,15 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         // scale 2배. 화면 두 점 grab(700,700) cur(900,800), Δscreen=(200,100).
         // 두 점 각각 역변환 후 차분 → offset·pivot 병진 상쇄 → S⁻¹Δ = (200,100)/2 = (100,50).
         val image = croppedScaled(scale = 2f)
-        val grab = PointEMU(700, 700)
-        val cur = PointEMU(900, 800)
+        val grab = PointEMU(Emu(700), Emu(700))
+        val cur = PointEMU(Emu(900), Emu(800))
 
         val localGrab = imageRebuilder.inverseTransformPoint(image, grab)
         val localCur = imageRebuilder.inverseTransformPoint(image, cur)
         val localDelta = PointEMU(localCur.x - localGrab.x, localCur.y - localGrab.y)
 
-        assertEquals("de-scale X", 100.0, localDelta.x.toDouble(), 1.0)
-        assertEquals("de-scale Y", 50.0, localDelta.y.toDouble(), 1.0)
+        assertEquals("de-scale X", 100.0, localDelta.x.value.toDouble(), 1.0)
+        assertEquals("de-scale Y", 50.0, localDelta.y.value.toDouble(), 1.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -103,15 +104,15 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         // rotation 90°. inverseApply 의 회전 역행렬 R(-90): (dx,dy) → (dx·cos(-90) - dy·sin(-90),
         //   dx·sin(-90) + dy·cos(-90)) = (dy, -dx). Δscreen=(200,100) → R⁻¹Δ = (100,-200).
         val image = croppedRotated(rotationDeg = 90f)
-        val grab = PointEMU(700, 700)
-        val cur = PointEMU(900, 800) // Δscreen=(200,100)
+        val grab = PointEMU(Emu(700), Emu(700))
+        val cur = PointEMU(Emu(900), Emu(800)) // Δscreen=(200,100)
 
         val localGrab = imageRebuilder.inverseTransformPoint(image, grab)
         val localCur = imageRebuilder.inverseTransformPoint(image, cur)
         val localDelta = PointEMU(localCur.x - localGrab.x, localCur.y - localGrab.y)
 
-        assertEquals("de-rotate X (== Δy)", 100.0, localDelta.x.toDouble(), 1.0)
-        assertEquals("de-rotate Y (== −Δx)", -200.0, localDelta.y.toDouble(), 1.0)
+        assertEquals("de-rotate X (== Δy)", 100.0, localDelta.x.value.toDouble(), 1.0)
+        assertEquals("de-rotate Y (== −Δx)", -200.0, localDelta.y.value.toDouble(), 1.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -130,12 +131,12 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         controller.beginTransform()
 
         // 화면 두 점 grab(700,700) cur(900,800), Δscreen=(200,100). CROP_BOTTOM_RIGHT.
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(Emu(700), Emu(700)), PointEMU(Emu(900), Emu(800)))
 
         // base crop rect 우/하 경계 = (600,600). 목표 로컬 delta S⁻¹Δ=(100,50) → (700,650).
         val bounds = controller.selectedElement.value!!.bounds
-        assertEquals("de-scale right (600 + S⁻¹Δx=100)", 700.0, bounds.right.toDouble(), 2.0)
-        assertEquals("de-scale bottom (600 + S⁻¹Δy=50)", 650.0, bounds.bottom.toDouble(), 2.0)
+        assertEquals("de-scale right (600 + S⁻¹Δx=100)", 700.0, bounds.right.value.toDouble(), 2.0)
+        assertEquals("de-scale bottom (600 + S⁻¹Δy=50)", 650.0, bounds.bottom.value.toDouble(), 2.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -153,12 +154,12 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         controller.enterCropMode()
         controller.beginTransform()
 
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(Emu(700), Emu(700)), PointEMU(Emu(900), Emu(800)))
 
         // base crop rect 우/하 경계 = (600,600). 목표 로컬 delta R⁻¹Δ=(100,-200) → (700,400).
         val bounds = controller.selectedElement.value!!.bounds
-        assertEquals("de-rotate right (600 + R⁻¹Δx=100)", 700.0, bounds.right.toDouble(), 2.0)
-        assertEquals("de-rotate bottom (600 + R⁻¹Δy=-200)", 400.0, bounds.bottom.toDouble(), 2.0)
+        assertEquals("de-rotate right (600 + R⁻¹Δx=100)", 700.0, bounds.right.value.toDouble(), 2.0)
+        assertEquals("de-rotate bottom (600 + R⁻¹Δy=-200)", 400.0, bounds.bottom.value.toDouble(), 2.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -169,16 +170,16 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
     @Test
     fun `AC34-lemma — scale2+회전(90°) 결합 이미지에서 두 점 역변환 차분은 S 역·R 역 동시 적용`() {
         val image = croppedScaledRotated(scale = 2f, rotationDeg = 90f)
-        val grab = PointEMU(700, 700)
-        val cur = PointEMU(900, 800) // Δscreen=(200,100)
+        val grab = PointEMU(Emu(700), Emu(700))
+        val cur = PointEMU(Emu(900), Emu(800)) // Δscreen=(200,100)
 
         val localGrab = imageRebuilder.inverseTransformPoint(image, grab)
         val localCur = imageRebuilder.inverseTransformPoint(image, cur)
         val localDelta = PointEMU(localCur.x - localGrab.x, localCur.y - localGrab.y)
 
         // S⁻¹R⁻¹Δ = S⁻¹(R⁻¹(200,100)) = S⁻¹(100,−200) = (50,−100).
-        assertEquals("de-scale·de-rotate X", 50.0, localDelta.x.toDouble(), 2.0)
-        assertEquals("de-scale·de-rotate Y", -100.0, localDelta.y.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate X", 50.0, localDelta.x.value.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate Y", -100.0, localDelta.y.value.toDouble(), 2.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -195,11 +196,11 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
         controller.enterCropMode()
         controller.beginTransform()
 
-        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(700, 700), PointEMU(900, 800))
+        controller.crop(HandlePosition.CROP_BOTTOM_RIGHT, PointEMU(Emu(700), Emu(700)), PointEMU(Emu(900), Emu(800)))
 
         val bounds = controller.selectedElement.value!!.bounds
-        assertEquals("de-scale·de-rotate right (600 + 50)", 650.0, bounds.right.toDouble(), 2.0)
-        assertEquals("de-scale·de-rotate bottom (600 − 100)", 500.0, bounds.bottom.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate right (600 + 50)", 650.0, bounds.right.value.toDouble(), 2.0)
+        assertEquals("de-scale·de-rotate bottom (600 − 100)", 500.0, bounds.bottom.value.toDouble(), 2.0)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -210,7 +211,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
 
     private fun croppedScaled(scale: Float): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(200, 200, 600, 600),
+        bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600)),
         zOrder = 0,
         media = testMedia("media/img-scaled.png"),
         mimeType = "image/png",
@@ -220,7 +221,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
 
     private fun croppedRotated(rotationDeg: Float): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(200, 200, 600, 600),
+        bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600)),
         zOrder = 0,
         media = testMedia("media/img-rot.png"),
         mimeType = "image/png",
@@ -230,7 +231,7 @@ class ImageCropInverseDeltaGuardTest : BaseTest() {
 
     private fun croppedScaledRotated(scale: Float, rotationDeg: Float): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(200, 200, 600, 600),
+        bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600)),
         zOrder = 0,
         media = testMedia("media/img-scaled-rot.png"),
         mimeType = "image/png",

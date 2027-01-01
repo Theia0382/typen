@@ -253,7 +253,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
         verify(exactly = 0) { hw.cancelLiveStroke() }
         verify(exactly = 1) { hw.endLiveStroke(any(), any(), any()) }
         assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
-        assertThat(points.map { it.x to it.y }).contains(3_175_000L to 6_350_000L)
+        assertThat(points.map { it.x.value to it.y.value }).contains(3_175_000L to 6_350_000L)
     }
 
     @Test
@@ -316,7 +316,7 @@ class DrawPathTwoFingerYieldTest : BaseTest() {
 
         afterWindowByMove()
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 3_175_000L, 6_350_000L, any()) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), Emu(3_175_000L), Emu(6_350_000L), any()) }
         assertWithMessage("창이 닫힌 뒤 두 번째 손가락이 viewport 를 움직였다").that(transforms).isEmpty()
     }
 

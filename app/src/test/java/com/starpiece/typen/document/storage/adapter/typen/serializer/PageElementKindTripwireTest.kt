@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ElementId
@@ -73,15 +74,15 @@ class PageElementKindTripwireTest {
 
     /** [kind] 의 표본 element — 새 종류는 `null`(표본을 만들 줄 모른다). */
     private fun sampleOf(kind: KClass<out PageElement>): PageElement? {
-        val bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        val bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
         return when (kind) {
             StrokeElement::class -> testStroke(
                 id = ElementId("stroke"), bounds = bounds, zOrder = 1, penType = PenType.PEN, color = 0, baseWidth = 1.0f,
-                points = listOf(StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L), StrokePoint(x = 1000, y = 1000, pressure = 0.5f, timestamp = 8L))
+                points = listOf(StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 0L), StrokePoint(x = Emu(1000), y = Emu(1000), pressure = 0.5f, timestamp = 8L))
             )
             ShapeElement::class -> ShapeElement(
                 id = ElementId("shape"), bounds = bounds, zOrder = 0, shapeType = ShapeType.RECTANGLE,
-                geometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(1000, 1000)))
+                geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(1000))))
             )
             ImageElement::class -> testImage(
                 id = ElementId("image"), bounds = bounds, zOrder = 0, media = testMedia("media/img-tripwire.png"), mimeType = "image/png"

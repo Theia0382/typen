@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import com.starpiece.typen.document.BodyLookup
 import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.model.Page
 import com.starpiece.typen.viewport.PointPx
@@ -177,11 +178,11 @@ class CanvasThumbnailGenerator(
             )
 
             val pageSize = firstPage.pageSettings.pageSize
-            val pageWidthPx = pageSize.widthEmu.toPx(dpi).value
-            val pageHeightPx = pageSize.heightEmu.toPx(dpi).value
+            val pageWidthPx = pageSize.widthEmu.toPx(dpi)
+            val pageHeightPx = pageSize.heightEmu.toPx(dpi)
             val placement = ContainPlacement.of(
-                surfaceWidthPx = width.toFloat(),
-                surfaceHeightPx = height.toFloat(),
+                surfaceWidthPx = Px(width.toFloat()),
+                surfaceHeightPx = Px(height.toFloat()),
                 pageWidthPx = pageWidthPx,
                 pageHeightPx = pageHeightPx,
                 marginFactor = 1f
@@ -189,7 +190,7 @@ class CanvasThumbnailGenerator(
 
             canvas.save()
             try {
-                canvas.translate(placement.offsetXpx, placement.offsetYpx)
+                canvas.translate(placement.offsetXpx.value, placement.offsetYpx.value)
                 canvas.scale(placement.scale, placement.scale)
                 stack.pipeline.renderViewport(
                     canvas = canvas,

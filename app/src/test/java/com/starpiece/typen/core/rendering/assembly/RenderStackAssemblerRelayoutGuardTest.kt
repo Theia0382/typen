@@ -133,7 +133,7 @@ class RenderStackAssemblerRelayoutGuardTest : BaseTest() {
             val lineLayout = stack.layoutEngine.getLineLayout(
                 document = stack.document,
                 paragraphId = paragraph.id,
-                contentWidthEmu = Emu(contentWidthEmu)
+                contentWidthEmu = contentWidthEmu
             )
             assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 을 반환했다")
                 .that(lineLayout).isNotNull()

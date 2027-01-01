@@ -60,8 +60,8 @@ object CanvasTransformHelper {
         val hasTransform = !transform.isIdentity()
         if (hasTransform) {
             canvas.save()
-            val pivotX = Emu(boundsEMU.centerX).toPx(dpi).value
-            val pivotY = Emu(boundsEMU.centerY).toPx(dpi).value
+            val pivotX = boundsEMU.centerX.toPx(dpi).value
+            val pivotY = boundsEMU.centerY.toPx(dpi).value
             val offsetX = transform.offsetX.toPx(dpi).value
             val offsetY = transform.offsetY.toPx(dpi).value
             canvas.translate(offsetX, offsetY)
@@ -94,8 +94,8 @@ object CanvasTransformHelper {
     fun elementMatrix(transform: ElementTransform, boundsEMU: RectEMU, dpi: Float, out: Matrix): Matrix {
         out.reset()
         if (transform.isIdentity()) return out
-        val pivotX = Emu(boundsEMU.centerX).toPx(dpi).value
-        val pivotY = Emu(boundsEMU.centerY).toPx(dpi).value
+        val pivotX = boundsEMU.centerX.toPx(dpi).value
+        val pivotY = boundsEMU.centerY.toPx(dpi).value
         out.setTranslate(
             transform.offsetX.toPx(dpi).value,
             transform.offsetY.toPx(dpi).value

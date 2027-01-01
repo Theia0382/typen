@@ -61,10 +61,10 @@ class LayoutEngineWidePageExtentTest {
         val portraitContentArea = engine.computeContentArea(portraitPageSettings)
 
         assertThat(wideContentArea).isEqualTo(
-            RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
+            RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(9_252_000L), bottom = Emu(6_120_000L))
         )
         assertThat(portraitContentArea).isEqualTo(
-            RectEMU(left = 1_440_000L, top = 1_440_000L, right = 6_120_000L, bottom = 9_252_000L)
+            RectEMU(left = Emu(1_440_000L), top = Emu(1_440_000L), right = Emu(6_120_000L), bottom = Emu(9_252_000L))
         )
         // 교차 단언 — 두 contentArea 는 폭·높이가 서로 전치된 값이다.
         assertThat(wideContentArea.width).isEqualTo(portraitContentArea.height)

@@ -82,10 +82,10 @@ class ElementRebuilderTest : BaseTest() {
         val resized = shapeRebuilder.rebuildResized(shape, HandlePosition.BOTTOM_RIGHT, Emu(100L), Emu(100L))
 
         assertEquals(
-            ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(1100, 1100))),
+            ShapeGeometry(vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1100), Emu(1100)))),
             resized.geometry
         )
-        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), resized.bounds)
         assertEquals(shape.transform, resized.transform) // rotation 0 → 보정 없음.
         assertEquals(shape.style, resized.style)
     }
@@ -107,7 +107,7 @@ class ElementRebuilderTest : BaseTest() {
         val resized = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, Emu(1000L), Emu(1000L))
 
         // bounds (0,0,1000,1000) → (0,0,2000,2000). 정점 x2 비율 확대.
-        assertEquals(RectEMU(0, 0, 2000, 2000), resized.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(2000), Emu(2000)), resized.bounds)
     }
 
     @Test
@@ -117,10 +117,10 @@ class ElementRebuilderTest : BaseTest() {
 
         // 오른변 1000 → −500 (폭 −500): x 비율 0 · 1 · 0.5 → 0 · −500 · −250, y 불변.
         assertEquals(
-            listOf(PointEMU(0, 0), PointEMU(-500, 0), PointEMU(-250, 1000)),
+            listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(-500), Emu(0)), PointEMU(Emu(-250), Emu(1000))),
             flipped.geometry.vertices
         )
-        assertEquals(RectEMU(-500, 0, 0, 1000), flipped.bounds)
+        assertEquals(RectEMU(Emu(-500), Emu(0), Emu(0), Emu(1000)), flipped.bounds)
     }
 
     @Test
@@ -130,10 +130,10 @@ class ElementRebuilderTest : BaseTest() {
 
         // 아랫변 1000 → 0 (높이 0): 정점 y 전부 0. bounds 는 양수 폭·높이 불변식을 위해 1 EMU 로 편다.
         assertEquals(
-            listOf(PointEMU(0, 0), PointEMU(1000, 0), PointEMU(500, 0)),
+            listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(0)), PointEMU(Emu(500), Emu(0))),
             flat.geometry.vertices
         )
-        assertEquals(RectEMU(0, 0, 1000, 1), flat.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1)), flat.bounds)
     }
 
     @Test
@@ -192,7 +192,7 @@ class ElementRebuilderTest : BaseTest() {
 
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
-        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds) // bounds 모서리 재산출.
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), resized.bounds) // bounds 모서리 재산출.
     }
 
     // ========================================
@@ -216,7 +216,7 @@ class ElementRebuilderTest : BaseTest() {
         // D1: bounds 모서리 재산출 + scale identity (bounds 가 크기 SSoT), style 보존.
         assertEquals(1f, resized.transform.scaleX, 1e-4f)
         assertEquals(1f, resized.transform.scaleY, 1e-4f)
-        assertEquals(RectEMU(0, 0, 1100, 1100), resized.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), resized.bounds)
         assertEquals(image.style, resized.style)
     }
 
@@ -266,7 +266,7 @@ class ElementRebuilderTest : BaseTest() {
     @Test
     fun `rotationDegrees · baseAxisDegrees — 저장 회전과 고유 축을 그대로 읽는다`() {
         val image = imageRebuilder.rebuildRotated(squareImage(), 450f)
-        val lineGeometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(0, 1000)))
+        val lineGeometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(0), Emu(1000))))
         val line = ShapeElement(
             id = ElementId.generate(),
             bounds = lineGeometry.calculateBounds().ensurePositive(),
@@ -327,7 +327,7 @@ class ElementRebuilderTest : BaseTest() {
         var chained = imageRebuilder.rebuildResized(image, HandlePosition.BOTTOM_RIGHT, Emu(50L), Emu(50L))
         chained = imageRebuilder.rebuildResized(chained, HandlePosition.BOTTOM_RIGHT, Emu(50L), Emu(50L))
 
-        assertEquals(RectEMU(0, 0, 1100, 1100), single.bounds)
+        assertEquals(RectEMU(Emu(0), Emu(0), Emu(1100), Emu(1100)), single.bounds)
         assertEquals(single.bounds, chained.bounds) // 가법 재산출 → drift 없음(곱산과 대비).
         assertEquals(1f, single.transform.scaleX, 1e-4f)
         assertEquals(1f, chained.transform.scaleX, 1e-4f)
@@ -341,8 +341,8 @@ class ElementRebuilderTest : BaseTest() {
     fun `Shape inverseTransformPoint — identity 는 동일 점`() {
         val shape = squareShape()
         assertEquals(
-            PointEMU(500, 500),
-            shapeRebuilder.inverseTransformPoint(shape, PointEMU(500, 500))
+            PointEMU(Emu(500), Emu(500)),
+            shapeRebuilder.inverseTransformPoint(shape, PointEMU(Emu(500), Emu(500)))
         )
     }
 
@@ -350,8 +350,8 @@ class ElementRebuilderTest : BaseTest() {
     fun `Image inverseTransformPoint — identity 는 동일 점`() {
         val image = squareImage()
         assertEquals(
-            PointEMU(500, 500),
-            imageRebuilder.inverseTransformPoint(image, PointEMU(500, 500))
+            PointEMU(Emu(500), Emu(500)),
+            imageRebuilder.inverseTransformPoint(image, PointEMU(Emu(500), Emu(500)))
         )
     }
 
@@ -368,7 +368,7 @@ class ElementRebuilderTest : BaseTest() {
         // crop = (0.2,0.2,0.6,0.6) → cw=ch=0.4. F = source rect:
         //   fullW = 400/0.4 = 1000, fullH = 1000. fullLeft = 200 - 0.2*1000 = 0, fullTop = 0.
         //   F = (0,0,1000,1000), F 중심 (500,500). → bounds 중심(400,400) ≠ F 중심(500,500).
-        val bounds = RectEMU(200, 200, 600, 600)
+        val bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600))
         val crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f)
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val image = testImage(
@@ -380,12 +380,12 @@ class ElementRebuilderTest : BaseTest() {
             transform = transform,
             style = ImageStyle(crop = crop)
         )
-        val point = PointEMU(700, 700)
+        val point = PointEMU(Emu(700), Emu(700))
 
         // bounds 중심 pivot(400,400) 직접 적용과 정확 동치.
         // scale 2배, pivot (400,400): invX = (700-400)/2 + 400 = 550. invY = 550.
         val actual = imageRebuilder.inverseTransformPoint(image, point)
-        assertEquals(PointEMU(550, 550), actual)
+        assertEquals(PointEMU(Emu(550), Emu(550)), actual)
         assertEquals(transform.inverseApplyWithBounds(point, bounds), actual)
 
         // F 중심 경로와 실제로 상이(bounds 중심 pivot 활성 — false-green 차단).
@@ -398,22 +398,22 @@ class ElementRebuilderTest : BaseTest() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(0, 0, 1000, 1000),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = transform,
             style = ImageStyle.DEFAULT
         )
-        val point = PointEMU(700, 700)
+        val point = PointEMU(Emu(700), Emu(700))
         val actual = imageRebuilder.inverseTransformPoint(image, point)
         assertEquals(transform.inverseApplyWithBounds(point, image.bounds), actual)
     }
 
     @Test
     fun `rotationCenter — bounds 중심`() {
-        assertEquals(PointEMU(500, 500), shapeRebuilder.rotationCenter(squareShape()))
-        assertEquals(PointEMU(500, 500), imageRebuilder.rotationCenter(squareImage()))
+        assertEquals(PointEMU(Emu(500), Emu(500)), shapeRebuilder.rotationCenter(squareShape()))
+        assertEquals(PointEMU(Emu(500), Emu(500)), imageRebuilder.rotationCenter(squareImage()))
     }
 
     @Test
@@ -424,14 +424,14 @@ class ElementRebuilderTest : BaseTest() {
         // bounds=(200,200,600,600) 중심(400,400). crop=(0.2,0.2,0.6,0.6) → F=(0,0,1000,1000) 중심(500,500).
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(200, 200, 600, 600),
+            bounds = RectEMU(Emu(200), Emu(200), Emu(600), Emu(600)),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",
             transform = ElementTransform(offsetX = Emu(30), offsetY = Emu(-40)),
             style = ImageStyle(crop = ImageCrop(0.2f, 0.2f, 0.6f, 0.6f))
         )
-        assertEquals(PointEMU(430, 360), imageRebuilder.rotationCenter(image))
+        assertEquals(PointEMU(Emu(430), Emu(360)), imageRebuilder.rotationCenter(image))
     }
 
     // ========================================
@@ -440,19 +440,19 @@ class ElementRebuilderTest : BaseTest() {
 
     private fun squareShape(): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(0, 0, 1000, 1000),
+        bounds = RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(0, 0), PointEMU(1000, 1000))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(1000)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
 
     private fun trianglePolygon(): ShapeElement {
-        val vertices = listOf(PointEMU(0, 0), PointEMU(1000, 0), PointEMU(500, 1000))
+        val vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(1000), Emu(0)), PointEMU(Emu(500), Emu(1000)))
         return ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(0, 0, 1000, 1000),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)),
             zOrder = 0,
             shapeType = ShapeType.POLYGON,
             geometry = ShapeGeometry(vertices = vertices),
@@ -463,7 +463,7 @@ class ElementRebuilderTest : BaseTest() {
 
     private fun squareImage(): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(0, 0, 1000, 1000),
+        bounds = RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)),
         zOrder = 0,
         media = testMedia("media/img-test.png"),
         mimeType = "image/png",
@@ -478,7 +478,7 @@ class ElementRebuilderTest : BaseTest() {
      */
     private fun borderedImage(): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(0, 0, 1000, 1000),
+        bounds = RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)),
         zOrder = 0,
         media = testMedia("media/img-test.png"),
         mimeType = "image/png",

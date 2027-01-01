@@ -61,7 +61,7 @@ class TypstEngineIntegrationTest {
         val l = layout("x")
         assertThat(l.advance.value).isEqualTo(79_908L) // 572 × 11 / 1000 = 6.292pt
         assertThat(l.items).containsExactly(
-            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)
         )
         assertThat(l.key.engineVersion).isEqualTo("typst 0.15.1")
     }
@@ -73,7 +73,7 @@ class TypstEngineIntegrationTest {
         assertThat(runs).hasSize(2)
         assertThat(runs[1].size.value).isEqualTo(97_790L) // 11 × 0.70 = 7.7pt
         assertThat(l.advance.value).isEqualTo(143_374L) // (572 × 11 + 569 × 7.7 + 56 × 11) / 1000 = 11.2893pt
-        assertThat(runs[1].ys.single()).isLessThan(0L)
+        assertThat(runs[1].ys.single().value).isLessThan(0L)
     }
 
     @Test
@@ -82,8 +82,8 @@ class TypstEngineIntegrationTest {
         val rule = l.items.filterIsInstance<FormulaItem.Shape>().single()
         assertThat(rule.stroke!!.thickness.value).isEqualTo(6_706L) // 48 × 11 / 1000 = 0.528pt
         assertThat(rule.stroke!!.paint).isEqualTo(FormulaPaint.RunColor)
-        assertThat(rule.x).isGreaterThan(0L)
-        assertThat((rule.geometry as FormulaGeometry.Line).dy).isEqualTo(0L)
+        assertThat(rule.x.value).isGreaterThan(0L)
+        assertThat((rule.geometry as FormulaGeometry.Line).dy).isEqualTo(Emu(0L))
         assertThat(l.descent.value).isGreaterThan(0L)
     }
 

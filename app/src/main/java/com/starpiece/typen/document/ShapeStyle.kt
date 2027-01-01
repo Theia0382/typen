@@ -141,10 +141,10 @@ data class LineStyle(
                 val corner = distinct[index]
                 val prev = distinct[(index - 1 + distinct.size) % distinct.size]
                 val next = distinct[(index + 1) % distinct.size]
-                val ax = (prev.x - corner.x).toDouble()
-                val ay = (prev.y - corner.y).toDouble()
-                val bx = (next.x - corner.x).toDouble()
-                val by = (next.y - corner.y).toDouble()
+                val ax = (prev.x - corner.x).value.toDouble()
+                val ay = (prev.y - corner.y).value.toDouble()
+                val bx = (next.x - corner.x).value.toDouble()
+                val by = (next.y - corner.y).value.toDouble()
                 val cos = ((ax * bx + ay * by) / (hypot(ax, ay) * hypot(bx, by))).coerceIn(-1.0, 1.0)
                 // sin(θ/2) = √((1 − cos θ) / 2). θ → 0 이면 비율이 무한대로 한도를 넘는다(BEVEL).
                 val sinHalf = sqrt((1.0 - cos) / 2.0)

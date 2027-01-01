@@ -230,7 +230,7 @@ class FormulaPanelCommandsTest {
     /** 글자 offset k 의 box 를 x 구간 `[k × 100, (k + 1) × 100)` 로 두는 스텁 — 지점 x 가 어느 글자 box 에 드는지 정한다. */
     private fun perCharBoxes(pageId: PageId, hitOffset: Int, paragraphId: ParagraphId) = StubLayoutEngine().apply {
         stubTextHitResult = TextHitResult(paragraphId, 0, 0, 0, hitOffset)
-        stubSelectionBoundsFor = { start, _ -> listOf(SelectionFragment(pageId, listOf(RectEMU(start * 100L, 0, (start + 1) * 100L, 100)))) }
+        stubSelectionBoundsFor = { start, _ -> listOf(SelectionFragment(pageId, listOf(RectEMU(Emu(start * 100L), Emu(0), Emu((start + 1) * 100L), Emu(100))))) }
     }
 
     @Test
@@ -240,9 +240,9 @@ class FormulaPanelCommandsTest {
         val pageId = document.pages.first().id
 
         // hit 가 수식 앞(offset 2)에 붙고 지점 x = 250 은 글자 2(수식) box 안
-        val before = engine(perCharBoxes(pageId, 2, p.id)).formulaAt(document, pageId, PointEMU(250, 50))
+        val before = engine(perCharBoxes(pageId, 2, p.id)).formulaAt(document, pageId, PointEMU(Emu(250), Emu(50)))
         // hit 가 수식 폭 절반 뒤(offset 3)에 붙었어도 지점 x = 280 은 수식 box 안
-        val after = engine(perCharBoxes(pageId, 3, p.id)).formulaAt(document, pageId, PointEMU(280, 50))
+        val after = engine(perCharBoxes(pageId, 3, p.id)).formulaAt(document, pageId, PointEMU(Emu(280), Emu(50)))
 
         assertThat(before).isEqualTo(FormulaTarget(p.id, 2))
         assertThat(after).isEqualTo(FormulaTarget(p.id, 2))
@@ -254,8 +254,8 @@ class FormulaPanelCommandsTest {
         val document = documentOf(p)
         val pageId = document.pages.first().id
 
-        val onText = engine(perCharBoxes(pageId, 3, p.id)).formulaAt(document, pageId, PointEMU(350, 50))
-        val outside = engine(perCharBoxes(pageId, 5, p.id)).formulaAt(document, pageId, PointEMU(900, 50))
+        val onText = engine(perCharBoxes(pageId, 3, p.id)).formulaAt(document, pageId, PointEMU(Emu(350), Emu(50)))
+        val outside = engine(perCharBoxes(pageId, 5, p.id)).formulaAt(document, pageId, PointEMU(Emu(900), Emu(50)))
 
         assertThat(onText).isNull()
         assertThat(outside).isNull()
@@ -270,14 +270,14 @@ class FormulaPanelCommandsTest {
         val layout = StubLayoutEngine().apply {
             stubTextHitResult = TextHitResult(p.id, 0, 0, 0, 3)
             stubSelectionBoundsFor = { start, _ ->
-                if (start < 3) listOf(SelectionFragment(pageId, listOf(RectEMU(start * 100L, 0, (start + 1) * 100L, 100)))) else emptyList()
+                if (start < 3) listOf(SelectionFragment(pageId, listOf(RectEMU(Emu(start * 100L), Emu(0), Emu((start + 1) * 100L), Emu(100))))) else emptyList()
             }
         }
 
         // x = 350 은 수식 box [200, 300) 오른쪽 — 수식 옆 여백
-        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(350, 50))).isNull()
+        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(Emu(350), Emu(50)))).isNull()
         // 대조 — 같은 hit 에서 x = 280 은 수식 box 안
-        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(280, 50))).isEqualTo(FormulaTarget(p.id, 2))
+        assertThat(engine(layout).formulaAt(document, pageId, PointEMU(Emu(280), Emu(50)))).isEqualTo(FormulaTarget(p.id, 2))
     }
 
     @Test
@@ -288,7 +288,7 @@ class FormulaPanelCommandsTest {
         val cursor = Cursor(p.id, 0)
 
         val result = engine(perCharBoxes(pageId, 3, p.id))
-            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(280, 50)))
+            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(Emu(280), Emu(50))))
 
         assertThat(result.selection).isEqualTo(Selection(Cursor(p.id, 2), Cursor(p.id, 3)))
     }

@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -16,7 +17,7 @@ class ViewportAnchorCaptureDecisionTest {
     private val sampleAnchor = ViewportAnchor(
         pageId = PageId.generate(),
         pageIndex = 1,
-        point = PointEMU(100_000L, 200_000L)
+        point = PointEMU(Emu(100_000L), Emu(200_000L))
     )
 
     /** 래치가 참이고 캡처가 해상되면(진입 앵커 유무와 무관) 그 지점을 새 앵커로 기록한다. */

@@ -136,7 +136,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
             down.cursor.charOffset,
             down.cursor.affinity
         )!!
-        assertThat(caretUnderB.rect.top).isEqualTo(100_000L)
+        assertThat(caretUnderB.rect.top).isEqualTo(Emu(100_000L))
         // pageId 축은 이 픽스처에서 판별력이 없다 — 단일 PermanentPage(자식 0, 위 require 로
         // 확정)라 non-null 인 한 parent.id 외의 값을 가질 수 없다(non-null 확인용). pageId 축의
         // 실질 판별은 AC3(b) 픽스처(자식 EphemeralPage 위에서 표시 페이지 전이를 직접 단언)가
@@ -188,8 +188,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         val viaEngineA = engineA.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
         assertThat(viaEngineA).isNotNull()
         assertThat(viaEngineA!!.pageId).isEqualTo(page.id)
-        assertThat(viaEngineA.rect.left).isEqualTo(4_000L)
-        assertThat(viaEngineA.rect.top).isEqualTo(0L)
+        assertThat(viaEngineA.rect.left).isEqualTo(Emu(4_000L))
+        assertThat(viaEngineA.rect.top).isEqualTo(Emu(0L))
     }
 
     /**
@@ -219,8 +219,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(viaUpstream).isNotNull()
         assertThat(viaUpstream).isEqualTo(viaDownstream)
         assertThat(viaUpstream!!.pageId).isEqualTo(chain.lastChild.id)
-        assertThat(viaUpstream.rect.top).isEqualTo(0L)
-        assertThat(viaUpstream.rect.left).isEqualTo(7_000L)
+        assertThat(viaUpstream.rect.top).isEqualTo(Emu(0L))
+        assertThat(viaUpstream.rect.left).isEqualTo(Emu(7_000L))
 
         // 인접 안전 대조 — 이 커서를 산출한 격자 A 에서는 같은 Upstream 이 살아 middleChild 의
         // 네 번째 표시 줄에 선다. B 아래의 Downstream 수렴은 B 자신의 격자 때문이지 값이
@@ -228,7 +228,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         val viaEngineA = chain.engineA.resolveCaretPosition(chain.document, chain.p2.id, 7, CursorAffinity.Upstream)
         assertThat(viaEngineA).isNotNull()
         assertThat(viaEngineA!!.pageId).isEqualTo(chain.middleChild.id)
-        assertThat(viaEngineA.rect.top).isEqualTo(150_000L)
+        assertThat(viaEngineA.rect.top).isEqualTo(Emu(150_000L))
     }
 
     // ==================== AC3(b) — EMPTY entry 교차 격자 전진 종단 ====================

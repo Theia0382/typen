@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.domain.image.ImageEngineImpl
@@ -28,8 +29,8 @@ class StackingTierTest {
 
     private fun strokeElement(): StrokeElement = testCreateStroke(
         points = listOf(
-            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 100_000, y = 100_000, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = Emu(100_000), y = Emu(100_000), pressure = 0.5f, timestamp = 1L)
         ),
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
@@ -38,14 +39,14 @@ class StackingTierTest {
 
     private fun shapeElement(): ShapeElement = ShapeEngineImpl().buildShape(
         type = ShapeType.LINE,
-        startEMU = PointEMU(0, 0),
-        endEMU = PointEMU(100_000, 100_000)
+        startEMU = PointEMU(Emu(0), Emu(0)),
+        endEMU = PointEMU(Emu(100_000), Emu(100_000))
     )
 
     private fun imageElement(): ImageElement = ImageEngineImpl().buildImage(
         media = testMedia("media/img-test.png"),
         mimeType = "image/png",
-        bounds = RectEMU(0, 0, 2_286_000, 1_714_500)
+        bounds = RectEMU(Emu(0), Emu(0), Emu(2_286_000), Emu(1_714_500))
     )
 
     // ===== T-S1-2: StackingTier.of / zOrder 리터럴 =====

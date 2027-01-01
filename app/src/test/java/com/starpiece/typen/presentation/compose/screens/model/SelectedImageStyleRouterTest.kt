@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.ImageViewModel
 import com.starpiece.typen.document.ElementId
@@ -44,7 +45,7 @@ class SelectedImageStyleRouterTest : BaseTest() {
     /** 비기본 style 의 ImageElement fixture. */
     private fun selectedElement(): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1000L), bottom = Emu(1000L)),
         zOrder = 0,
         media = testMedia("img-fixture"),
         mimeType = "image/png",

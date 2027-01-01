@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -53,13 +54,13 @@ class ShapeRendererImplLinePaintDelegationTest : BaseTest() {
 
     private fun rectShape(lineStyle: LineStyle): ShapeElement = ShapeElement(
         id = ElementId("shape-delegation"),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(x = 0L, y = 0L),
-                PointEMU(x = 914_400L, y = 914_400L)
+                PointEMU(x = Emu(0L), y = Emu(0L)),
+                PointEMU(x = Emu(914_400L), y = Emu(914_400L))
             )
         ),
         style = ShapeStyle(

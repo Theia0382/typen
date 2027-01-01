@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -88,7 +89,7 @@ class ElementControllerSetTest : BaseTest() {
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
-        val resolution = set.resolve(pageId, PointEMU(500, 500))
+        val resolution = set.resolve(pageId, PointEMU(Emu(500), Emu(500)))
 
         assertSame(sc, resolution?.controller)
         assertEquals(shape.id, resolution?.element?.id)
@@ -102,7 +103,7 @@ class ElementControllerSetTest : BaseTest() {
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
-        val resolution = set.resolve(pageId, PointEMU(500, 500))
+        val resolution = set.resolve(pageId, PointEMU(Emu(500), Emu(500)))
 
         assertSame(ic, resolution?.controller)
         assertTrue(resolution?.element is ImageElement)
@@ -125,7 +126,7 @@ class ElementControllerSetTest : BaseTest() {
         val ic = imageController(backgroundScope)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
-        val resolution = set.resolve(pageId, PointEMU(500, 500))
+        val resolution = set.resolve(pageId, PointEMU(Emu(500), Emu(500)))
 
         assertSame(ic, resolution?.controller)
         assertEquals(image.id, resolution?.element?.id)
@@ -152,9 +153,9 @@ class ElementControllerSetTest : BaseTest() {
         })
 
         // page A 좌표 → hit.
-        assertSame(sc, set.resolve(pageA, PointEMU(500, 500))?.controller)
+        assertSame(sc, set.resolve(pageA, PointEMU(Emu(500), Emu(500)))?.controller)
         // page B 의 동일 좌표 → page A element 로 오hit 되지 않음.
-        assertNull(set.resolve(pageB, PointEMU(500, 500)))
+        assertNull(set.resolve(pageB, PointEMU(Emu(500), Emu(500))))
     }
 
     // ========================================
@@ -169,7 +170,7 @@ class ElementControllerSetTest : BaseTest() {
             hitTestOverlay = { _, _, _ -> null }
         )
 
-        assertNull(set.resolve(pageId, PointEMU(500, 500)))
+        assertNull(set.resolve(pageId, PointEMU(Emu(500), Emu(500))))
     }
 
     @Test
@@ -177,7 +178,7 @@ class ElementControllerSetTest : BaseTest() {
         // default hitTestOverlay = { _, _, _ -> null } (합성 site 주입 전 안전 no-hit).
         val set = ElementControllerSet(shapeController(backgroundScope), imageController(backgroundScope))
 
-        assertNull(set.resolve(pageId, PointEMU(500, 500)))
+        assertNull(set.resolve(pageId, PointEMU(Emu(500), Emu(500))))
     }
 
     // ========================================
@@ -218,7 +219,7 @@ class ElementControllerSetTest : BaseTest() {
             onSelectShape = { selectedViaHook = it }
         )
 
-        val resolution = set.resolve(pageId, PointEMU(500, 500))
+        val resolution = set.resolve(pageId, PointEMU(Emu(500), Emu(500)))
         resolution?.select?.invoke()
 
         // raw controller.select 가 아니라 onSelectShape 콜백이 호출됨 (Shape 스타일 백업 wrap 보존).
@@ -239,7 +240,7 @@ class ElementControllerSetTest : BaseTest() {
             onSelectImage = { selectedViaHook = it }
         )
 
-        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+        set.resolve(pageId, PointEMU(Emu(500), Emu(500)))?.select?.invoke()
 
         assertEquals(image.id, selectedViaHook)
     }
@@ -283,7 +284,7 @@ class ElementControllerSetTest : BaseTest() {
             onDeselectImage = { callOrder.add("deselectImage") }
         )
 
-        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+        set.resolve(pageId, PointEMU(Emu(500), Emu(500)))?.select?.invoke()
 
         // 반대 type(Image) deselect 가 Shape select 보다 먼저 호출됨.
         assertEquals(listOf("deselectImage", "selectShape"), callOrder)
@@ -303,7 +304,7 @@ class ElementControllerSetTest : BaseTest() {
             onDeselectShape = { callOrder.add("deselectShape") }
         )
 
-        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+        set.resolve(pageId, PointEMU(Emu(500), Emu(500)))?.select?.invoke()
 
         assertEquals(listOf("deselectShape", "selectImage"), callOrder)
     }
@@ -325,7 +326,7 @@ class ElementControllerSetTest : BaseTest() {
         // hitTestOverlay 가 Shape 를 반환하도록 모사(zOrder 무관 — 본 검증은 cross-type deselect).
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
-        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+        set.resolve(pageId, PointEMU(Emu(500), Emu(500)))?.select?.invoke()
 
         // Shape 선택 + Image 선택 해제 (동시 선택 부재).
         assertEquals(shape.id, sc.selectedId.value)
@@ -339,13 +340,13 @@ class ElementControllerSetTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -355,7 +356,7 @@ class ElementControllerSetTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             media = testMedia("media/img-${ElementId.generate().raw}.png"),
             mimeType = "image/png",

@@ -84,7 +84,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         val paragraph = page.flow.paragraphs.single()
         val engine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = engine.computeContentArea(page.pageSettings).width
-        val layout = engine.getLineLayout(document, paragraph.id, Emu(contentWidthEmu))
+        val layout = engine.getLineLayout(document, paragraph.id, contentWidthEmu)
         assertWithMessage("문단의 줄 레이아웃이 없다").that(layout).isNotNull()
         assertWithMessage("전제 — 비말단 줄이 있어야 한다").that(layout!!.lines.size).isAtLeast(3)
 
@@ -102,7 +102,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
             paragraph,
             layout,
             layout.lines.indices,
-            PointEMU(0L, 0L),
+            PointEMU(Emu(0L), Emu(0L)),
             RenderMediaContext(
                 target = RenderTarget.Screen,
                 dpi = dpi,
@@ -113,7 +113,7 @@ class TextRendererJustifyRasterGuardTest : BaseTest() {
         )
 
         val measurePaint = PaintPool.raster(dpi, fontResolver).acquirePaint(TextFormat())
-        val bodyRightPx = Emu(contentWidthEmu).toPx(dpi).value
+        val bodyRightPx = contentWidthEmu.toPx(dpi).value
         val byLine = calls.groupBy { it.baselineY }.toSortedMap().values.toList()
         assertWithMessage("그린 줄 수가 레이아웃 줄 수와 다르다").that(byLine.size).isEqualTo(layout.lines.size)
         return byLine.dropLast(1).mapIndexed { index, lineCalls ->

@@ -51,11 +51,10 @@ data class ShapeGeometry(
             return RectEMU.empty()
         }
 
-        // RectEMU(Long) cascade — Int → Long 격상.
-        var minX = Long.MAX_VALUE
-        var minY = Long.MAX_VALUE
-        var maxX = Long.MIN_VALUE
-        var maxY = Long.MIN_VALUE
+        var minX = Emu(Long.MAX_VALUE)
+        var minY = Emu(Long.MAX_VALUE)
+        var maxX = Emu(Long.MIN_VALUE)
+        var maxY = Emu(Long.MIN_VALUE)
 
         for (vertex in vertices) {
             if (vertex.x < minX) minX = vertex.x
@@ -81,10 +80,10 @@ data class ShapeGeometry(
 
         val v0 = vertices[0]
         val v1 = vertices[1]
-        val minX = minOf(v0.x, v1.x)
-        val minY = minOf(v0.y, v1.y)
-        val maxX = maxOf(v0.x, v1.x)
-        val maxY = maxOf(v0.y, v1.y)
+        val minX = Emu.min(v0.x, v1.x)
+        val minY = Emu.min(v0.y, v1.y)
+        val maxX = Emu.max(v0.x, v1.x)
+        val maxY = Emu.max(v0.y, v1.y)
 
         return listOf(PointEMU(minX, minY), PointEMU(maxX, maxY))
     }

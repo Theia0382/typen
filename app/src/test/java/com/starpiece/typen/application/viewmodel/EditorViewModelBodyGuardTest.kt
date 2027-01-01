@@ -2,6 +2,7 @@ package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeBodyKey
@@ -79,7 +80,7 @@ class EditorViewModelBodyGuardTest : BaseTest() {
     private fun pageId() = editorViewModel.document.value.pages.first().id
 
     private fun points(): List<StrokePoint> =
-        listOf(StrokePoint(x = 100, y = 200, pressure = 0.5f, timestamp = 0L), StrokePoint(x = 900, y = 600, pressure = 0.5f, timestamp = 8L))
+        listOf(StrokePoint(x = Emu(100), y = Emu(200), pressure = 0.5f, timestamp = 0L), StrokePoint(x = Emu(900), y = Emu(600), pressure = 0.5f, timestamp = 8L))
 
     /** 손글씨 ViewModel 로 [points] 의 획을 그려 확정한다 — 생산 확정 경로(원본 고정 → 문서 추가). */
     private fun commitStroke(): StrokeElement {

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.OverlayReorder
 import com.starpiece.typen.document.ElementTransform
@@ -600,14 +601,14 @@ class ShapeViewModelTest : BaseTest() {
  // NOTE: left/top/right/bottom(Int) → PointEMU/RectEMU(Long) cascade로 .toLong() 변환.
  val geometry = ShapeGeometry(
  vertices = listOf(
- PointEMU(left.toLong(), top.toLong()),
- PointEMU(right.toLong(), bottom.toLong())
+ PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+ PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
  )
  )
 
  return ShapeElement(
  id = ElementId.generate(),
- bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
+ bounds = RectEMU(left = Emu(left.toLong()), top = Emu(top.toLong()), right = Emu(right.toLong()), bottom = Emu(bottom.toLong())),
  zOrder = 0,
  shapeType = ShapeType.RECTANGLE,
  geometry = geometry,

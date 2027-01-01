@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.LineInfo
 import com.starpiece.typen.document.LineSegment
@@ -125,8 +126,8 @@ class TextRendererImpl(
         val paintPool = rasterPoolOf(dpi)
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
-        val paragraphLeftPixel = Emu(paragraphTopPageLocal.x).toPx(dpi).value
-        val paragraphTopPixel = Emu(paragraphTopPageLocal.y).toPx(dpi).value
+        val paragraphLeftPixel = paragraphTopPageLocal.x.toPx(dpi).value
+        val paragraphTopPixel = paragraphTopPageLocal.y.toPx(dpi).value
 
         // line-by-line 순회 — visibleLines 구간만, currentTopY 는 paragraphTopPageLocal
         // (visibleLines.first line 좌상단) 에서 시작해 누적 (paragraph-local pixel).
@@ -140,13 +141,13 @@ class TextRendererImpl(
             val lineStartX = paragraphLeftPixel + line.startX.toPx(dpi).value
 
             if (line.justifyGap > Emu.ZERO) {
-                drawJustifiedLine(canvas, line, lineStartX, baselineY, mediaContext, paintPool)
+                drawJustifiedLine(canvas, line, Px(lineStartX), Px(baselineY), mediaContext, paintPool)
             } else {
                 // segment 단위 렌더링 — Run.format → PaintPool.acquirePaint() → Canvas.drawText.
                 var currentX = lineStartX
                 for (segment in line.segments) {
                     if (segment.formula != null) {
-                        drawFormula(canvas, segment, currentX, baselineY, mediaContext, paintPool)
+                        drawFormula(canvas, segment, Px(currentX), Px(baselineY), mediaContext, paintPool)
                         currentX += segment.widthEMU.toPx(dpi).value
                         continue
                     }
@@ -209,11 +210,14 @@ class TextRendererImpl(
     private fun drawJustifiedLine(
         canvas: Canvas,
         line: LineInfo,
-        lineStartX: Float,
-        baselineY: Float,
+        lineStartXPx: Px,
+        baselineYPx: Px,
         mediaContext: RenderMediaContext,
         paintPool: PaintPool
     ) {
+        // Canvas 그리기 좌표(px) 산식은 원시 수로 잇는다.
+        val lineStartX = lineStartXPx.value
+        val baselineY = baselineYPx.value
         val dpi = mediaContext.dpi
         val gapPx = line.justifyGap.toPx(dpi).value
         val starts = line.justifyUnitStarts
@@ -227,7 +231,7 @@ class TextRendererImpl(
             val segmentX = lineStartX + segmentStartEmu.toPx(dpi).value + gapPx * unitsBeforeSegment
             if (segment.formula != null) {
                 // 수식은 그 자체로 한 분배 단위 — 단위 X 에 통째로 그리고 장식을 긋지 않는다
-                drawFormula(canvas, segment, segmentX, baselineY, mediaContext, paintPool)
+                drawFormula(canvas, segment, Px(segmentX), baselineYPx, mediaContext, paintPool)
             } else if (segmentLength > 0) {
                 val format = segment.format
                 val paint = paintPool.acquireGlyphPaint(format)
@@ -294,8 +298,8 @@ class TextRendererImpl(
     private fun drawFormula(
         canvas: Canvas,
         segment: LineSegment,
-        x: Float,
-        baselineY: Float,
+        x: Px,
+        baselineY: Px,
         mediaContext: RenderMediaContext,
         paintPool: PaintPool
     ) {
@@ -307,7 +311,7 @@ class TextRendererImpl(
         }
         val piece = requireNotNull(segment.formulaPiece) { "formula segment without a formula piece (run=${segment.runId.raw})" }
         val format = segment.format.placeholderFormat().copy(color = FORMULA_ERROR_COLOR, underline = true)
-        canvas.drawText(piece.placeholderText(), x, baselineY, paintPool.acquirePaint(format))
+        canvas.drawText(piece.placeholderText(), x.value, baselineY.value, paintPool.acquirePaint(format))
     }
 
     companion object {

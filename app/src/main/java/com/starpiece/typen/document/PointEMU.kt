@@ -11,9 +11,9 @@ import kotlinx.serialization.Serializable
  * Layout Module에 소속되어 RectEMU와 동일한 패키지에 배치됩니다.
  * Shape Module뿐 아니라 Image 등 다른 모듈에서도 재사용합니다.
  *
- * **좌표 타입**: `Long`
+ * **좌표 타입**: [Emu] (정수 `Long` EMU 를 감싼 값 타입 — 직렬화하면 `Long` 그대로)
  * - multi-page 누적 좌표 + extreme zoom 안전 보장
- * - StrokePoint / RectEMU 와 같은 `Long` EMU 성분
+ * - StrokePoint / RectEMU 와 같은 [Emu] 성분
  *
  * @property x X좌표 (EMU)
  * @property y Y좌표 (EMU)
@@ -22,8 +22,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class PointEMU(
-    val x: Long,
-    val y: Long
+    val x: Emu,
+    val y: Emu
 ) {
     /**
      * 다른 점과의 유클리드 거리 (EMU 단위)
@@ -32,8 +32,8 @@ data class PointEMU(
      * @return 두 점 사이의 거리 (Double, EMU 단위)
      */
     fun distanceTo(other: PointEMU): Double {
-        val dx = (other.x - x).toDouble()
-        val dy = (other.y - y).toDouble()
+        val dx = (other.x - x).value.toDouble()
+        val dy = (other.y - y).value.toDouble()
         return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
@@ -44,7 +44,7 @@ data class PointEMU(
      * @param dy Y축 이동량 (EMU)
      * @return 이동된 새 PointEMU
      */
-    fun offset(dx: Long, dy: Long): PointEMU = PointEMU(x + dx, y + dy)
+    fun offset(dx: Emu, dy: Emu): PointEMU = PointEMU(x + dx, y + dy)
 
     /**
      * 두 점의 중간점 계산
@@ -72,8 +72,6 @@ data class PointEMU(
 
     companion object {
         /** 원점 (0, 0) */
-        val ZERO = PointEMU(0L, 0L)
+        val ZERO = PointEMU(Emu.ZERO, Emu.ZERO)
     }
 }
-
-// ========== RectEMU 상호운용 확장 ==========

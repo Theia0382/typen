@@ -6,9 +6,9 @@ package com.starpiece.typen.document
  * 문서 요소(Paragraph, Drawing 등)의 경계를 표현합니다.
  * 레이아웃 계산, hit test, 렌더링 등에 사용됩니다.
  *
- * **좌표 타입**: `Long`
+ * **좌표 타입**: [Emu] (정수 `Long` EMU 를 감싼 값 타입 — 직렬화하면 `Long` 그대로)
  * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 안전 보장
- * - PointEMU 와 같은 `Long` EMU 성분
+ * - PointEMU 와 같은 [Emu] 성분
  *
  * @property left 좌측 경계 (EMU)
  * @property top 상단 경계 (EMU)
@@ -18,40 +18,40 @@ package com.starpiece.typen.document
  * 사용 예:
  * ```kotlin
  * val contentArea = layoutEngine.computeContentArea(pageSettings)
- * if (contentArea.contains(emu_x, emu_y)) {
+ * if (contentArea.contains(emuX, emuY)) {
  *     // 페이지 콘텐츠 영역 안
  * }
  * ```
  */
 @kotlinx.serialization.Serializable
 data class RectEMU(
-    val left: Long,
-    val top: Long,
-    val right: Long,
-    val bottom: Long
+    val left: Emu,
+    val top: Emu,
+    val right: Emu,
+    val bottom: Emu
 ) {
     /**
      * 영역 너비 (EMU)
      */
-    val width: Long
+    val width: Emu
         get() = right - left
 
     /**
      * 영역 높이 (EMU)
      */
-    val height: Long
+    val height: Emu
         get() = bottom - top
 
     /**
      * 중심점 X 좌표 (EMU)
      */
-    val centerX: Long
+    val centerX: Emu
         get() = (left + right) / 2
 
     /**
      * 중심점 Y 좌표 (EMU)
      */
-    val centerY: Long
+    val centerY: Emu
         get() = (top + bottom) / 2
 
     /**
@@ -66,7 +66,7 @@ data class RectEMU(
      * @param y Y 좌표 (EMU)
      * @return 내부이면 true (right / bottom 경계는 제외)
      */
-    fun contains(x: Long, y: Long): Boolean {
+    fun contains(x: Emu, y: Emu): Boolean {
         return x >= left && x < right && y >= top && y < bottom
     }
 
@@ -91,7 +91,7 @@ data class RectEMU(
      * @return true if empty, false otherwise
      */
     fun isEmpty(): Boolean {
-        return width <= 0 || height <= 0
+        return width.value <= 0 || height.value <= 0
     }
 
     // ========================================================================
@@ -130,7 +130,7 @@ data class RectEMU(
      * @param delta 확장 크기 (EMU)
      * @return 확장된 새 영역
      */
-    fun expand(delta: Long): RectEMU {
+    fun expand(delta: Emu): RectEMU {
         return RectEMU(
             left = left - delta,
             top = top - delta,
@@ -148,7 +148,7 @@ data class RectEMU(
      * @param dy 세로 이동량 (EMU)
      * @return 이동한 새 영역
      */
-    fun offset(dx: Long, dy: Long): RectEMU = RectEMU(left + dx, top + dy, right + dx, bottom + dy)
+    fun offset(dx: Emu, dy: Emu): RectEMU = RectEMU(left + dx, top + dy, right + dx, bottom + dy)
 
     /**
      * 두 영역의 교집합 계산
@@ -161,10 +161,10 @@ data class RectEMU(
             return empty()
         }
         return RectEMU(
-            left = maxOf(left, other.left),
-            top = maxOf(top, other.top),
-            right = minOf(right, other.right),
-            bottom = minOf(bottom, other.bottom)
+            left = Emu.max(left, other.left),
+            top = Emu.max(top, other.top),
+            right = Emu.min(right, other.right),
+            bottom = Emu.min(bottom, other.bottom)
         )
     }
 
@@ -180,10 +180,10 @@ data class RectEMU(
      */
     fun union(other: RectEMU): RectEMU {
         return RectEMU(
-            left = minOf(left, other.left),
-            top = minOf(top, other.top),
-            right = maxOf(right, other.right),
-            bottom = maxOf(bottom, other.bottom)
+            left = Emu.min(left, other.left),
+            top = Emu.min(top, other.top),
+            right = Emu.max(right, other.right),
+            bottom = Emu.max(bottom, other.bottom)
         )
     }
 
@@ -203,12 +203,12 @@ data class RectEMU(
          * @see com.starpiece.typen.document.model.ShapeElement (I-SE1)
          * @see com.starpiece.typen.document.model.PageElement (I-PE1)
          */
-        const val EPSILON: Long = 1L
+        val EPSILON: Emu = Emu(1L)
 
         /**
          * 빈 영역 생성
          */
-        fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)
+        fun empty(): RectEMU = RectEMU(Emu.ZERO, Emu.ZERO, Emu.ZERO, Emu.ZERO)
     }
 
     /**

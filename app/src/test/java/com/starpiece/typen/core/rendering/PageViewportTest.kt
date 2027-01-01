@@ -3,6 +3,7 @@ package com.starpiece.typen.core.rendering
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PageSettings
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Paragraph
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.ParagraphId
@@ -41,8 +42,8 @@ class PageViewportTest : BaseTest() {
     @Test
     fun pv1_dataClassEquality_sameFields_areEqual() {
         val page = buildPermanentPage()
-        val v1 = PageViewport(page = page, pageOriginContentPx = PointPx(37f, 1872f))
-        val v2 = PageViewport(page = page, pageOriginContentPx = PointPx(37f, 1872f))
+        val v1 = PageViewport(page = page, pageOriginContentPx = PointPx(Px(37f), Px(1872f)))
+        val v2 = PageViewport(page = page, pageOriginContentPx = PointPx(Px(37f), Px(1872f)))
 
         assertThat(v1).isEqualTo(v2)
         assertThat(v1.hashCode()).isEqualTo(v2.hashCode())
@@ -56,7 +57,7 @@ class PageViewportTest : BaseTest() {
     fun pv2_dataClassEquality_differentPageOriginContentPx_areNotEqual() {
         val page = buildPermanentPage()
         val v1 = PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN)
-        val v2 = PageViewport(page = page, pageOriginContentPx = PointPx(0f, 1872f))
+        val v2 = PageViewport(page = page, pageOriginContentPx = PointPx(Px(0f), Px(1872f)))
 
         assertThat(v1).isNotEqualTo(v2)
     }
@@ -69,10 +70,10 @@ class PageViewportTest : BaseTest() {
         val page = buildPermanentPage()
         val original = PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN)
 
-        val copied = original.copy(pageOriginContentPx = PointPx(0f, 1872f))
+        val copied = original.copy(pageOriginContentPx = PointPx(Px(0f), Px(1872f)))
 
         assertThat(copied.page).isEqualTo(page)
-        assertThat(copied.pageOriginContentPx).isEqualTo(PointPx(0f, 1872f))
+        assertThat(copied.pageOriginContentPx).isEqualTo(PointPx(Px(0f), Px(1872f)))
         // 원본은 불변
         assertThat(original.pageOriginContentPx).isEqualTo(PointPx.ORIGIN)
     }

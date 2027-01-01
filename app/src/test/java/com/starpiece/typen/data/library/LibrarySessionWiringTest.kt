@@ -1,5 +1,6 @@
 package com.starpiece.typen.data.library
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.starpiece.typen.document.model.domain.testing.createPermanentPage
@@ -108,10 +109,10 @@ import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.Defau
 class LibrarySessionWiringTest : BaseTest() {
 
     /** 페이지 A 의 획 둘 · 페이지 B 의 획 하나(page-local 절대 EMU) · 이미지 바이트. */
-    private val pointsA1 = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
-    private val pointsA2 = listOf(StrokePoint(5_000, 5_000, 1.0f, 200), StrokePoint(4_000, 6_000, 0.25f, 208))
-    private val pointsB1 = listOf(StrokePoint(9_000, 100, 0.75f, 300), StrokePoint(9_500, 900, 0.5f, 308))
-    private val pointsB1Edited = listOf(StrokePoint(100, 100, 0.5f, 400), StrokePoint(200, 300, 0.5f, 408))
+    private val pointsA1 = listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 100), StrokePoint(Emu(1_300), Emu(2_600), 0.625f, 108))
+    private val pointsA2 = listOf(StrokePoint(Emu(5_000), Emu(5_000), 1.0f, 200), StrokePoint(Emu(4_000), Emu(6_000), 0.25f, 208))
+    private val pointsB1 = listOf(StrokePoint(Emu(9_000), Emu(100), 0.75f, 300), StrokePoint(Emu(9_500), Emu(900), 0.5f, 308))
+    private val pointsB1Edited = listOf(StrokePoint(Emu(100), Emu(100), 0.5f, 400), StrokePoint(Emu(200), Emu(300), 0.5f, 408))
     private val photoBytes = byteArrayOf(0x50, 0x48, 0x4F, 0x54, 0x4F)
 
     private lateinit var fileManager: LocalFileManager
@@ -686,7 +687,7 @@ class LibrarySessionWiringTest : BaseTest() {
             listOf(
                 strokeOf(bodies, "a1", pointsA1),
                 strokeOf(bodies, "a2", pointsA2),
-                ImageElement(ElementId("photo"), RectEMU(0, 0, 1_000, 1_000), 1, photo, "image/jpeg", ImageLod.Undecodable),
+                ImageElement(ElementId("photo"), RectEMU(Emu(0), Emu(0), Emu(1_000), Emu(1_000)), 1, photo, "image/jpeg", ImageLod.Undecodable),
             ),
         )
         val pageB = page(createPermanentPage("page b"), listOf(strokeOf(bodies, "b1", pointsB1)))
@@ -697,7 +698,7 @@ class LibrarySessionWiringTest : BaseTest() {
     }
 
     private fun strokeOf(bodies: BodyStore, id: String, points: List<StrokePoint>): StrokeElement {
-        val bounds = RectEMU(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x } + 1, points.maxOf { it.y } + 1)
+        val bounds = RectEMU(Emu(points.minOf { it.x.value }), Emu(points.minOf { it.y.value }), Emu(points.maxOf { it.x.value } + 1), Emu(points.maxOf { it.y.value } + 1))
         val body = StrokeBody.fromAbsolute(points, StrokeElement.originOf(bounds))
         val key = BodyKey.newStroke()
         bodies.pin(key, body)

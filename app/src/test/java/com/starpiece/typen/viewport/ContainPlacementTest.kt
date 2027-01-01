@@ -1,6 +1,7 @@
 package com.starpiece.typen.viewport
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.ContainPlacement
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -26,48 +27,48 @@ class ContainPlacementTest {
     fun `PSG-3 ContainPlacement of A4 portrait 400x560 surface is height-binding`() {
         // A4 세로 595.2756 x 841.8898 px @ 72dpi, 표면 400x560, marginFactor=1f.
         val placement = ContainPlacement.of(
-            surfaceWidthPx = 400f,
-            surfaceHeightPx = 560f,
-            pageWidthPx = 595.2756f,
-            pageHeightPx = 841.8898f,
+            surfaceWidthPx = Px(400f),
+            surfaceHeightPx = Px(560f),
+            pageWidthPx = Px(595.2756f),
+            pageHeightPx = Px(841.8898f),
             marginFactor = 1f
         )
 
         assertThat(placement.scale).isWithin(scaleTolerance).of(0.665170f)
-        assertThat(placement.offsetXpx).isWithin(dimensionTolerance).of(2.0202f)
-        assertThat(placement.offsetYpx).isWithin(dimensionTolerance).of(0f)
+        assertThat(placement.offsetXpx.value).isWithin(dimensionTolerance).of(2.0202f)
+        assertThat(placement.offsetYpx.value).isWithin(dimensionTolerance).of(0f)
     }
 
     @Test
     fun `PSG-4 ContainPlacement of A5 400x560 surface stays below 1_0 upper bound`() {
         // A5 419.5276 x 595.2756 px @ 72dpi, 표면 400x560. 무-clamp — 상한 미적용 확인.
         val placement = ContainPlacement.of(
-            surfaceWidthPx = 400f,
-            surfaceHeightPx = 560f,
-            pageWidthPx = 419.5276f,
-            pageHeightPx = 595.2756f,
+            surfaceWidthPx = Px(400f),
+            surfaceHeightPx = Px(560f),
+            pageWidthPx = Px(419.5276f),
+            pageHeightPx = Px(595.2756f),
             marginFactor = 1f
         )
 
         assertThat(placement.scale).isWithin(scaleTolerance).of(0.940741f)
-        assertThat(placement.offsetXpx).isWithin(dimensionTolerance).of(2.6667f)
-        assertThat(placement.offsetYpx).isWithin(dimensionTolerance).of(0f)
+        assertThat(placement.offsetXpx.value).isWithin(dimensionTolerance).of(2.6667f)
+        assertThat(placement.offsetYpx.value).isWithin(dimensionTolerance).of(0f)
     }
 
     @Test
     fun `PSG-5 ContainPlacement of wide A4 400x560 surface is width-binding`() {
         // wide A4(실효 치수) 841.8898 x 595.2756 px @ 72dpi, 표면 400x560.
         val placement = ContainPlacement.of(
-            surfaceWidthPx = 400f,
-            surfaceHeightPx = 560f,
-            pageWidthPx = 841.8898f,
-            pageHeightPx = 595.2756f,
+            surfaceWidthPx = Px(400f),
+            surfaceHeightPx = Px(560f),
+            pageWidthPx = Px(841.8898f),
+            pageHeightPx = Px(595.2756f),
             marginFactor = 1f
         )
 
         assertThat(placement.scale).isWithin(scaleTolerance).of(0.475122f)
-        assertThat(placement.offsetXpx).isWithin(dimensionTolerance).of(0f)
-        assertThat(placement.offsetYpx).isWithin(dimensionTolerance).of(138.5859f)
+        assertThat(placement.offsetXpx.value).isWithin(dimensionTolerance).of(0f)
+        assertThat(placement.offsetYpx.value).isWithin(dimensionTolerance).of(138.5859f)
     }
 
     // ========================================================================
@@ -79,10 +80,10 @@ class ContainPlacementTest {
         // marginFactor=0.92 는 (surface * 0.92 / page) 로 각 항에 곱해져 scale 이 비례 축소된다.
         // widthFit=(400*0.92)/595.2756=0.618203..., heightFit=(560*0.92)/841.8898=0.611957...
         val placement = ContainPlacement.of(
-            surfaceWidthPx = 400f,
-            surfaceHeightPx = 560f,
-            pageWidthPx = 595.2756f,
-            pageHeightPx = 841.8898f,
+            surfaceWidthPx = Px(400f),
+            surfaceHeightPx = Px(560f),
+            pageWidthPx = Px(595.2756f),
+            pageHeightPx = Px(841.8898f),
             marginFactor = 0.92f
         )
 
@@ -93,10 +94,10 @@ class ContainPlacementTest {
     fun `PSG-6b ContainPlacement rejects non-positive surfaceWidthPx`() {
         assertThrows(IllegalArgumentException::class.java) {
             ContainPlacement.of(
-                surfaceWidthPx = 0f,
-                surfaceHeightPx = 560f,
-                pageWidthPx = 595.2756f,
-                pageHeightPx = 841.8898f
+                surfaceWidthPx = Px(0f),
+                surfaceHeightPx = Px(560f),
+                pageWidthPx = Px(595.2756f),
+                pageHeightPx = Px(841.8898f)
             )
         }
     }
@@ -105,10 +106,10 @@ class ContainPlacementTest {
     fun `PSG-6c ContainPlacement rejects non-positive pageHeightPx`() {
         assertThrows(IllegalArgumentException::class.java) {
             ContainPlacement.of(
-                surfaceWidthPx = 400f,
-                surfaceHeightPx = 560f,
-                pageWidthPx = 595.2756f,
-                pageHeightPx = -1f
+                surfaceWidthPx = Px(400f),
+                surfaceHeightPx = Px(560f),
+                pageWidthPx = Px(595.2756f),
+                pageHeightPx = Px(-1f)
             )
         }
     }

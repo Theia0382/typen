@@ -43,14 +43,21 @@ class StrokeBody(val points: List<StrokePoint>) : Body {
          * @throws ArithmeticException 뺄셈이 `Long` 범위를 넘는 경우 — 호출자가 자기 문맥의 예외로 바꾼다.
          */
         fun fromAbsolute(points: List<StrokePoint>, origin: PointEMU): StrokeBody =
-            StrokeBody(points.map { it.copy(x = Math.subtractExact(it.x, origin.x), y = Math.subtractExact(it.y, origin.y)) })
+            StrokeBody(
+                points.map {
+                    it.copy(
+                        x = Emu(Math.subtractExact(it.x.value, origin.x.value)),
+                        y = Emu(Math.subtractExact(it.y.value, origin.y.value))
+                    )
+                }
+            )
     }
 }
 
 private class BodyPointSource(private val points: List<StrokePoint>, private val origin: PointEMU) : StrokePointSource {
     override val size: Int get() = points.size
-    override fun xEmu(i: Int): Long = origin.x + points[i].x
-    override fun yEmu(i: Int): Long = origin.y + points[i].y
+    override fun xEmu(i: Int): Emu = origin.x + points[i].x
+    override fun yEmu(i: Int): Emu = origin.y + points[i].y
     override fun pressure(i: Int): Float = points[i].pressure
 }
 

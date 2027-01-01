@@ -85,7 +85,7 @@ class ImeComposingFormatEndToEndTest {
         val stubLayoutEngine = StubLayoutEngine().apply {
             stubCaretPosition = CaretPosition(
                 pageId = built.permanentPageIds.first(),
-                rect = RectEMU(left = 0L, top = 0L, right = 0L, bottom = 0L),
+                rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(0L), bottom = Emu(0L)),
                 baselineOffsetEmu = Emu(0L)
             )
         }

@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.ViewportCalculator
@@ -108,8 +109,8 @@ internal fun viewportCascade(
     val pivotCenter = ViewportPivot.center(viewportSize)
     val zoomed = base.zoom(
         factor = action.factor,
-        pivotX = action.centroid.x - pivotCenter.x,
-        pivotY = action.centroid.y - pivotCenter.y
+        pivotX = action.centroid.x - Px(pivotCenter.x),
+        pivotY = action.centroid.y - Px(pivotCenter.y)
     )
     val panned = zoomed.pan(
         deltaScreenX = -action.panDelta.x,

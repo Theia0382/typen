@@ -58,21 +58,21 @@ class RunFormulaWireTest {
         ascent = Emu(800),
         descent = Emu(200),
         items = listOf(
-            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139700), listOf(12, 34), listOf(0, 500), listOf(0, -10), FormulaPaint.RunColor),
-            FormulaItem.Shape(10, -300, FormulaGeometry.Rect(Emu(980), Emu(40)), FormulaPaint.Solid(-16776961), FormulaFillRule.NON_ZERO, null),
+            FormulaItem.Glyphs(FormulaFont.MATH, Emu(139700), listOf(12, 34), listOf(Emu(0), Emu(500)), listOf(Emu(0), Emu(-10)), FormulaPaint.RunColor),
+            FormulaItem.Shape(Emu(10), Emu(-300), FormulaGeometry.Rect(Emu(980), Emu(40)), FormulaPaint.Solid(-16776961), FormulaFillRule.NON_ZERO, null),
             FormulaItem.Group(
-                transform = FormulaTransform(1.0, 0.0, 0.25, 1.0, 5, -5),
+                transform = FormulaTransform(1.0, 0.0, 0.25, 1.0, Emu(5), Emu(-5)),
                 clip = FormulaGeometry.Curve(
                     listOf(
-                        FormulaCurveCommand.MoveTo(0, 0),
-                        FormulaCurveCommand.LineTo(10, 0),
-                        FormulaCurveCommand.CubicTo(1, 2, 3, 4, 5, 6),
+                        FormulaCurveCommand.MoveTo(Emu(0), Emu(0)),
+                        FormulaCurveCommand.LineTo(Emu(10), Emu(0)),
+                        FormulaCurveCommand.CubicTo(Emu(1), Emu(2), Emu(3), Emu(4), Emu(5), Emu(6)),
                         FormulaCurveCommand.Close,
                     )
                 ),
                 items = listOf(
                     FormulaItem.Shape(
-                        0, 0, FormulaGeometry.Line(100, 0), null, FormulaFillRule.EVEN_ODD,
+                        Emu(0), Emu(0), FormulaGeometry.Line(Emu(100), Emu(0)), null, FormulaFillRule.EVEN_ODD,
                         FormulaStroke(FormulaPaint.RunColor, Emu(30), LineCap.BUTT, LineJoin.MITER, 4.0, listOf(Emu(10), Emu(20)), Emu(5)),
                     )
                 ),

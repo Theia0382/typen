@@ -35,7 +35,7 @@ import com.starpiece.typen.document.StackingTier
  */
 class PageElementTranslatedIntoPageTest {
 
-    private val page = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+    private val page = RectEMU(Emu(0L), Emu(0L), Emu(7_560_000L), Emu(10_692_000L))
 
     /**
      * 오른쪽 변 밖 1,000,000 폭 도형 (9,000,000..10,000,000) → 잉크(기본 2pt 돌출 12,700)가 오른쪽 변에 닿도록
@@ -43,10 +43,10 @@ class PageElementTranslatedIntoPageTest {
      */
     @Test
     fun `shape beyond the right edge moves left by its overflow through the transform offset only`() {
-        val geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L)))
+        val geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(9_000_000L), Emu(1_000_000L)), PointEMU(Emu(10_000_000L), Emu(2_000_000L))))
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(9_000_000L), Emu(1_000_000L), Emu(10_000_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = geometry
@@ -54,10 +54,10 @@ class PageElementTranslatedIntoPageTest {
 
         val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
-        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L))
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(Emu(6_547_300L), Emu(1_000_000L), Emu(7_547_300L), Emu(2_000_000L)))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = Emu(-2_452_700L)))
         assertThat(placed.id).isEqualTo(shape.id)
-        assertThat(placed.bounds).isEqualTo(RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L))
+        assertThat(placed.bounds).isEqualTo(RectEMU(Emu(9_000_000L), Emu(1_000_000L), Emu(10_000_000L), Emu(2_000_000L)))
         assertThat(placed.geometry).isSameInstanceAs(geometry)
         assertThat(placed.style).isSameInstanceAs(shape.style)
         assertThat(placed.zOrder).isEqualTo(StackingTier.GRAPHICS.zOrder)
@@ -73,7 +73,7 @@ class PageElementTranslatedIntoPageTest {
     fun `image is placed by its display rect not by its bounds`() {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(9_500_000L), Emu(2_000_000L), Emu(10_500_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             media = testMedia("media/fixture.png"),
             mimeType = "image/png",
@@ -82,10 +82,10 @@ class PageElementTranslatedIntoPageTest {
 
         val placed = DefaultElementPageTranslation().translatedIntoPage(image, page) as ImageElement
 
-        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(500_000L, 8_692_000L, 2_500_000L, 10_692_000L))
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(Emu(500_000L), Emu(8_692_000L), Emu(2_500_000L), Emu(10_692_000L)))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = Emu(-308_000L), scaleX = 2f, scaleY = 2f))
         assertThat(placed.id).isEqualTo(image.id)
-        assertThat(placed.bounds).isEqualTo(RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L))
+        assertThat(placed.bounds).isEqualTo(RectEMU(Emu(1_000_000L), Emu(9_500_000L), Emu(2_000_000L), Emu(10_500_000L)))
         assertThat(placed.body.raw).isEqualTo("media/fixture.png")
         assertThat(placed.body).isSameInstanceAs(image.body)
         assertThat(placed.mimeType).isEqualTo("image/png")
@@ -100,7 +100,7 @@ class PageElementTranslatedIntoPageTest {
     fun `image wider than the page moves so that it covers the page`() {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 10_560_000L, 2_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(10_560_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             media = testMedia("media/fixture.png"),
             mimeType = "image/png"
@@ -108,7 +108,7 @@ class PageElementTranslatedIntoPageTest {
 
         val placed = DefaultElementPageTranslation().translatedIntoPage(image, page) as ImageElement
 
-        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(0L, 1_000_000L, 9_560_000L, 2_000_000L))
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(Emu(0L), Emu(1_000_000L), Emu(9_560_000L), Emu(2_000_000L)))
     }
 
     /** 이미 안인 도형과, 페이지를 이미 덮고 있는 넓은 이미지는 옮길 필요가 없어 같은 인스턴스다. */
@@ -116,14 +116,14 @@ class PageElementTranslatedIntoPageTest {
     fun `elements already placed stay the same instance`() {
         val inside = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L)))
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_000_000L), Emu(1_000_000L)), PointEMU(Emu(2_000_000L), Emu(2_000_000L))))
         )
         val covering = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
+            bounds = RectEMU(Emu(-1_000_000L), Emu(1_000_000L), Emu(8_560_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             media = testMedia("media/fixture.png"),
             mimeType = "image/png"
@@ -138,14 +138,14 @@ class PageElementTranslatedIntoPageTest {
     fun `stroke outside the page stays the same instance`() {
         val stroke = testStroke(
             id = ElementId.generate(),
-            bounds = RectEMU(10_000_000L, 3_000_000L, 10_500_000L, 3_500_000L),
+            bounds = RectEMU(Emu(10_000_000L), Emu(3_000_000L), Emu(10_500_000L), Emu(3_500_000L)),
             zOrder = StackingTier.HANDWRITING.zOrder,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 10_000_000L, y = 3_000_000L, pressure = 1f, timestamp = 0L),
-                StrokePoint(x = 10_500_000L, y = 3_500_000L, pressure = 1f, timestamp = 1L)
+                StrokePoint(x = Emu(10_000_000L), y = Emu(3_000_000L), pressure = 1f, timestamp = 0L),
+                StrokePoint(x = Emu(10_500_000L), y = Emu(3_500_000L), pressure = 1f, timestamp = 1L)
             )
         )
 
@@ -160,16 +160,16 @@ class PageElementTranslatedIntoPageTest {
     fun `G10-5 thick outline shape is placed by its ink, not its display rect`() {
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(9_000_000L), Emu(1_000_000L), Emu(10_000_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(9_000_000L), Emu(1_000_000L)), PointEMU(Emu(10_000_000L), Emu(2_000_000L)))),
             style = ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f)))
         )
 
         val placed = DefaultElementPageTranslation().translatedIntoPage(shape, page) as ShapeElement
 
-        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_509_200L, 1_000_000L, 7_509_200L, 2_000_000L))
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(Emu(6_509_200L), Emu(1_000_000L), Emu(7_509_200L), Emu(2_000_000L)))
         assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = Emu(-2_490_800L)))
     }
 }

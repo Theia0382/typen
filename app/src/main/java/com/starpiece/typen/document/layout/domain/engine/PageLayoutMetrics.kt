@@ -142,7 +142,7 @@ internal class PageLayoutMetrics(
      * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환한다.
      *
      * [com.starpiece.typen.document.PageSize] / [com.starpiece.typen.document.PageMargins]
-     * 의 EMU 값([com.starpiece.typen.document.Emu])과 [RectEMU] 의 네 좌표(`Long`)는 모두 정수 EMU — Custom 페이지를 포함한 임의 치수를
+     * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [com.starpiece.typen.document.Emu](정수 EMU) — Custom 페이지를 포함한 임의 치수를
      * narrowing 손실 없이 그대로 전달한다.
      *
      * @param pageSettings Page 의 설정 (pageSize + margins)
@@ -150,10 +150,10 @@ internal class PageLayoutMetrics(
      */
     fun computeContentArea(pageSettings: PageSettings): RectEMU {
         // PageMargins / PageSize 의 정수 EMU 를 narrow 없이 RectEMU 좌표로 옮긴다
-        val left = pageSettings.margins.left.value
-        val top = pageSettings.margins.top.value
-        val right = (pageSettings.pageSize.widthEmu - pageSettings.margins.right).value
-        val bottom = (pageSettings.pageSize.heightEmu - pageSettings.margins.bottom).value
+        val left = pageSettings.margins.left
+        val top = pageSettings.margins.top
+        val right = pageSettings.pageSize.widthEmu - pageSettings.margins.right
+        val bottom = pageSettings.pageSize.heightEmu - pageSettings.margins.bottom
         return RectEMU(left = left, top = top, right = right, bottom = bottom)
     }
 
@@ -230,7 +230,7 @@ internal class PageLayoutMetrics(
         // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
         // ILineBreaker.calculateLineLayout 은 모두 EMU 폭을 받으므로 contentArea.width 를
         // narrow 없이 넘긴다.
-        val contentWidthEmu = Emu(contentArea.width)
+        val contentWidthEmu = contentArea.width
         val paragraphs = page.flow.paragraphs
 
         // paragraph 별 line layout 산출 + Tier 1 캐시 store
@@ -491,8 +491,8 @@ internal class PageLayoutMetrics(
         // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
         // ILineBreaker.calculateLineLayout 은 모두 EMU 폭을 받으므로 contentArea.width 를
         // narrow 없이 넘긴다.
-        val contentWidthEmu = Emu(contentArea.width)
-        val contentHeight = Emu(contentArea.height)
+        val contentWidthEmu = contentArea.width
+        val contentHeight = contentArea.height
         var accumulatedHeight = Emu.ZERO
 
         var paraIndex = startPara
@@ -712,7 +712,7 @@ internal class PageLayoutMetrics(
             startCharInPara = startCharInPara,
             endParaIndex = endParaIndex,
             endCharInPara = endCharInPara,
-            contentWidthEmu = Emu(contentArea.width)
+            contentWidthEmu = contentArea.width
         )
         if (page is EphemeralPage) {
             detectSeamMismatch(child = page, parentPermanent = owner)
@@ -766,13 +766,13 @@ internal class PageLayoutMetrics(
             paragraphs = parentPermanent.flow.paragraphs,
             paraIndex = metric.lastFitParaIndex,
             charInPara = metric.lastFitCharInPara,
-            contentWidthEmu = Emu(contentArea.width)
+            contentWidthEmu = contentArea.width
         )
         val childStart = snapToLineBoundaryTuple(
             paragraphs = parentPermanent.flow.paragraphs,
             paraIndex = child.flowRange.startParaIndex,
             charInPara = child.flowRange.startCharInPara,
-            contentWidthEmu = Emu(contentArea.width)
+            contentWidthEmu = contentArea.width
         )
         val comparison = compareValuesBy(parentEnd, childStart, { it.first }, { it.second })
         if (comparison == 0) return

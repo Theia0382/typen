@@ -190,9 +190,9 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         renderer.render(
             canvas,
             polygonShape(id, listOf(
-                PointEMU(0, 0),
-                PointEMU(914_400, 0),
-                PointEMU(457_200, 914_400)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(914_400), Emu(0)),
+                PointEMU(Emu(457_200), Emu(914_400))
             )),
             mediaContext
         )
@@ -201,10 +201,10 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         renderer.render(
             canvas,
             polygonShape(id, listOf(
-                PointEMU(0, 0),
-                PointEMU(1_828_800, 0),
-                PointEMU(1_828_800, 1_828_800),
-                PointEMU(0, 1_828_800)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(1_828_800), Emu(0)),
+                PointEMU(Emu(1_828_800), Emu(1_828_800)),
+                PointEMU(Emu(0), Emu(1_828_800))
             )),
             mediaContext
         )

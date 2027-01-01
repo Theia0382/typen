@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.ParagraphId
@@ -44,8 +46,8 @@ class FormulaTapPageRectGateTest : BaseTest() {
 
     private val formulaAt: (PageId, PointEMU, LayoutBasis?) -> FormulaTarget? = { pageId, point, _ ->
         val onFirstPage = pageId == document.pages[0].id
-        val nearBottom = point.y >= 5_143_500L - 11_430L
-        val nearRight = point.x >= 2_286_000L - 11_430L
+        val nearBottom = point.y >= Emu(5_143_500L - 11_430L)
+        val nearRight = point.x >= Emu(2_286_000L - 11_430L)
         if (onFirstPage && (nearBottom || nearRight)) edgeFormula else null
     }
 
@@ -56,7 +58,7 @@ class FormulaTapPageRectGateTest : BaseTest() {
             mapping = testMapping({ document }, resolver, dpi),
             editing = recordingEditor(ExecutionOutcome.Success),
             callbacks = testTextInputCallbacks(formulaAt = formulaAt, onFormulaTapped = { opened = it })
-        ).tap(PointPx(x, y), touchUpAt(PointPx(x, y)), TapSession())
+        ).tap(PointPx(Px(x), Px(y)), touchUpAt(PointPx(Px(x), Px(y))), TapSession())
         return opened
     }
 

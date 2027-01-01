@@ -9,13 +9,15 @@ import com.starpiece.typen.document.PageMargins
 import com.starpiece.typen.document.PageSize
 import com.starpiece.typen.document.ParagraphFormat
 import com.starpiece.typen.document.PenType
+import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.RectEMU
+import com.starpiece.typen.document.StrokePoint
 import com.starpiece.typen.document.storage.adapter.typen.serializer.typen.v3.StrokeWire3
 import org.junit.Test
 
 /**
- * 길이 값 타입([Emu] · [Pt])을 단 저장 필드가 `document.json` 에 원시 수 그대로 쓰이고 읽힌다 — 필드 이름 · 수의 꼴이
+ * 길이 값 타입([Emu] · [Pt])을 단 저장 필드와 그 값 타입을 성분으로 가진 점 · 사각형이 `document.json` 에 원시 수 그대로 쓰이고 읽힌다 — 필드 이름 · 수의 꼴이
  * 원시 `Long` · `Float` 필드일 때와 같다.
  *
  * 문서 직렬화 Json([TypenDocumentSerializer.createDefaultJson])으로 쓴 문자열을 손으로 적은 JSON 조각과 대조하고, 손으로 적은
@@ -82,6 +84,32 @@ class LengthFieldJsonTest {
     }
 
     @Test
+    fun `RectEMU bounds write and read integer EMU under the edge keys`() {
+        val encoded = json.encodeToString(RectEMU.serializer(), RectEMU(Emu(-12_700L), Emu(0L), Emu(7_560_000L), Emu(10_692_000L)))
+
+        assertThat(encoded).isEqualTo("""{"left":-12700,"top":0,"right":7560000,"bottom":10692000}""")
+        assertThat(json.decodeFromString(RectEMU.serializer(), """{"left":1,"top":-2,"right":3,"bottom":4}"""))
+            .isEqualTo(RectEMU(Emu(1L), Emu(-2L), Emu(3L), Emu(4L)))
+    }
+
+    @Test
+    fun `PointEMU writes and reads integer EMU under the x and y keys`() {
+        val encoded = json.encodeToString(PointEMU.serializer(), PointEMU(Emu(25_400L), Emu(-38_100L)))
+
+        assertThat(encoded).isEqualTo("""{"x":25400,"y":-38100}""")
+        assertThat(json.decodeFromString(PointEMU.serializer(), """{"x":-5,"y":6}""")).isEqualTo(PointEMU(Emu(-5L), Emu(6L)))
+    }
+
+    @Test
+    fun `StrokePoint of the 2 x wire keeps integer EMU coordinates`() {
+        val encoded = json.encodeToString(StrokePoint.serializer(), StrokePoint(x = Emu(12_700L), y = Emu(-25_400L), pressure = 0.5f, timestamp = 123L))
+
+        assertThat(encoded).isEqualTo("""{"x":12700,"y":-25400,"pressure":0.5,"timestamp":123}""")
+        assertThat(json.decodeFromString(StrokePoint.serializer(), """{"x":7,"y":-8,"pressure":1.0,"timestamp":9}"""))
+            .isEqualTo(StrokePoint(x = Emu(7L), y = Emu(-8L), pressure = 1.0f, timestamp = 9L))
+    }
+
+    @Test
     fun `LineStyle width is a float point number`() {
         val encoded = json.encodeToString(LineStyle.serializer(), LineStyle(width = Pt(0.1f)))
 
@@ -93,7 +121,7 @@ class LengthFieldJsonTest {
     fun `stroke wire baseWidth is a float point number in both wire generations`() {
         val wire2 = StrokeWire(
             id = ElementId("s"),
-            bounds = RectEMU(0L, 0L, 1L, 1L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1L), Emu(1L)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,
@@ -102,7 +130,7 @@ class LengthFieldJsonTest {
         )
         val wire3 = StrokeWire3(
             id = ElementId("s"),
-            bounds = RectEMU(0L, 0L, 1L, 1L),
+            bounds = RectEMU(Emu(0L), Emu(0L), Emu(1L), Emu(1L)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,

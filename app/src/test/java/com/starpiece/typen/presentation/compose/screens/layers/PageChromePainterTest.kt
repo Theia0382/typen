@@ -52,7 +52,7 @@ class PageChromePainterTest : BaseTest() {
     @Test
     fun `배율과 화면 소수 위치와 무관하게 네 변 테두리는 용지 바깥 정확히 1 px 이고 용지를 덮지 않는다`() {
         for (s in SCALES) for (frac in FRACTIONS) {
-            val page = RectPx(40.3f / s, 40.6f / s, 240.2f / s, 300.7f / s)
+            val page = RectPx(Px(40.3f / s), Px(40.6f / s), Px(240.2f / s), Px(300.7f / s))
             val label = "s=$s frac=$frac"
 
             val (withBorder, canvas) = surface()
@@ -92,8 +92,8 @@ class PageChromePainterTest : BaseTest() {
         val s = 0.47f
         for (frac in FRACTIONS) {
             // 화면 높이 약 120 px 의 위 페이지, 그 아래 content 9.4488 px(1.5 mm, dpi 160) 간격, 아래 페이지
-            val top = RectPx(40.3f / s, 20.6f / s, 240.2f / s, 140.4f / s)
-            val bottom = RectPx(top.left, top.bottom + 9.4488f, top.right, top.bottom + 9.4488f + 120f / s)
+            val top = RectPx(Px(40.3f / s), Px(20.6f / s), Px(240.2f / s), Px(140.4f / s))
+            val bottom = RectPx(top.left, top.bottom + Px(9.4488f), top.right, top.bottom + Px(9.4488f) + Px(120f / s))
             val (bitmap, canvas) = surface()
             canvas.translate(frac, frac)
             canvas.scale(s, s)
@@ -124,7 +124,7 @@ class PageChromePainterTest : BaseTest() {
             style = Paint.Style.FILL
             isAntiAlias = false
         }
-        canvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, paper)
+        canvas.drawRect(rect.left.value, rect.top.value, rect.right.value, rect.bottom.value, paper)
     }
 
     private fun count(bitmap: Bitmap, color: Int): Int {

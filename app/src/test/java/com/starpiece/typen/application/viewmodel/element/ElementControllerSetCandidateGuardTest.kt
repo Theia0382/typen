@@ -1,6 +1,7 @@
 package com.starpiece.typen.application.viewmodel.element
 
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.ElementId
 import com.starpiece.typen.document.model.ImageElement
@@ -122,7 +123,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val stroke = strokeAt(0, 0, 600, 600, zOrder = 1)
         val set = realSet(listOf(shape, stroke), backgroundScope)
 
-        val resolution = set.resolve(pageId, PointEMU(300, 300))
+        val resolution = set.resolve(pageId, PointEMU(Emu(300), Emu(300)))
 
         assertSame(shape, resolution!!.element)
         assertSame(set.shapeController, resolution.controller)
@@ -135,7 +136,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val stroke = strokeAt(0, 0, 600, 600, zOrder = 1)
         val set = realSet(listOf(a, b, stroke), backgroundScope)
 
-        val resolution = set.resolve(pageId, PointEMU(300, 300))
+        val resolution = set.resolve(pageId, PointEMU(Emu(300), Emu(300)))
 
         assertSame(b, resolution!!.element)
     }
@@ -150,7 +151,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val stroke = strokeAt(0, 0, 600, 600, zOrder = 1)
         val set = realSet(listOf(shape, stroke), backgroundScope)
 
-        val resolution = set.resolve(pageId, PointEMU(550, 550))
+        val resolution = set.resolve(pageId, PointEMU(Emu(550), Emu(550)))
 
         assertNull(resolution)
     }
@@ -161,7 +162,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val set = realSet(listOf(image), backgroundScope)
         set.imageController.select(image.id)
 
-        assertNull(set.resolve(pageId, PointEMU(3_500_000, 2_500_000)))
+        assertNull(set.resolve(pageId, PointEMU(Emu(3_500_000), Emu(2_500_000))))
     }
 
     /** 대조 leg — 선택이 없으면 같은 점이 그 이미지의 첫 선택이다. */
@@ -170,7 +171,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val image = imageAt(0, 0, 4_000_000, 3_000_000, zOrder = 0)
         val set = realSet(listOf(image), backgroundScope)
 
-        val resolution = set.resolve(pageId, PointEMU(3_500_000, 2_500_000))
+        val resolution = set.resolve(pageId, PointEMU(Emu(3_500_000), Emu(2_500_000)))
 
         assertSame(image, resolution!!.element)
         assertSame(set.imageController, resolution.controller)
@@ -183,7 +184,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val set = realSet(listOf(shape, image), backgroundScope)
         set.imageController.select(image.id)
 
-        val resolution = set.resolve(pageId, PointEMU(3_500_000, 2_500_000))
+        val resolution = set.resolve(pageId, PointEMU(Emu(3_500_000), Emu(2_500_000)))
 
         assertSame(shape, resolution!!.element)
         assertSame(set.shapeController, resolution.controller)
@@ -196,7 +197,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             media = testMedia("media/img-candidate-guard.png"),
             mimeType = "image/png"
@@ -205,13 +206,13 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -219,7 +220,7 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         )
 
     private fun strokeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): StrokeElement {
-        val bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong())
+        val bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong()))
         return testStroke(
             id = ElementId.generate(),
             bounds = bounds,

@@ -465,7 +465,7 @@ internal object EditorEngineFixtures {
      */
     fun newStrokeOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200)
+        bounds: RectEMU = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200))
     ): StrokeElement = testStroke(
         id = elementId,
         bounds = bounds,
@@ -487,7 +487,7 @@ internal object EditorEngineFixtures {
      */
     fun newShapeOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 300, top = 100, right = 500, bottom = 300)
+        bounds: RectEMU = RectEMU(left = Emu(300), top = Emu(100), right = Emu(500), bottom = Emu(300))
     ): ShapeElement = ShapeElement(
         id = elementId,
         bounds = bounds,
@@ -510,7 +510,7 @@ internal object EditorEngineFixtures {
      */
     fun newImageOverlay(
         elementId: ElementId = ElementId.generate(),
-        bounds: RectEMU = RectEMU(left = 600, top = 100, right = 800, bottom = 400),
+        bounds: RectEMU = RectEMU(left = Emu(600), top = Emu(100), right = Emu(800), bottom = Emu(400)),
         referenceKey: String = "media/test-image.png"
     ): ImageElement = testImage(
         id = elementId,

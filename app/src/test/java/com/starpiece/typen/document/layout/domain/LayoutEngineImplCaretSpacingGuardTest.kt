@@ -63,6 +63,6 @@ class LayoutEngineImplCaretSpacingGuardTest {
         )
 
         assertThat(caret).isNotNull()
-        assertThat(caret!!.rect.top).isEqualTo(75_000L)
+        assertThat(caret!!.rect.top).isEqualTo(Emu(75_000L))
     }
 }

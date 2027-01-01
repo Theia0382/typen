@@ -37,5 +37,5 @@ object PageGap {
      * @param dpi 매체 dpi — 원점을 낸 순회와 같은 값.
      * @return 소속 띠 주축 시작 (content px).
      */
-    fun bandStartMainPx(originMainPx: Float, dpi: Float): Float = originMainPx - (contentPx(dpi) / 2f).value
+    fun bandStartMainPx(originMainPx: Px, dpi: Float): Px = originMainPx - contentPx(dpi) / 2f
 }

@@ -83,8 +83,8 @@ sealed interface FormulaItem {
         val font: FormulaFont,
         val size: Emu,
         val glyphIds: List<Int>,
-        val xs: List<Long>,
-        val ys: List<Long>,
+        val xs: List<Emu>,
+        val ys: List<Emu>,
         val paint: FormulaPaint,
     ) : FormulaItem {
         init {
@@ -103,8 +103,8 @@ sealed interface FormulaItem {
     @Serializable
     @SerialName("shape")
     data class Shape(
-        val x: Long,
-        val y: Long,
+        val x: Emu,
+        val y: Emu,
         val geometry: FormulaGeometry,
         val fill: FormulaPaint?,
         val fillRule: FormulaFillRule,
@@ -157,7 +157,7 @@ sealed interface FormulaGeometry {
     /** 원점에서 ([dx], [dy]) 까지의 선분. */
     @Serializable
     @SerialName("line")
-    data class Line(val dx: Long, val dy: Long) : FormulaGeometry
+    data class Line(val dx: Emu, val dy: Emu) : FormulaGeometry
 
     /** 원점이 왼쪽 위인 사각형. */
     @Serializable
@@ -175,18 +175,18 @@ sealed interface FormulaGeometry {
 sealed interface FormulaCurveCommand {
     @Serializable
     @SerialName("moveTo")
-    data class MoveTo(val x: Long, val y: Long) : FormulaCurveCommand
+    data class MoveTo(val x: Emu, val y: Emu) : FormulaCurveCommand
 
     @Serializable
     @SerialName("lineTo")
-    data class LineTo(val x: Long, val y: Long) : FormulaCurveCommand
+    data class LineTo(val x: Emu, val y: Emu) : FormulaCurveCommand
 
     @Serializable
     @SerialName("cubicTo")
     data class CubicTo(
-        val x1: Long, val y1: Long,
-        val x2: Long, val y2: Long,
-        val x3: Long, val y3: Long,
+        val x1: Emu, val y1: Emu,
+        val x2: Emu, val y2: Emu,
+        val x3: Emu, val y3: Emu,
     ) : FormulaCurveCommand
 
     @Serializable
@@ -223,8 +223,8 @@ data class FormulaTransform(
     val ky: Double,
     val kx: Double,
     val sy: Double,
-    val tx: Long,
-    val ty: Long,
+    val tx: Emu,
+    val ty: Emu,
 )
 
 /**

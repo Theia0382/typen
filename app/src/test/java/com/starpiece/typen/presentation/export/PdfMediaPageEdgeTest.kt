@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.export
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
 import com.starpiece.typen.core.rendering.ColorSpaceHint
 import com.starpiece.typen.core.rendering.RenderMediaContext
@@ -119,11 +120,11 @@ class PdfMediaPageEdgeTest : BaseTest() {
     private fun redSquareDocument(): Document {
         val square = ShapeElement(
             id = ElementId("shape-pdf-page-edge"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(300_000, 300_000), PointEMU(1_200_000, 1_200_000))
+                vertices = listOf(PointEMU(Emu(300_000), Emu(300_000)), PointEMU(Emu(1_200_000), Emu(1_200_000)))
             ),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
         )

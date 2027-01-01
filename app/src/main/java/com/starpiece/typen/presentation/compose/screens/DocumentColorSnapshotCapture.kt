@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.typen.BuildConfig
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
+import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.rendering.InputCoordinateResolver
 import com.starpiece.typen.core.rendering.PageViewport
@@ -89,17 +90,19 @@ internal fun captureDocumentColorSnapshot(
     val viewportRect = IntRect(0, 0, viewportSize.width, viewportSize.height)
     val pickableRects = viewportPages.mapNotNull { viewport ->
         val pageSize = viewport.page.pageSettings.pageSize
-        val topLeft = toViewportPx(inputCoordinateResolver, document, viewport, PointEMU(0, 0), mediaContext, transformState, pivot.x, pivot.y)
+        val pivotX = Px(pivot.x)
+        val pivotY = Px(pivot.y)
+        val topLeft = toViewportPx(inputCoordinateResolver, document, viewport, PointEMU.ZERO, mediaContext, transformState, pivotX, pivotY)
         val bottomRight = toViewportPx(
             inputCoordinateResolver, document, viewport,
-            PointEMU(pageSize.widthEmu.value, pageSize.heightEmu.value), mediaContext, transformState, pivot.x, pivot.y
+            PointEMU(pageSize.widthEmu, pageSize.heightEmu), mediaContext, transformState, pivotX, pivotY
         )
         if (topLeft == null || bottomRight == null) return@mapNotNull null
         val inner = IntRect(
-            left = ceil(topLeft.first).toInt(),
-            top = ceil(topLeft.second).toInt(),
-            right = floor(bottomRight.first).toInt(),
-            bottom = floor(bottomRight.second).toInt(),
+            left = ceil(topLeft.x.value).toInt(),
+            top = ceil(topLeft.y.value).toInt(),
+            right = floor(bottomRight.x.value).toInt(),
+            bottom = floor(bottomRight.y.value).toInt(),
         )
         inner.intersect(viewportRect).takeIf { it.width > 0 && it.height > 0 }
     }
@@ -112,8 +115,8 @@ internal fun captureDocumentColorSnapshot(
     val bitmap = Bitmap.createBitmap(viewportSize.width, viewportSize.height, Bitmap.Config.ARGB_8888)
     return try {
         val canvas = Canvas(bitmap)
-        val (translateX, translateY) = transformState.contentToScreen(0f, 0f, pivot.x, pivot.y)
-        canvas.translate(translateX, translateY)
+        val (translateX, translateY) = transformState.contentToScreen(Px(0f), Px(0f), Px(pivot.x), Px(pivot.y))
+        canvas.translate(translateX.value, translateY.value)
         canvas.scale(transformState.scale, transformState.scale)
         renderingPipeline.renderViewport(
             canvas = canvas,
@@ -142,15 +145,15 @@ private fun toViewportPx(
     anchor: PointEMU,
     mediaContext: RenderMediaContext,
     transformState: TransformState,
-    pivotX: Float,
-    pivotY: Float,
-): Pair<Float, Float>? =
+    pivotX: Px,
+    pivotY: Px,
+): PointPx? =
     resolver.pageLocalEmuToScreenPx(
         document = document,
         pageId = viewport.page.id,
         anchor = anchor,
         dpi = mediaContext.dpi,
         transformStateProvider = { transformState },
-        transformOriginScreenXProvider = { Px(pivotX) },
-        transformOriginScreenYProvider = { Px(pivotY) },
-    )?.let { it.x to it.y }
+        transformOriginScreenXProvider = { pivotX },
+        transformOriginScreenYProvider = { pivotY },
+    )?.let { PointPx(Px(it.x), Px(it.y)) }

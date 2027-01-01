@@ -455,7 +455,7 @@ class ContentCanvasNodeExtentResidueGateTest {
         /** F4 허용 예외 — (파일명, trim 된 줄 텍스트) 쌍. 개수까지 pin 한다. */
         private val ALLOWED_F4_EXCEPTIONS: List<Pair<String, String>> = listOf(
             // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.
-            "SelectionLayer.kt" to "size = Size(rect.width, rect.height)",
+            "SelectionLayer.kt" to "size = Size(rect.width.value, rect.height.value)",
             // native Canvas 획득 — `drawContext.size` 가 아니다.
             "ShapeLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
             // native Canvas 획득 — `drawContext.size` 가 아니다.

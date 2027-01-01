@@ -6,6 +6,7 @@ import com.starpiece.typen.application.viewmodel.element.LassoPathState
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.core.rendering.PageLocalHit
 import com.starpiece.typen.platform.logging.android.AndroidLogger
@@ -31,7 +32,7 @@ internal class LassoInputHandler(
     private val mapping: ScreenPageMapping,
     private val lasso: LassoSelectionController,
     private val kinds: () -> Set<LassoKind>,
-    private val touchSlop: Float,
+    private val touchSlop: Px,
     private val onLongPress: (PageId, PointEMU) -> Unit,
     private val onSelectionChanging: () -> Unit
 ) : DrawingHandler {
@@ -48,7 +49,7 @@ internal class LassoInputHandler(
      */
     private class Drawing(val owner: PageId, val first: PointEMU, var lastPos: PointPx) {
         val points = mutableListOf(first)
-        var lengthPx = 0f
+        var lengthPx = Px(0f)
     }
 
     private lateinit var drawing: Drawing
@@ -69,7 +70,7 @@ internal class LassoInputHandler(
 
     override fun release(sample: DrawingSample, verdict: FingerPenTouch.Verdict?) {
         cancel()
-        val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT || drawing.lengthPx <= touchSlop
+        val small = verdict == FingerPenTouch.Verdict.TAP || verdict == FingerPenTouch.Verdict.DOT || drawing.lengthPx.value <= touchSlop.value
         if (small) {
             lasso.selectNothing()
             return
@@ -125,9 +126,9 @@ private class BundleDrag(
 ) : ManipulationTarget {
     override fun dragTo(pos: PointPx, rotationSnap: Boolean) {
         val curHit = mapping.contentGlobalAt(pos) ?: return
-        lasso.moveBy(Emu(curHit.x - grabHit.x), Emu(curHit.y - grabHit.y))
+        lasso.moveBy(curHit.x - grabHit.x, curHit.y - grabHit.y)
         band.switchedTo(curHit, lasso.movePreview.value?.ownerPageId)?.let { (newOwner, delta) ->
-            lasso.rebaseOwner(newOwner, Emu(delta.x), Emu(delta.y))
+            lasso.rebaseOwner(newOwner, delta.x, delta.y)
         }
     }
 

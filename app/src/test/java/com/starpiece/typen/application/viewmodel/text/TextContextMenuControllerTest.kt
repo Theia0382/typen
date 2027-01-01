@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel.text
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.ParagraphId
 import com.starpiece.typen.document.PointEMU
@@ -135,7 +136,7 @@ class TextContextMenuControllerTest {
     @Test
     fun `caret request keeps the press point and every other request clears it`() {
         val controller = TextContextMenuController()
-        val press = CaretPress(PageId("p"), PointEMU(1_000L, 2_000L))
+        val press = CaretPress(PageId("p"), PointEMU(Emu(1_000L), Emu(2_000L)))
 
         controller.applyOutcome(ExecutionOutcome.WordAbsentCaretPlaced, collapsedSelection, press)
         assertEquals(TextContextMenuRequest.Caret, controller.request.value)

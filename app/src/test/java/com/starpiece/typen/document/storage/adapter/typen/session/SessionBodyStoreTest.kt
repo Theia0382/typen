@@ -3,6 +3,7 @@ package com.starpiece.typen.document.storage.adapter.typen.session
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.BodyOrigin
 import com.starpiece.typen.document.BodyUnavailableException
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaBody
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.MediaFormat
@@ -138,7 +139,7 @@ class SessionBodyStoreTest {
         // 메모리로 올리는 것은 load 다(require 는 남기지 않는다).
         runBlocking { store.load(listOf(fixture.strokeA)) }
         val fresh = BodyKey.newStroke()
-        val freshBody = StrokeBody(listOf(StrokePoint(1, 1, 0.5f, 0)))
+        val freshBody = StrokeBody(listOf(StrokePoint(Emu(1), Emu(1), 0.5f, 0)))
         store.pin(fresh, freshBody)
 
         assertThat(store.originOf(fixture.strokeA)).isInstanceOf(BodyOrigin.InMemory::class.java)
@@ -277,7 +278,7 @@ class SessionBodyStoreTest {
     fun inMemoryStore_hasNoContainer_andKeepsPinnedBodies() {
         val store = SessionBodyStore.inMemory(ContainerCodecs(),NoOpLogger)
         val key = BodyKey.newStroke()
-        val body = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0)))
+        val body = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0)))
         store.pin(key, body)
 
         assertThat((store.originOf(key) as BodyOrigin.InMemory).body).isSameInstanceAs(body)

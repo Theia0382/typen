@@ -153,7 +153,7 @@ internal class SelectionGeometry(
                 val contentArea = metrics.computeContentArea(displayPage.pageSettings)
                 // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 EMU 폭을 받으므로
                 // contentArea.width 를 narrow 없이 넘긴다.
-                val lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+                val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
 
                 // displayPage 의 viewport 안 line index 범위 + paragraph 시작 Y — computePageTextSlice
                 // entry lookup (ADR-0036 단일 생산자). entry 부재(= 이 displayPage 에 이 paragraph 가
@@ -315,10 +315,10 @@ internal class SelectionGeometry(
                 // 교차 영역 — line 안 X 좌표 산출
                 val xStartInContent = lineX.xInContentAt(line, intersectStart - lineStartCharOffset)
                 val xEndInContent = lineX.xInContentAt(line, intersectEnd - lineStartCharOffset)
-                val rectLeft = contentArea.left + xStartInContent.value
-                val rectRight = contentArea.left + xEndInContent.value
-                val rectTop = contentArea.top + (paragraphTopInDisplay + accumulatedYInViewport).value
-                val rectBottom = rectTop + line.lineHeight.value
+                val rectLeft = contentArea.left + xStartInContent
+                val rectRight = contentArea.left + xEndInContent
+                val rectTop = contentArea.top + (paragraphTopInDisplay + accumulatedYInViewport)
+                val rectBottom = rectTop + line.lineHeight
                 result.add(
                     RectEMU(
                         left = rectLeft,

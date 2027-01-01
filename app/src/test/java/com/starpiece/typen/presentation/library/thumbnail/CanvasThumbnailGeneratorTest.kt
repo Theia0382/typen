@@ -374,32 +374,32 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         )
         val stroke = testStroke(
             id = ElementId("stroke-ctg-mod-1"),
-            bounds = RectEMU(left = 203_200, top = 203_200, right = 406_400, bottom = 406_400),
+            bounds = RectEMU(left = Emu(203_200), top = Emu(203_200), right = Emu(406_400), bottom = Emu(406_400)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 203_200, y = 203_200, pressure = 1f, timestamp = 0L),
-                StrokePoint(x = 406_400, y = 406_400, pressure = 1f, timestamp = 1L)
+                StrokePoint(x = Emu(203_200), y = Emu(203_200), pressure = 1f, timestamp = 0L),
+                StrokePoint(x = Emu(406_400), y = Emu(406_400), pressure = 1f, timestamp = 1L)
             )
         )
         val shape = ShapeElement(
             id = ElementId("shape-ctg-mod-1"),
-            bounds = RectEMU(left = 508_000, top = 508_000, right = 711_200, bottom = 711_200),
+            bounds = RectEMU(left = Emu(508_000), top = Emu(508_000), right = Emu(711_200), bottom = Emu(711_200)),
             zOrder = 1,
             shapeType = ShapeType.LINE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(508_000, 508_000),
-                    PointEMU(711_200, 711_200)
+                    PointEMU(Emu(508_000), Emu(508_000)),
+                    PointEMU(Emu(711_200), Emu(711_200))
                 )
             ),
             style = ShapeStyle.DEFAULT
         )
         val image = testImage(
             id = ElementId("image-ctg-mod-1"),
-            bounds = RectEMU(left = 812_800, top = 812_800, right = 1_016_000, bottom = 1_016_000),
+            bounds = RectEMU(left = Emu(812_800), top = Emu(812_800), right = Emu(1_016_000), bottom = Emu(1_016_000)),
             zOrder = 2,
             media = testMedia(imageReferenceKey, imageBytes),
             mimeType = "image/png"
@@ -541,7 +541,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         val imageElement = testImage(
             id = ElementId("image-ctg-crop-1"),
             // 12,700 의 배수 EMU — 72dpi 환산 시 정수 px (200,200)~(300,350).
-            bounds = RectEMU(left = 2_540_000, top = 2_540_000, right = 3_810_000, bottom = 4_445_000),
+            bounds = RectEMU(left = Emu(2_540_000), top = Emu(2_540_000), right = Emu(3_810_000), bottom = Emu(4_445_000)),
             zOrder = 0,
             media = testMedia(referenceKey, realPngBytes(width = 200, height = 100)),
             mimeType = "image/png",
@@ -1019,11 +1019,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_VIS_1_marginElement_visibleInRealPixels() {
         val marginRect = ShapeElement(
             id = ElementId("shape-ctg-vis-1"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(300_000, 300_000), PointEMU(1_200_000, 1_200_000))
+                vertices = listOf(PointEMU(Emu(300_000), Emu(300_000)), PointEMU(Emu(1_200_000), Emu(1_200_000)))
             ),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
         )
@@ -1072,7 +1072,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_G5_imageBytesInPairedBodies_renderAsRealPixels() {
         val image = testImage(
             id = ElementId("image-ctg-g5"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             media = testMedia("media/img-ctg-g5.png", realPngBytes(width = 40, height = 40, color = Color.RED)),
             mimeType = "image/png"
@@ -1133,11 +1133,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     fun CTG_VIS_2_elementExceedingPageBounds_clippedInRealPixels() {
         val edgeCrossingRect = ShapeElement(
             id = ElementId("shape-ctg-vis-2"),
-            bounds = RectEMU(left = -1_000_000, top = 6_000_000, right = 6_500_000, bottom = 8_500_000),
+            bounds = RectEMU(left = Emu(-1_000_000), top = Emu(6_000_000), right = Emu(6_500_000), bottom = Emu(8_500_000)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(-1_000_000, 6_000_000), PointEMU(6_500_000, 8_500_000))
+                vertices = listOf(PointEMU(Emu(-1_000_000), Emu(6_000_000)), PointEMU(Emu(6_500_000), Emu(8_500_000)))
             ),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
         )

@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.residency
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.model.domain.body.MemoryBodyStore
@@ -116,7 +117,7 @@ class ResidencyControllerReleaseGuardTest {
 
     private companion object {
         const val BUDGET = 1_000L
-        val BOUNDS = RectEMU(1_000, 2_000, 1_301, 2_601)
-        val POINTS = listOf(StrokePoint(1_000, 2_000, 0.5f, 100), StrokePoint(1_300, 2_600, 0.625f, 108))
+        val BOUNDS = RectEMU(Emu(1_000), Emu(2_000), Emu(1_301), Emu(2_601))
+        val POINTS = listOf(StrokePoint(Emu(1_000), Emu(2_000), 0.5f, 100), StrokePoint(Emu(1_300), Emu(2_600), 0.625f, 108))
     }
 }

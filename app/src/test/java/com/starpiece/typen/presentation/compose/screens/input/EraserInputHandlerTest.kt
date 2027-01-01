@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
@@ -58,7 +59,7 @@ class EraserInputHandlerTest : BaseTest() {
     }
 
     private fun start(y: Float, undecided: Boolean) {
-        val hit = PageLocalHit(pageId, PointEMU(1_143_000L, (y * 5_715f).toLong()))
+        val hit = PageLocalHit(pageId, PointEMU(Emu(1_143_000L), Emu((y * 5_715f).toLong())))
         eraser.start(hit, drawingSample(200f, y), undecided)
     }
 }

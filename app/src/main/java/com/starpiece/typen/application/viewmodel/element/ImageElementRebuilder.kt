@@ -101,8 +101,8 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // 불변으로 두므로 offset 만 가산하면 충분하며, offset 을 누락하면 한 번이라도 이동된
         // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
         return PointEMU(
-            element.bounds.centerX + element.transform.offsetX.value,
-            element.bounds.centerY + element.transform.offsetY.value
+            element.bounds.centerX + element.transform.offsetX,
+            element.bounds.centerY + element.transform.offsetY
         )
     }
 
@@ -188,11 +188,11 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
         // 편집 corner 종횡비 lock). 새 폭/높이 = W·s / H·s 이므로 종횡비가 정확히 보존된다. denom==0
         // (퇴화 bounds)이면 스케일 무변(1.0)로 둔다. 회전 이미지는 이미 로컬 역회전된 delta 를 쓰므로
         // 종횡비 유지는 이미지 로컬(비회전) 좌표계에서 성립한다.
-        val w = oldBounds.width.toDouble()
-        val h = oldBounds.height.toDouble()
-        fun aspectScale(growthW: Long, growthH: Long): Double {
+        val w = oldBounds.width.value.toDouble()
+        val h = oldBounds.height.value.toDouble()
+        fun aspectScale(growthW: Emu, growthH: Emu): Double {
             val denom = w * w + h * h
-            return if (denom == 0.0) 1.0 else 1.0 + (growthW * w + growthH * h) / denom
+            return if (denom == 0.0) 1.0 else 1.0 + (growthW.value * w + growthH.value * h) / denom
         }
 
         when (handle) {
@@ -206,23 +206,23 @@ class ImageElementRebuilder : ElementRebuilder<ImageElement> {
             // 어느 방향으로 커지는지에 따른다(예: TOP_LEFT 은 Δ 가 음수일 때 폭이 커지므로 −Δ).
             HandlePosition.BOTTOM_RIGHT -> {
                 val s = aspectScale(localDeltaX, localDeltaY) // 고정 = topLeft.
-                newRight = oldBounds.left + (w * s).toLong()
-                newBottom = oldBounds.top + (h * s).toLong()
+                newRight = oldBounds.left + Emu((w * s).toLong())
+                newBottom = oldBounds.top + Emu((h * s).toLong())
             }
             HandlePosition.TOP_LEFT -> {
                 val s = aspectScale(-localDeltaX, -localDeltaY) // 고정 = bottomRight.
-                newLeft = oldBounds.right - (w * s).toLong()
-                newTop = oldBounds.bottom - (h * s).toLong()
+                newLeft = oldBounds.right - Emu((w * s).toLong())
+                newTop = oldBounds.bottom - Emu((h * s).toLong())
             }
             HandlePosition.TOP_RIGHT -> {
                 val s = aspectScale(localDeltaX, -localDeltaY) // 고정 = bottomLeft.
-                newRight = oldBounds.left + (w * s).toLong()
-                newTop = oldBounds.bottom - (h * s).toLong()
+                newRight = oldBounds.left + Emu((w * s).toLong())
+                newTop = oldBounds.bottom - Emu((h * s).toLong())
             }
             HandlePosition.BOTTOM_LEFT -> {
                 val s = aspectScale(-localDeltaX, localDeltaY) // 고정 = topRight.
-                newLeft = oldBounds.right - (w * s).toLong()
-                newBottom = oldBounds.top + (h * s).toLong()
+                newLeft = oldBounds.right - Emu((w * s).toLong())
+                newBottom = oldBounds.top + Emu((h * s).toLong())
             }
             HandlePosition.LINE_START,
             HandlePosition.LINE_END,

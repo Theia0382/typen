@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
@@ -36,7 +37,7 @@ class SelectionHandleLayerTest : BaseTest() {
 
     /** page-local px 숫자를 dpi 72 의 EMU 사각형으로 — `(l, t, r, b)` px 가 그대로 환산 결과가 된다. */
     private fun pxRect(left: Long, top: Long, right: Long, bottom: Long): RectEMU =
-        RectEMU(left * EMU_PER_PX, top * EMU_PER_PX, right * EMU_PER_PX, bottom * EMU_PER_PX)
+        RectEMU(Emu(left * EMU_PER_PX), Emu(top * EMU_PER_PX), Emu(right * EMU_PER_PX), Emu(bottom * EMU_PER_PX))
 
     /**
      * 단일 page, rect `(10,20,50,30)` px([pxRect]) · pageTop=100 · sizePx=12.5(반지름
@@ -48,7 +49,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(100f)))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
@@ -80,7 +81,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(37f), Px(100f)))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
@@ -110,7 +111,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(pxRect(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(Px(0f), Px(100f)))
 
         val scaled = selectionHandleDrawSpecs(
             fragments = listOf(fragment),

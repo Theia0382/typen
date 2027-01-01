@@ -95,7 +95,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
     /** paragraphId.raw -> ParagraphLineLayout 매핑 registry (MockK inline value class 우회). */
     private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
 
-    private val contentArea = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L)
+    private val contentArea = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(200_000L))
 
     @Before
     fun setUp() {
@@ -351,8 +351,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         assertThat(parentParagraphs.map { it.id }).containsExactly(fixture.p0.id, fixture.p1.id).inOrder()
         assertThat(parentVisibleLines).containsExactly(0..2, 0..0).inOrder()
         // 독립 리터럴 — P0 은 contentArea.top(0), P1 은 P0 높이(150,000)만큼 하향.
-        assertThat(parentY[0].y).isEqualTo(0L)
-        assertThat(parentY[1].y).isEqualTo(150_000L)
+        assertThat(parentY[0].y).isEqualTo(Emu(0L))
+        assertThat(parentY[1].y).isEqualTo(Emu(150_000L))
         // 다음 render() 의 verify 가 이 호출들과 섞이지 않도록 기록만 초기화(stub 은 유지).
         clearMocks(tr, answers = false, recordedCalls = true)
 
@@ -368,7 +368,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         assertThat(childParagraphs.single().id).isEqualTo(fixture.p1.id)
         assertThat(childVisibleLines.single()).isEqualTo(1..2)
         // 독립 리터럴 — 자식 첫(유일) entry 는 contentArea.top 그대로(한 줄 하향 오프셋 소멸, AC2).
-        assertThat(childY.single().y).isEqualTo(0L)
+        assertThat(childY.single().y).isEqualTo(Emu(0L))
 
         // AC1 — P1 의 line 집합이 부모·자식 사이 서로소 + 합집합 = 문단 전체.
         val parentP1Lines = parentVisibleLines[1].toSet()
@@ -426,7 +426,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             )
         }
         assertThat(childVisibleLines.single()).isEqualTo(0..2)
-        assertThat(childY.single().y).isEqualTo(0L)
+        assertThat(childY.single().y).isEqualTo(Emu(0L))
     }
 
     /**
@@ -483,8 +483,8 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         }
         assertThat(middleParagraphs.map { it.id }).containsExactly(p1.id, p2.id).inOrder()
         assertThat(middleVisibleLines).containsExactly(1..2, 0..1).inOrder()
-        assertThat(middleY[0].y).isEqualTo(0L) // 중간 자식 첫 entry — contentArea.top
-        assertThat(middleY[1].y).isEqualTo(100_000L) // P1 잔여(line1·2) 높이
+        assertThat(middleY[0].y).isEqualTo(Emu(0L)) // 중간 자식 첫 entry — contentArea.top
+        assertThat(middleY[1].y).isEqualTo(Emu(100_000L)) // P1 잔여(line1·2) 높이
         clearMocks(tr, answers = false, recordedCalls = true)
 
         renderer.render(canvas, result, lastChild, ctx)
@@ -496,7 +496,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             )
         }
         assertThat(lastVisibleLines.single()).isEqualTo(2..2)
-        assertThat(lastY.single().y).isEqualTo(0L)
+        assertThat(lastY.single().y).isEqualTo(Emu(0L))
 
         // AC1 chain 상·하단 — P1: 부모{0} ∪ 중간자식{1,2} = 전체, 서로소.
         val p1Lines = parentVisibleLines[1].toSet() union middleVisibleLines[0].toSet()
@@ -579,7 +579,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
 
         val tr = mockk<TextRenderer>(relaxed = true)
         val renderer = realPageRenderer(fixture.engine, tr)
@@ -588,7 +588,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         verify(exactly = 1) {
             tr.renderParagraph(canvas, any(), any(), any(), capture(childY), any())
         }
-        assertThat(childY.single().y).isEqualTo(0L)
+        assertThat(childY.single().y).isEqualTo(Emu(0L))
     }
 
     /**
@@ -616,7 +616,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
         // 독립 리터럴 — contentArea.top(0) + spaceBefore.
-        assertThat(caret.rect.top).isEqualTo(spaceBefore)
+        assertThat(caret.rect.top).isEqualTo(Emu(spaceBefore))
 
         val tr = mockk<TextRenderer>(relaxed = true)
         val renderer = realPageRenderer(fixture.engine, tr)
@@ -626,7 +626,7 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
             tr.renderParagraph(canvas, any(), any(), any(), capture(childY), any())
         }
         // 독립 리터럴 — caret.rect.top 과 상호 비교하지 않는다 (c-5 규율).
-        assertThat(childY.single().y).isEqualTo(spaceBefore)
+        assertThat(childY.single().y).isEqualTo(Emu(spaceBefore))
     }
 
     /**

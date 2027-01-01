@@ -258,7 +258,7 @@ class EditorEngineImplUndoRedoTest {
         )
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = builder.permanentPageIds.first(),
-            rect = RectEMU(0, 0, 0, 0),
+            rect = RectEMU(Emu(0), Emu(0), Emu(0), Emu(0)),
             baselineOffsetEmu = Emu(0L)
         )
         val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
@@ -468,12 +468,12 @@ class EditorEngineImplUndoRedoTest {
             segmentIndex = 0,
             charOffset = 0
         )
-        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val glyphRect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100), bottom = Emu(100))
         stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
 
         val result = engine.execute(
             builder.document, cursor0, selection0,
-            EditorCommand.SelectTextUnitAt(pageId, PointEMU(0, 0), TextSelectionUnit.Sentence)
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(Emu(0), Emu(0)), TextSelectionUnit.Sentence)
         )
 
         assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence), result.outcome)

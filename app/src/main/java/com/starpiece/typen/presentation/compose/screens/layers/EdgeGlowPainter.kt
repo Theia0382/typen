@@ -30,8 +30,8 @@ import com.starpiece.typen.document.Px
 internal data class EdgeGlowSegment(
     val rect: RectPx,
     val side: PageSide,
-    val from: Float,
-    val to: Float,
+    val from: Px,
+    val to: Px,
     val alpha: Float
 )
 
@@ -138,9 +138,9 @@ internal class EdgeGlowPainter(easing: Easing) {
         var bottom = Float.NEGATIVE_INFINITY
         for (segment in segments) {
             if (scaleLevel(segment.alpha) == 0) continue
-            val lo = minOf(segment.from, segment.to) - radius
-            val hi = maxOf(segment.from, segment.to) + radius
-            val edge = edgeCoordinate(segment)
+            val lo = minOf(segment.from.value, segment.to.value) - radius
+            val hi = maxOf(segment.from.value, segment.to.value) + radius
+            val edge = edgeCoordinate(segment).value
             // 변 방향은 구간 ± 반지름, 변에 수직은 변 ± 반지름(끝 원이 모서리를 돌아 안쪽 좌표로 넘는 몫 포함).
             if (segment.side.isVerticalEdge()) {
                 left = minOf(left, edge - radius); right = maxOf(right, edge + radius)
@@ -161,18 +161,20 @@ internal class EdgeGlowPainter(easing: Easing) {
             val filter = scaleFilter(level)
             bandPaint.colorFilter = filter
             capPaint.colorFilter = filter
-            drawSegment(canvas, segment, radius)
+            drawSegment(canvas, segment, radiusPx)
         }
         canvas.restoreToCount(layer)
     }
 
-    private fun drawSegment(canvas: Canvas, segment: EdgeGlowSegment, radius: Float) {
-        val from = minOf(segment.from, segment.to)
-        val to = maxOf(segment.from, segment.to)
-        val edge = edgeCoordinate(segment)
+    private fun drawSegment(canvas: Canvas, segment: EdgeGlowSegment, radiusPx: Px) {
+        // Canvas 의 그리기 좌표(px) 산식에 바로 쓴다.
+        val radius = radiusPx.value
+        val from = minOf(segment.from.value, segment.to.value)
+        val to = maxOf(segment.from.value, segment.to.value)
+        val edge = edgeCoordinate(segment).value
         val rect = segment.rect
         canvas.save()
-        canvas.clipOutRect(rect.left, rect.top, rect.right, rect.bottom)
+        canvas.clipOutRect(rect.left.value, rect.top.value, rect.right.value, rect.bottom.value)
 
         // 띠 — 변 위 점으로 옮기고 바깥 방향이 +x 가 되게 돌린 뒤 반지름 배율. 단위 좌표에서 x 0..1 이 바깥 방향 거리,
         //   y 는 변 방향 좌표 / 반지름이다(돌림에 따라 부호가 바뀐다).
@@ -206,19 +208,19 @@ internal class EdgeGlowPainter(easing: Easing) {
 
         // 끝 원 — 두 끝점 중심, 반지름 밖은 셰이더가 검정이라 최댓값 합성에 영향이 없다.
         if (segment.side.isVerticalEdge()) {
-            drawCap(canvas, edge, from, radius)
-            drawCap(canvas, edge, to, radius)
+            drawCap(canvas, Px(edge), Px(from), radiusPx)
+            drawCap(canvas, Px(edge), Px(to), radiusPx)
         } else {
-            drawCap(canvas, from, edge, radius)
-            drawCap(canvas, to, edge, radius)
+            drawCap(canvas, Px(from), Px(edge), radiusPx)
+            drawCap(canvas, Px(to), Px(edge), radiusPx)
         }
         canvas.restore()
     }
 
-    private fun drawCap(canvas: Canvas, x: Float, y: Float, radius: Float) {
+    private fun drawCap(canvas: Canvas, x: Px, y: Px, radius: Px) {
         canvas.save()
-        canvas.translate(x, y)
-        canvas.scale(radius, radius)
+        canvas.translate(x.value, y.value)
+        canvas.scale(radius.value, radius.value)
         canvas.drawRect(-1f, -1f, 1f, 1f, capPaint)
         canvas.restore()
     }
@@ -256,7 +258,7 @@ internal class EdgeGlowPainter(easing: Easing) {
         fun scaleLevel(alpha: Float): Int = (alpha.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
 
         /** 선분이 놓인 변의 좌표 — 세로 변은 x, 가로 변은 y. */
-        fun edgeCoordinate(segment: EdgeGlowSegment): Float = when (segment.side) {
+        fun edgeCoordinate(segment: EdgeGlowSegment): Px = when (segment.side) {
             PageSide.LEFT -> segment.rect.left
             PageSide.TOP -> segment.rect.top
             PageSide.RIGHT -> segment.rect.right

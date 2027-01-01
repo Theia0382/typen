@@ -29,5 +29,5 @@ object CropPreviewInputs {
     const val LIGHT_ARGB: Int = 0x33000000
 
     /** dim 입력 — 바깥 사각형 (−2000, −2000)-(4000, 4000) px. */
-    fun dim(): CropDim = CropDim(RectPx(-2000f, -2000f, 4000f, 4000f), STRONG_ARGB, LIGHT_ARGB)
+    fun dim(): CropDim = CropDim(RectPx(Px(-2000f), Px(-2000f), Px(4000f), Px(4000f)), STRONG_ARGB, LIGHT_ARGB)
 }

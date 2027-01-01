@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.RectPx
 import com.starpiece.typen.document.SelectionFragment
 import com.starpiece.typen.core.rendering.PageViewport
@@ -62,9 +63,9 @@ fun ComposingUnderlineLayer(
         segments.forEach { segment ->
             drawLine(
                 color = EditingMarkStyle.COLOR,
-                start = Offset(segment.startX, segment.y),
-                end = Offset(segment.endX, segment.y),
-                strokeWidth = EditingMarkStyle.STROKE_WIDTH_PX
+                start = Offset(segment.startX.value, segment.y.value),
+                end = Offset(segment.endX.value, segment.y.value),
+                strokeWidth = EditingMarkStyle.STROKE_WIDTH_PX.value
             )
         }
     }
@@ -77,7 +78,7 @@ fun ComposingUnderlineLayer(
  * @property endX 선의 오른쪽 끝 x.
  * @property y 선 중심의 y.
  */
-internal data class UnderlineSegment(val startX: Float, val endX: Float, val y: Float)
+internal data class UnderlineSegment(val startX: Px, val endX: Px, val y: Px)
 
 /**
  * 줄 사각형([rects], content px)마다 밑줄 하나를 낸다 — [ComposingUnderlineLayer] 의 선 기하 전부.
@@ -89,9 +90,9 @@ internal data class UnderlineSegment(val startX: Float, val endX: Float, val y: 
  * @param rects 줄 사각형 list (content px).
  * @param strokeWidthPx 선 두께(content px).
  */
-internal fun computeComposingUnderlineSegments(rects: List<RectPx>, strokeWidthPx: Float): List<UnderlineSegment> =
+internal fun computeComposingUnderlineSegments(rects: List<RectPx>, strokeWidthPx: Px): List<UnderlineSegment> =
     rects
-        .filter { it.right > it.left }
+        .filter { it.right.value > it.left.value }
         .map { UnderlineSegment(startX = it.left, endX = it.right, y = it.bottom - strokeWidthPx / 2f) }
 
 /**

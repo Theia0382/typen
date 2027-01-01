@@ -14,6 +14,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.application.autosave.SavingState
 import com.starpiece.typen.application.library.ViewportAnchorController
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.viewport.ViewportAnchor
@@ -121,8 +122,8 @@ class ViewportRestoreHostGuardTest : BaseTest() {
             pageId = document.pages[anchorPageIndex].id,
             pageIndex = anchorPageIndex,
             point = PointEMU(
-                x = 200L * PageNavigationGuardHarness.EMU_PER_PX,
-                y = 450L * PageNavigationGuardHarness.EMU_PER_PX,
+                x = Emu(200L * PageNavigationGuardHarness.EMU_PER_PX),
+                y = Emu(450L * PageNavigationGuardHarness.EMU_PER_PX),
             ),
         )
         runBlocking { store.write(PageNavigationGuardHarness.ITEM_ID, anchor) }
@@ -231,8 +232,8 @@ class ViewportRestoreHostGuardTest : BaseTest() {
             pageId = document.pages[2].id,
             pageIndex = 2,
             point = PointEMU(
-                x = 200L * PageNavigationGuardHarness.EMU_PER_PX,
-                y = 450L * PageNavigationGuardHarness.EMU_PER_PX,
+                x = Emu(200L * PageNavigationGuardHarness.EMU_PER_PX),
+                y = Emu(450L * PageNavigationGuardHarness.EMU_PER_PX),
             ),
         )
         runBlocking { store.write(PageNavigationGuardHarness.ITEM_ID, anchor) }

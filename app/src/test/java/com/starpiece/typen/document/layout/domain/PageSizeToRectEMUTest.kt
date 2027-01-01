@@ -26,14 +26,14 @@ class PageSizeToRectEMUTest {
     fun `A4 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A4.toRectEMU()
 
-        assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 7_560_000L, bottom = 10_692_000L))
+        assertThat(rect).isEqualTo(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(7_560_000L), bottom = Emu(10_692_000L)))
     }
 
     @Test
     fun `A5 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A5.toRectEMU()
 
-        assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 5_328_000L, bottom = 7_560_000L))
+        assertThat(rect).isEqualTo(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(5_328_000L), bottom = Emu(7_560_000L)))
     }
 
     @Test
@@ -44,7 +44,7 @@ class PageSizeToRectEMUTest {
 
         val rect = custom.toRectEMU()
 
-        assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 20_000_000L, bottom = 5_000_000L))
+        assertThat(rect).isEqualTo(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(20_000_000L), bottom = Emu(5_000_000L)))
     }
 
     @Test
@@ -53,7 +53,7 @@ class PageSizeToRectEMUTest {
 
         val rect = wideA4.toRectEMU()
 
-        assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 10_692_000L, bottom = 7_560_000L))
+        assertThat(rect).isEqualTo(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_692_000L), bottom = Emu(7_560_000L)))
     }
 
     /**
@@ -90,9 +90,9 @@ class PageSizeToRectEMUTest {
         val pageBounds = pageSize.toRectEMU()
         val contentArea = layoutEngine.computeContentArea(pageSettings)
 
-        assertThat(contentArea.left).isAtLeast(pageBounds.left)
-        assertThat(contentArea.top).isAtLeast(pageBounds.top)
-        assertThat(contentArea.right).isAtMost(pageBounds.right)
-        assertThat(contentArea.bottom).isAtMost(pageBounds.bottom)
+        assertThat(contentArea.left.value).isAtLeast(pageBounds.left.value)
+        assertThat(contentArea.top.value).isAtLeast(pageBounds.top.value)
+        assertThat(contentArea.right.value).isAtMost(pageBounds.right.value)
+        assertThat(contentArea.bottom.value).isAtMost(pageBounds.bottom.value)
     }
 }

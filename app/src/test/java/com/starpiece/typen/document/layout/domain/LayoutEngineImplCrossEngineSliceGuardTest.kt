@@ -295,7 +295,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
         // pBefore 콘텐츠(0..40,000) 뒤 spaceAfter 간격(40,000..50,000) 안의 탭 — 스냅 후
         // pSnap 의 EMPTY entry.topYInContent 는 50,000 이라 이 탭은 그 간격 안에 있다.
-        val hit = engine.hitTestText(doc, childId, PointEMU(x = contentArea.left, y = contentArea.top + 45_000L))
+        val hit = engine.hitTestText(doc, childId, PointEMU(x = contentArea.left, y = contentArea.top + Emu(45_000L)))
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.paragraphIndex).isEqualTo(0)
@@ -385,7 +385,7 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
         val hit = fixture.engine.hitTestText(
             fixture.document,
             fixture.ephB.id,
-            PointEMU(x = contentArea.left, y = contentArea.top + 20_000L)
+            PointEMU(x = contentArea.left, y = contentArea.top + Emu(20_000L))
         )
 
         assertThat(hit).isNotNull()

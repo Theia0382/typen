@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import com.starpiece.typen.domain.common.input.PointerKind
 import com.starpiece.typen.document.ElementId
@@ -28,12 +30,12 @@ import org.junit.Test
 class ElementTouchOnlyRegressionTest {
 
     private val engine = DefaultGestureEngine()
-    private val downPos = PointPx(40f, 50f)
+    private val downPos = PointPx(Px(40f), Px(50f))
 
     private fun elementHit(): HitTarget.Element = HitTarget.Element(
         elementId = ElementId("el-1"),
         grabbedHandle = null,
-        grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
+        grabBase = GrabBase(PageId("p-1"), PointEMU(Emu(1_000L), Emu(2_000L)))
     )
 
     private fun ctx(fingerAsPen: Boolean = false) = GestureContext(
@@ -41,7 +43,7 @@ class ElementTouchOnlyRegressionTest {
         fingerAsPenEnabled = fingerAsPen,
         shapeAvailable = false,
         hitTarget = elementHit(),
-        touchSlop = 8f
+        touchSlop = Px(8f)
     )
 
     @Test
@@ -94,7 +96,7 @@ class ElementTouchOnlyRegressionTest {
         assertThat(t.newState).isEqualTo(GestureState.SingleTouch(downPos))
 
         // 이어지는 slop 초과 move 에서 element grab 이 비로소 발동(Touch 한정).
-        val far = PointPx(downPos.x + 100f, downPos.y + 100f)
+        val far = PointPx(downPos.x + Px(100f), downPos.y + Px(100f))
         val t2 = engine.process(
             t.newState,
             GestureEvent.PointerMove(far),

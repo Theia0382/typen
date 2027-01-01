@@ -1,5 +1,6 @@
 package com.starpiece.typen.domain.document.body
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.document.MediaFormat
 import com.google.common.truth.Truth.assertThat
@@ -37,7 +38,7 @@ import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
  */
 class MemoryBodyStoreOriginsTest {
 
-    private val strokeBody = StrokeBody(listOf(StrokePoint(0, 0, 0.5f, 0), StrokePoint(10, 10, 0.5f, 8)))
+    private val strokeBody = StrokeBody(listOf(StrokePoint(Emu(0), Emu(0), 0.5f, 0), StrokePoint(Emu(10), Emu(10), 0.5f, 8)))
     private val mediaBody = MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4)))
 
     @Test
@@ -111,7 +112,7 @@ class MemoryBodyStoreOriginsTest {
         val sharedMedia = BodyKey.newMedia(MediaFormat.PNG)
         val stroke = StrokeElement(
             id = ElementId("s1"),
-            bounds = RectEMU(0, 0, 11, 11),
+            bounds = RectEMU(Emu(0), Emu(0), Emu(11), Emu(11)),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0,
@@ -123,8 +124,8 @@ class MemoryBodyStoreOriginsTest {
         val imageB = image("i2", sharedMedia)
         val shape: ShapeElement = ShapeEngineImpl().buildShape(
             type = ShapeType.LINE,
-            startEMU = PointEMU(0, 0),
-            endEMU = PointEMU(100_000, 100_000),
+            startEMU = PointEMU(Emu(0), Emu(0)),
+            endEMU = PointEMU(Emu(100_000), Emu(100_000)),
         )
         val empty = Document.createEmpty()
         val page = empty.pages.first() as PermanentPage
@@ -150,7 +151,7 @@ class MemoryBodyStoreOriginsTest {
 
     private fun image(id: String, key: MediaBodyKey) = ImageElement(
         id = ElementId(id),
-        bounds = RectEMU(0, 0, 100, 100),
+        bounds = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)),
         zOrder = 1,
         body = key,
         mimeType = "image/png",

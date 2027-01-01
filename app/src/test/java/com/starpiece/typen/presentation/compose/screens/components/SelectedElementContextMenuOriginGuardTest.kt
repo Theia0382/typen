@@ -546,10 +546,10 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
     private fun pointShape(centerXEmu: Long, centerYEmu: Long): ShapeElement {
         val half = SHAPE_HALF_WIDTH_EMU
         val bounds = RectEMU(
-            left = centerXEmu - half,
-            top = centerYEmu - half,
-            right = centerXEmu + half,
-            bottom = centerYEmu + half
+            left = Emu(centerXEmu - half),
+            top = Emu(centerYEmu - half),
+            right = Emu(centerXEmu + half),
+            bottom = Emu(centerYEmu + half)
         )
         return ShapeElement(
             id = ElementId.generate(),

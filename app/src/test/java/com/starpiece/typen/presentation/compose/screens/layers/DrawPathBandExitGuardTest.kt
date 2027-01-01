@@ -15,6 +15,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
 import com.starpiece.typen.application.viewmodel.HandwritingViewModel
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.model.Page
@@ -169,15 +170,15 @@ class DrawPathBandExitGuardTest : BaseTest() {
             up()
         }
 
-        verify(exactly = 1) { shapeVm.startDrawing(ownerPage, PointEMU(downEmu, downEmu)) }
+        verify(exactly = 1) { shapeVm.startDrawing(ownerPage, PointEMU(Emu(downEmu), Emu(downEmu))) }
         verify(exactly = 1) { shapeVm.commitShape() }
         verify(exactly = 0) { shapeVm.cancelDrawing() }
 
         // 이탈 프레임은 사라지지 않는다 — owner 사각형 하단(H_A5) 밖 무clamp 점 그대로 캡처에 남는다.
         assertThat(updatePoints).containsExactly(
-            PointEMU(downEmu, inBandEmu),
-            PointEMU(downEmu, exitOwnerUnclampedEmu),
-            PointEMU(downEmu, reentryEmu)
+            PointEMU(Emu(downEmu), Emu(inBandEmu)),
+            PointEMU(Emu(downEmu), Emu(exitOwnerUnclampedEmu)),
+            PointEMU(Emu(downEmu), Emu(reentryEmu))
         ).inOrder()
         assertThat(exitOwnerUnclampedEmu).isGreaterThan(heightA5Emu)
     }
@@ -217,12 +218,12 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.cancelLiveStroke() }
 
         // 이탈 프레임의 owner-local y 는 page 밖(H_A5 밖)이나 절단되지 않고 그대로 누적된다.
-        assertThat(continuedPoints.map { it.y }).containsExactly(
+        assertThat(continuedPoints.map { it.y.value }).containsExactly(
             inBandEmu,
             exitOwnerUnclampedEmu,
             reentryEmu
         ).inOrder()
-        continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
+        continuedPoints.forEach { assertThat(it.x).isEqualTo(Emu(downEmu)) }
         assertThat(exitOwnerUnclampedEmu).isGreaterThan(heightA5Emu)
     }
 
@@ -240,7 +241,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         val eraseY = mutableListOf<Long>()
         every {
-            hwVm.eraseStrokeElementsAt(any(), any(), capture(eraseY), any())
+            hwVm.eraseStrokeElementsAt(any(), any(), Emu(capture(eraseY)), any())
         } returns Unit
         val cursorCenters = mutableListOf<PointEMU>()
         every {
@@ -269,9 +270,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(ownerPage, any(), any()) }
 
         verifyOrder {
-            hwVm.eraseStrokeElementsAt(ownerPage, any(), inBandEmu, any())
+            hwVm.eraseStrokeElementsAt(ownerPage, any(), Emu(inBandEmu), any())
             hwVm.clearEraserCursor()
-            hwVm.eraseStrokeElementsAt(ownerPage, any(), reentryEmu, any())
+            hwVm.eraseStrokeElementsAt(ownerPage, any(), Emu(reentryEmu), any())
         }
     }
 
@@ -303,7 +304,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
             up()
         }
 
-        assertThat(updatePoints).containsExactly(PointEMU(outsideXEmu, inBandEmu))
+        assertThat(updatePoints).containsExactly(PointEMU(Emu(outsideXEmu), Emu(inBandEmu)))
         assertThat(outsideXEmu).isGreaterThan(widthA5Emu)
     }
 
@@ -335,8 +336,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         }
 
         assertThat(continuedPoints).hasSize(1)
-        assertThat(continuedPoints.first().x).isEqualTo(outsideXEmu)
-        assertThat(continuedPoints.first().y).isEqualTo(inBandEmu)
+        assertThat(continuedPoints.first().x).isEqualTo(Emu(outsideXEmu))
+        assertThat(continuedPoints.first().y).isEqualTo(Emu(inBandEmu))
         assertThat(outsideXEmu).isGreaterThan(widthA5Emu)
     }
 
@@ -563,8 +564,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 1) { shapeVm.startDrawing(ownerPage, any()) }
         // owner(page1) 기준 y = 400 × 12,700 − (7,560,000 + 간격 54,000) = −2,534,000 (원점 절삭 순서차 ±1) — 윗변 밖 그대로.
         assertThat(updatePoints).hasSize(1)
-        assertThat(updatePoints.first().x).isEqualTo(downEmu)
-        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-2_534_001L, -2_533_999L))
+        assertThat(updatePoints.first().x).isEqualTo(Emu(downEmu))
+        assertThat(updatePoints.first().y.value).isIn(com.google.common.collect.Range.closed(-2_534_001L, -2_533_999L))
     }
 
     @Test
@@ -596,8 +597,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.cancelLiveStroke() }
 
         assertThat(continuedPoints).hasSize(1)
-        assertThat(continuedPoints.first().x).isEqualTo(downEmu)
-        assertThat(continuedPoints.first().y).isLessThan(0L)
+        assertThat(continuedPoints.first().x).isEqualTo(Emu(downEmu))
+        assertThat(continuedPoints.first().y.value).isLessThan(0L)
     }
 
     // ============================================================
@@ -637,8 +638,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         verify(exactly = 1) { shapeVm.startDrawing(document.pages[1].id, any()) }
         assertThat(updatePoints).hasSize(1)
-        assertThat(updatePoints.first().x).isEqualTo(5_080_000L)
-        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
+        assertThat(updatePoints.first().x).isEqualTo(Emu(5_080_000L))
+        assertThat(updatePoints.first().y.value).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
     }
 
     /**
@@ -672,9 +673,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         verify(exactly = 1) { hwVm.startLiveStroke(document.pages[1].id, any()) }
         assertThat(continuedPoints).hasSize(2)
-        continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
-        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
-        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(5_085_999L, 5_086_001L))
+        continuedPoints.forEach { assertThat(it.x).isEqualTo(Emu(downEmu)) }
+        assertThat(continuedPoints[0].y.value).isIn(com.google.common.collect.Range.closed(7_562_499L, 7_562_501L))
+        assertThat(continuedPoints[1].y.value).isIn(com.google.common.collect.Range.closed(5_085_999L, 5_086_001L))
     }
 
     /**
@@ -692,7 +693,13 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         // 호출 순서 기록 — 문서 밖 프레임에서 지우기 · 커서 갱신 · 커서 숨김이 모두 없어야 한다.
         val events = mutableListOf<String>()
-        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "erase"; Unit }
+        // 지운 중심 y — 값 타입 인자는 answers 에 원시 값으로 온다(match 람다 · 목록 capture 는 ClassCastException).
+        val erasedYs = mutableListOf<Emu>()
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) } answers {
+            events += "erase"
+            erasedYs += Emu(it.invocation.args[2] as Long)
+            Unit
+        }
         every { hwVm.updateEraserCursor(any(), any(), any()) } answers { events += "cursor"; Unit }
         every { hwVm.clearEraserCursor() } answers { events += "clear"; Unit }
 
@@ -713,8 +720,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 2) { hwVm.eraseStrokeElementsAt(ownerPage, any(), any(), any()) }
         // 시작 점(800 px — page1 윗변 7,560,000 + 간격 54,000 = 7,614,000 EMU 기준 2,546,000) · 재진입 점(1000 px —
         //   5,086,000) 두 점만 지운다.
-        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 2_545_999L..2_546_001L }, any()) }
-        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), match { it in 5_085_999L..5_086_001L }, any()) }
+        assertThat(erasedYs).hasSize(2)
+        assertThat(erasedYs.count { it.value in 2_545_999L..2_546_001L }).isEqualTo(1)
+        assertThat(erasedYs.count { it.value in 5_085_999L..5_086_001L }).isEqualTo(1)
         // 첫 프레임은 커서만(판정 전 지우기 미룸) → 문서 밖 프레임에서 판정이 잉크로 나 시작 점 재생 → 재진입 지우기 · 커서.
         //   그 사이(문서 밖 프레임)에 커서를 숨기지 않는다 — 숨김은 up 뒤에만 온다.
         assertThat(events.takeWhile { it != "clear" })
@@ -753,7 +761,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         // 시작 점(300 px — page0 3,810,000 EMU) 하나만 지운다. page1 band 의 점은 지우지 않는다.
         verify(exactly = 1) { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) }
-        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), 3_810_000L, any()) }
+        verify(exactly = 1) { hwVm.eraseStrokeElementsAt(ownerPage, any(), Emu(3_810_000L), any()) }
         // 첫 프레임 커서 → band 밖 프레임에서 판정이 잉크로 나 재생 → 같은 프레임의 band 이탈 숨김.
         assertThat(events.takeWhile { it != "clear" }).containsExactly("cursor", "erase").inOrder()
     }
@@ -796,8 +804,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         verify(exactly = 1) { shapeVm.startDrawing(document.pages[0].id, any()) }
         assertThat(updatePoints).hasSize(1)
-        assertThat(updatePoints.first().x).isEqualTo(5_080_000L)
-        assertThat(updatePoints.first().y).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
+        assertThat(updatePoints.first().x).isEqualTo(Emu(5_080_000L))
+        assertThat(updatePoints.first().y.value).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
     }
 
     /**
@@ -832,13 +840,13 @@ class DrawPathBandExitGuardTest : BaseTest() {
 
         verify(exactly = 1) { hwVm.startLiveStroke(document.pages[0].id, any()) }
         assertThat(continuedPoints).hasSize(2)
-        continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
-        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
-        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(2_539_999L, 2_540_001L))
+        continuedPoints.forEach { assertThat(it.x).isEqualTo(Emu(downEmu)) }
+        assertThat(continuedPoints[0].y.value).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
+        assertThat(continuedPoints[1].y.value).isIn(com.google.common.collect.Range.closed(2_539_999L, 2_540_001L))
     }
 
     /** 배율 1 · offsetY −200 — content y = 화면 y − 200 (첫 페이지 윗변이 노드 y 200). */
-    private val documentShiftedDown = TransformState(offsetY = -200f)
+    private val documentShiftedDown = TransformState(offsetY = Px(-200f))
 
     /**
      * 실 [EditorInputLayer] 를 px 고정 노드에 호스팅하고 [touch] 를 주입해 그리기/지우기 helper

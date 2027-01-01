@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.RectF
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
@@ -93,7 +94,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
 
     /** committed bounds (= crop rect) — pixel (16, 32, 80, 96). */
-    private val bounds = RectEMU(left = 91_440L, top = 182_880L, right = 457_200L, bottom = 548_640L)
+    private val bounds = RectEMU(left = Emu(91_440L), top = Emu(182_880L), right = Emu(457_200L), bottom = Emu(548_640L))
 
     /** 비-항등 transform (scale≠1 + rot≠0). */
     private val transform = ElementTransform(rotation = 30f, scaleX = 1.3f, scaleY = 0.7f)
@@ -274,7 +275,7 @@ class ImageRendererImplCommitNoJumpTest : BaseTest() {
     fun `CNJ-3 — crop null 이면 F==bounds 라 pivot 은 bounds 중심이고 프리뷰와 committed 가 동일`() {
         val renderer = rendererWithBitmap(bitmap())
         // crop=null, bounds=1 inch square → F==bounds, 중심 pixel (80,80).
-        val fullBounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L)
+        val fullBounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L))
         val el = element(crop = null, bounds = fullBounds)
 
         val previewCtm = captureCtm { c -> renderer.renderCropPreview(c, el, mediaContext(), cropChrome, CropPreviewInputs.handleChrome(), CropPreviewInputs.dim(), null) }

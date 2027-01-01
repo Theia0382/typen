@@ -218,7 +218,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
 
         val hitLogger = RecordingLogger()
         val hitEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = hitLogger, pageTranslation = DefaultElementPageTranslation())
-        val hitPoint = PointEMU(x = 1_000L, y = 10_000L)
+        val hitPoint = PointEMU(x = Emu(1_000L), y = Emu(10_000L))
         val startCursor = Cursor(para.id, 0)
         val hitCursor = hitEngine.execute(
             document,
@@ -235,7 +235,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
 
         val missLogger = RecordingLogger()
         val missEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = missLogger, pageTranslation = DefaultElementPageTranslation())
-        val missPoint = PointEMU(x = 500_000L, y = 10_000L)
+        val missPoint = PointEMU(x = Emu(500_000L), y = Emu(10_000L))
         val miss = missEngine.execute(
             document,
             startCursor,

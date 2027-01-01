@@ -166,12 +166,12 @@ private fun FormulaPreview(state: FormulaPanelState, formulaRenderer: FormulaRen
     ) {
         val layout = state.preview ?: return@Box
         val size = previewSize(layout, dpi)
-        val paddingPx = with(density) { padding.toPx() }
+        val paddingPx = Px(with(density) { padding.toPx() })
         Canvas(
             modifier = Modifier
                 .fixedSizePx(
-                    widthPx = ceil(size.widthPx.value + paddingPx * 2).toInt(),
-                    heightPx = ceil((size.ascentPx + size.descentPx).value + paddingPx * 2).toInt(),
+                    widthPx = ceil(size.widthPx.value + paddingPx.value * 2).toInt(),
+                    heightPx = ceil((size.ascentPx + size.descentPx).value + paddingPx.value * 2).toInt(),
                 )
                 .alpha(if (state.previewCurrent) 1f else FormulaPanelMetrics.STALE_PREVIEW_ALPHA)
                 .testTag(FormulaPanelTestTags.PREVIEW_IMAGE),
@@ -192,7 +192,7 @@ internal fun drawFormulaPreview(
     layout: FormulaLayout,
     runColor: Int,
     dpi: Float,
-    paddingPx: Float,
+    paddingPx: Px,
     formulaRenderer: FormulaRenderer,
     bodies: BodyLookup,
 ) {
@@ -200,7 +200,7 @@ internal fun drawFormulaPreview(
         canvas = canvas,
         layout = layout,
         originX = paddingPx,
-        baselineY = paddingPx + previewSize(layout, dpi).ascentPx.value,
+        baselineY = paddingPx + previewSize(layout, dpi).ascentPx,
         runColor = runColor,
         mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = bodies),
     )

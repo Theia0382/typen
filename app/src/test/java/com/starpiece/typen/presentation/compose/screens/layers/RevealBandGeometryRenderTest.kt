@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -96,7 +97,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         flow = TextFlow(listOf(paragraph("Body"))),
         ephemeralPageIds = emptyList()
     )
-    private val pageViewports = listOf(PageViewport(page, PointPx(0f, ownerTopPx)))
+    private val pageViewports = listOf(PageViewport(page, PointPx(Px(0f), Px(ownerTopPx))))
 
     /** 피크 alpha 0x4C(=76) — factor 스케일이 손계산으로 닫히도록 alpha 를 고정한 리터럴. */
     private val peakArgb = 0x4C112233
@@ -167,11 +168,11 @@ class RevealBandGeometryRenderTest : BaseTest() {
         shapeType: ShapeType = ShapeType.ARROW
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1_270_000L, bottom = 1L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_270_000L), bottom = Emu(1L)),
         zOrder = 0,
         shapeType = shapeType,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0L, 0L), PointEMU(1_270_000L, 0L))
+            vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1_270_000L), Emu(0L)))
         ),
         style = ShapeStyle(lineStyle = lineStyle)
     )
@@ -191,7 +192,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S4 Rect band 는 drawRect 로 그려지고 좌표는 손계산 리터럴과 일치`() {
-        val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L))
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -215,7 +216,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S5 factor 가 0 이면 아무것도 그리지 않고, 0 초과면 alpha 가 factor 로 스케일된다`() {
-        val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L))
         val band = RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -233,7 +234,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S5b 획 경로 alpha 도 factor 로 스케일된다`() {
-        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val stroke = strokeAt(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -246,7 +247,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S5c 도형 강조 스타일 사본의 fillStyle alpha 도 factor 로 스케일된다`() {
-        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
+        val shape = rectangleShape(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(200_000L), bottom = Emu(200_000L)))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -277,7 +278,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         )
         val secondPageId = PageId.generate()
         val secondFlow = TextFlow(listOf(paragraph("Second")))
-        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val stroke = strokeAt(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
         val beforeSecond = PermanentPage(
             id = secondPageId, pageSettings = pageSettings(), overlays = listOf(stroke),
             flow = secondFlow, ephemeralPageIds = emptyList()
@@ -305,7 +306,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val ownerSecondTopPx = 700_000f
         val viewports = listOf(
             PageViewport(firstPage, PointPx.ORIGIN),
-            PageViewport(afterSecond, PointPx(0f, ownerSecondTopPx))
+            PageViewport(afterSecond, PointPx(Px(0f), Px(ownerSecondTopPx)))
         )
         val items = buildRevealDrawItems(geometry!!.bands, viewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
 
@@ -329,7 +330,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S1 획 글로우는 미리 펼친 면 경로를 그대로 FILL 로 채운다`() {
         listOf(PenType.PEN, PenType.HIGHLIGHTER, PenType.PRESSURE_PEN).forEach { penType ->
             val stroke = strokeAt(
-                RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+                RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)),
                 penType = penType,
                 baseWidth = 2f
             )
@@ -353,7 +354,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S2 RECTANGLE 도형은 shapeRenderer 위임으로 강조 스타일 사본이 그려진다`() {
         val shape = rectangleShape(
-            RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L),
+            RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(200_000L), bottom = Emu(200_000L)),
             lineStyle = LineStyle(width = Pt(2f), dashPattern = LineDash.DASH)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
@@ -392,7 +393,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S3 회전 이미지는 회전 사각형 quad 로 drawPath 된다`() {
         val image = imageAt(
-            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            RectEMU(left = Emu(1_000_000L), top = Emu(2_000_000L), right = Emu(3_000_000L), bottom = Emu(5_000_000L)),
             transform = ElementTransform(rotation = 90f)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
@@ -419,7 +420,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S3b 회전 이미지 quad 꼭짓점은 회전이 적용된 둘레 순서 리터럴`() {
         val image = imageAt(
-            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            RectEMU(left = Emu(1_000_000L), top = Emu(2_000_000L), right = Emu(3_000_000L), bottom = Emu(5_000_000L)),
             transform = ElementTransform(rotation = 90f)
         )
 
@@ -428,15 +429,15 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(shape).isInstanceOf(RevealBandShape.Quad::class.java)
         val corners = (shape as RevealBandShape.Quad).corners
         val expected = listOf(
-            PointEMU(3_500_000L, 2_500_000L), // topLeft 회전 결과
-            PointEMU(3_500_000L, 4_500_000L), // topRight 회전 결과
-            PointEMU(500_000L, 4_500_000L),   // bottomRight 회전 결과
-            PointEMU(500_000L, 2_500_000L)    // bottomLeft 회전 결과
+            PointEMU(Emu(3_500_000L), Emu(2_500_000L)), // topLeft 회전 결과
+            PointEMU(Emu(3_500_000L), Emu(4_500_000L)), // topRight 회전 결과
+            PointEMU(Emu(500_000L), Emu(4_500_000L)),   // bottomRight 회전 결과
+            PointEMU(Emu(500_000L), Emu(2_500_000L))    // bottomLeft 회전 결과
         )
         assertThat(corners).hasSize(expected.size)
         expected.zip(corners).forEach { (e, a) ->
-            assertThat(abs(a.x - e.x)).isAtMost(1L)
-            assertThat(abs(a.y - e.y)).isAtMost(1L)
+            assertThat(abs((a.x - e.x).value)).isAtMost(1L)
+            assertThat(abs((a.y - e.y).value)).isAtMost(1L)
         }
     }
 
@@ -446,7 +447,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S6b POLYGON 최소 꼭짓점 미달 도형은 표시 rect 사각형으로 폴백한다`() {
-        val bounds = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L))
         val shape = rectangleShape(bounds, shapeType = ShapeType.POLYGON)
         // vertexCount=2 < ShapeType.POLYGON.minVertices(3) — validate() 가 false, 분류가 Rect 로 폴백.
         assertThat(shape.geometry.validate(shape.shapeType)).isFalse()
@@ -464,7 +465,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     @Test
     fun `L-S6c ERASER 획은 path 산출이 없어 표시 rect 사각형으로 폴백한다`() {
-        val bounds = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L))
         val stroke = strokeAt(bounds, penType = PenType.ERASER)
 
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
@@ -568,12 +569,12 @@ class RevealBandGeometryRenderTest : BaseTest() {
         // bounds (0, 2_000_000)-(2_000_000, 5_000_000) 을 90° 회전 — 표시 x 범위는
         // center 1_000_000 ± 반높이 1_500_000 = −500_000 .. 2_500_000 (손계산).
         val image = imageAt(
-            RectEMU(left = 0L, top = 2_000_000L, right = 2_000_000L, bottom = 5_000_000L),
+            RectEMU(left = Emu(0L), top = Emu(2_000_000L), right = Emu(2_000_000L), bottom = Emu(5_000_000L)),
             transform = ElementTransform(rotation = 90f)
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
         // 판별 전제 — 분류된 quad 에 음수 page-local 꼭짓점이 실제로 있다.
-        assertThat((band.shapes.single() as RevealBandShape.Quad).corners.minOf { it.x }).isLessThan(0L)
+        assertThat((band.shapes.single() as RevealBandShape.Quad).corners.minOf { it.x.value }).isLessThan(0L)
 
         val items = buildRevealDrawItems(listOf(band), pageViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
         // 손계산: 최소 x 꼭짓점 −500_000 EMU → dpi 72 에서 −500_000 / 12,700 = −39.37008 px(float32 실값).
@@ -592,7 +593,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S8b page 왼쪽 밖으로 이동한 도형은 음수 이동 그대로 렌더러에 위임된다`() {
         val shape = rectangleShape(
-            RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L),
+            RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L)),
             transform = ElementTransform(offsetX = Emu(-254_000L))
         )
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
@@ -620,14 +621,14 @@ class RevealBandGeometryRenderTest : BaseTest() {
      */
     @Test
     fun `L-S9 page 원점 x·y 는 사각형 네 변과 획·quad·도형 translate 양축에 실린다`() {
-        val originViewports = listOf(PageViewport(page, PointPx(37f, 500f)))
-        val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
-        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val originViewports = listOf(PageViewport(page, PointPx(Px(37f), Px(500f))))
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(127_000L), bottom = Emu(254_000L))
+        val stroke = strokeAt(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
         val image = imageAt(
-            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            RectEMU(left = Emu(1_000_000L), top = Emu(2_000_000L), right = Emu(3_000_000L), bottom = Emu(5_000_000L)),
             transform = ElementTransform(rotation = 90f)
         )
-        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
+        val shape = rectangleShape(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(200_000L), bottom = Emu(200_000L)))
         val band = RevealHighlightBand(
             pageId,
             listOf(RevealBandShape.Rect(rect)) + revealBandShapes(listOf(stroke, image, shape))
@@ -651,8 +652,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
      */
     @Test
     fun `L-S10 획 글로우는 페이지 원점과 획 원점을 더한 자리로 옮겨 그린다`() {
-        val originViewports = listOf(PageViewport(page, PointPx(37f, 500f)))
-        val stroke = strokeAt(RectEMU(left = 127_000L, top = 254_000L, right = 227_000L, bottom = 354_000L))
+        val originViewports = listOf(PageViewport(page, PointPx(Px(37f), Px(500f))))
+        val stroke = strokeAt(RectEMU(left = Emu(127_000L), top = Emu(254_000L), right = Emu(227_000L), bottom = Emu(354_000L)))
         val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
         val items = buildRevealDrawItems(listOf(band), originViewports, dpi, bodies = TestBodies.store, glowCache = RevealGlowPathCache())
         val glow = items.single() as RevealDrawItem.GlowItem

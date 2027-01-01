@@ -3,6 +3,7 @@ package com.starpiece.typen.presentation.compose.screens.input
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.element.LassoOutcome
 import com.starpiece.typen.application.viewmodel.element.LassoSelectionController
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.core.rendering.PageLocalHit
@@ -40,7 +41,7 @@ class LassoInputHandlerTest : BaseTest() {
         drawDown(fromY = 300f, toY = 400f)
 
         // y 300 · 400 px × 5,715.
-        assertThat(selected.last().map { it.y }).containsExactly(1_714_500L, 2_286_000L).inOrder()
+        assertThat(selected.last().map { it.y.value }).containsExactly(1_714_500L, 2_286_000L).inOrder()
     }
 
     @Test
@@ -53,7 +54,7 @@ class LassoInputHandlerTest : BaseTest() {
     }
 
     private fun drawDown(fromY: Float, toY: Float) {
-        handler.start(PageLocalHit(pageId, PointEMU(1_143_000L, (fromY * 5_715f).toLong())), drawingSample(200f, fromY), undecided = false)
+        handler.start(PageLocalHit(pageId, PointEMU(Emu(1_143_000L), Emu((fromY * 5_715f).toLong()))), drawingSample(200f, fromY), undecided = false)
         handler.move(drawingSample(200f, toY))
         handler.release(drawingSample(200f, toY), verdict = null)
     }

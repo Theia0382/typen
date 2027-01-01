@@ -123,8 +123,8 @@ class StrokePathGenerator(
      * @property halfWidth 해당 포인트에서의 반폭 (픽셀 단위)
      */
     private data class PixelPointWithWidth(
-        val x: Float,
-        val y: Float,
+        val x: Px,
+        val y: Px,
         val halfWidth: Px
     )
 
@@ -202,8 +202,8 @@ class StrokePathGenerator(
 
         if (filteredPoints.size == 1 || isSpatiallyTrivial(filteredPoints, maxHalfWidth)) {
             // 단일 포인트이거나 이동 거리가 무의미한 "정지 스트로크" → 원으로 렌더링
-            val centerX = filteredPoints.map { it.x }.average().toFloat()
-            val centerY = filteredPoints.map { it.y }.average().toFloat()
+            val centerX = filteredPoints.map { it.x.value }.average().toFloat()
+            val centerY = filteredPoints.map { it.y.value }.average().toFloat()
             path.addCircle(centerX, centerY, maxHalfWidth.value, Path.Direction.CW)
             return
         }
@@ -243,21 +243,21 @@ class StrokePathGenerator(
 
         // 1포인트: 점 (moveTo만)
         if (filteredPoints.size == 1) {
-            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
+            path.moveTo(filteredPoints[0].x.value, filteredPoints[0].y.value)
             return
         }
 
         // 2포인트: 직선
         if (filteredPoints.size == 2) {
-            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
-            path.lineTo(filteredPoints[1].x, filteredPoints[1].y)
+            path.moveTo(filteredPoints[0].x.value, filteredPoints[0].y.value)
+            path.lineTo(filteredPoints[1].x.value, filteredPoints[1].y.value)
             return
         }
 
         // 3+ 포인트: Catmull-Rom 스플라인
         val centerPoints = ArrayList<PointF>(filteredPoints.size)
         for (fp in filteredPoints) {
-            centerPoints.add(PointF(fp.x, fp.y))
+            centerPoints.add(PointF(fp.x.value, fp.y.value))
         }
 
         path.moveTo(centerPoints[0].x, centerPoints[0].y)
@@ -294,8 +294,8 @@ class StrokePathGenerator(
      * 점 열을 Pixel 좌표 + halfWidth로 변환
      *
      * 변환 체인:
-     * - 위치: [StrokePointSource.xEmu] / [StrokePointSource.yEmu] (page-local 절대 EMU, Long — 원점 덧셈은 점 열 안에서
-     *   `Long` 으로 끝난다) -> [Emu.toPx] -> Float (Pixel)
+     * - 위치: [StrokePointSource.xEmu] / [StrokePointSource.yEmu] (page-local 절대 EMU — 원점 덧셈은 점 열 안에서 정수 EMU 로
+     *   끝난다) -> [Emu.toPx] -> [Px]
      * - 굵기: [com.starpiece.typen.document.BrushProfile.calculateWidth]`(baseWidth, pressure)` -> [Pt]
      *         -> [Pt.toPx]`(dpi)` -> [Px] -> `/2` -> halfWidth ([Px])
      *
@@ -312,9 +312,9 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (i in 0 until points.size) {
-            // 절대 EMU (Long) → `Emu(…).toPx(dpi)`: Float widening SSoT 직접 호출.
-            val px = Emu(points.xEmu(i)).toPx(dpi).value
-            val py = Emu(points.yEmu(i)).toPx(dpi).value
+            // 절대 EMU → [Emu.toPx] 직접 호출.
+            val px = points.xEmu(i).toPx(dpi)
+            val py = points.yEmu(i).toPx(dpi)
             val widthPt = profile.calculateWidth(baseWidth, points.pressure(i))
             val widthPx = widthPt.toPx(dpi)
             result.add(PixelPointWithWidth(px, py, widthPx / 2f))
@@ -351,8 +351,8 @@ class StrokePathGenerator(
         for (i in 1 until points.size) {
             val prev = result.last()
             val curr = points[i]
-            val dx = curr.x - prev.x
-            val dy = curr.y - prev.y
+            val dx = curr.x.value - prev.x.value
+            val dy = curr.y.value - prev.y.value
             val distSq = dx * dx + dy * dy
 
             // 동적 최소 거리: halfWidth에 비례
@@ -393,10 +393,10 @@ class StrokePathGenerator(
         var maxY = -Float.MAX_VALUE
 
         for (p in points) {
-            if (p.x < minX) minX = p.x
-            if (p.y < minY) minY = p.y
-            if (p.x > maxX) maxX = p.x
-            if (p.y > maxY) maxY = p.y
+            if (p.x.value < minX) minX = p.x.value
+            if (p.y.value < minY) minY = p.y.value
+            if (p.x.value > maxX) maxX = p.x.value
+            if (p.y.value > maxY) maxY = p.y.value
         }
 
         val dx = maxX - minX
@@ -444,18 +444,18 @@ class StrokePathGenerator(
             when {
                 i == 0 -> {
                     // 시작점: 전방 차분
-                    tx = points[1].x - points[0].x
-                    ty = points[1].y - points[0].y
+                    tx = points[1].x.value - points[0].x.value
+                    ty = points[1].y.value - points[0].y.value
                 }
                 i == n - 1 -> {
                     // 끝점: 후방 차분
-                    tx = points[n - 1].x - points[n - 2].x
-                    ty = points[n - 1].y - points[n - 2].y
+                    tx = points[n - 1].x.value - points[n - 2].x.value
+                    ty = points[n - 1].y.value - points[n - 2].y.value
                 }
                 else -> {
                     // 내부 포인트: 중앙 차분
-                    tx = points[i + 1].x - points[i - 1].x
-                    ty = points[i + 1].y - points[i - 1].y
+                    tx = points[i + 1].x.value - points[i - 1].x.value
+                    ty = points[i + 1].y.value - points[i - 1].y.value
                 }
             }
 
@@ -508,12 +508,12 @@ class StrokePathGenerator(
             val hw = p.halfWidth.value
 
             left.add(PointF(
-                p.x + normal.x * hw,
-                p.y + normal.y * hw
+                p.x.value + normal.x * hw,
+                p.y.value + normal.y * hw
             ))
             right.add(PointF(
-                p.x - normal.x * hw,
-                p.y - normal.y * hw
+                p.x.value - normal.x * hw,
+                p.y.value - normal.y * hw
             ))
         }
 

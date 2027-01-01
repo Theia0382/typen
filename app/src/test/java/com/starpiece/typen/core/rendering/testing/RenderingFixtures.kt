@@ -113,10 +113,10 @@ object RenderingFixtures {
      * - contentArea = (1_440_000, 1_440_000, 6_120_000, 9_252_000) EMU
      */
     val A4_CONTENT_AREA: RectEMU = RectEMU(
-        left = 1_440_000,
-        top = 1_440_000,
-        right = 7_560_000 - 1_440_000,
-        bottom = 10_692_000 - 1_440_000
+        left = Emu(1_440_000),
+        top = Emu(1_440_000),
+        right = Emu((7_560_000 - 1_440_000).toLong()),
+        bottom = Emu((10_692_000 - 1_440_000).toLong())
     )
 
     // ============================================================
@@ -267,7 +267,7 @@ object RenderingFixtures {
      */
     fun buildStrokeOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): StrokeElement = testStroke(
         id = ElementId.generate(),
         bounds = bounds,
@@ -289,7 +289,7 @@ object RenderingFixtures {
      */
     fun buildShapeOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
         bounds = bounds,
@@ -312,7 +312,7 @@ object RenderingFixtures {
      */
     fun buildImageOverlay(
         zOrder: Int = 0,
-        bounds: RectEMU = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000)
+        bounds: RectEMU = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000))
     ): ImageElement = testImage(
         id = ElementId.generate(),
         bounds = bounds,

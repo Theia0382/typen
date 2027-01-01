@@ -1,6 +1,6 @@
 package com.starpiece.typen.viewport
 
-import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 
 /**
@@ -24,7 +24,7 @@ import com.starpiece.typen.document.RectEMU
  * 사용 예:
  * ```kotlin
  * // Domain Layer (변환 없음)
- * val pxRect = RectPx(left = 0f, top = 0f, right = 160f, bottom = 80f)
+ * val pxRect = RectPx(left = Px(0f), top = Px(0f), right = Px(160f), bottom = Px(80f))
  *
  * // core/rendering 을 쓰는 코드 (extension import 후 변환)
  * val androidRect: RectF = pxRect.toAndroidRectF()
@@ -36,16 +36,16 @@ import com.starpiece.typen.document.RectEMU
  * @property bottom 아래쪽 Y 좌표 (픽셀)
  */
 data class RectPx(
-    val left: Float,
-    val top: Float,
-    val right: Float,
-    val bottom: Float
+    val left: Px,
+    val top: Px,
+    val right: Px,
+    val bottom: Px
 ) {
     companion object {
         /**
          * 빈 사각형
          */
-        val EMPTY = RectPx(0f, 0f, 0f, 0f)
+        val EMPTY = RectPx(Px(0f), Px(0f), Px(0f), Px(0f))
 
         /**
          * page-local EMU 사각형을 content px 사각형으로 놓는다 — 네 변을 각각 [PointPx.fromPageLocal] 와 같은
@@ -61,10 +61,10 @@ data class RectPx(
          */
         fun fromPageLocal(rect: RectEMU, pageOrigin: PointPx, dpi: Float): RectPx =
             RectPx(
-                Emu(rect.left).toPx(dpi).value + pageOrigin.x,
-                Emu(rect.top).toPx(dpi).value + pageOrigin.y,
-                Emu(rect.right).toPx(dpi).value + pageOrigin.x,
-                Emu(rect.bottom).toPx(dpi).value + pageOrigin.y
+                rect.left.toPx(dpi) + pageOrigin.x,
+                rect.top.toPx(dpi) + pageOrigin.y,
+                rect.right.toPx(dpi) + pageOrigin.x,
+                rect.bottom.toPx(dpi) + pageOrigin.y
             )
 
     }
@@ -72,25 +72,25 @@ data class RectPx(
     /**
      * 너비
      */
-    val width: Float
+    val width: Px
         get() = right - left
 
     /**
      * 높이
      */
-    val height: Float
+    val height: Px
         get() = bottom - top
 
     /**
      * 중심점 X 좌표
      */
-    val centerX: Float
+    val centerX: Px
         get() = (left + right) / 2f
 
     /**
      * 중심점 Y 좌표
      */
-    val centerY: Float
+    val centerY: Px
         get() = (top + bottom) / 2f
 
     /**
@@ -104,7 +104,7 @@ data class RectPx(
      *
      * @return 너비 또는 높이가 0 이하이면 true
      */
-    fun isEmpty(): Boolean = width <= 0f || height <= 0f
+    fun isEmpty(): Boolean = width.value <= 0f || height.value <= 0f
 
     // contains(Float,Float) / contains(PointPx) 폐기
     //   - 호출처 0 (dead method)
@@ -117,7 +117,7 @@ data class RectPx(
      * @param dy Y 방향 이동량
      * @return 이동된 사각형
      */
-    fun offset(dx: Float, dy: Float): RectPx {
+    fun offset(dx: Px, dy: Px): RectPx {
         return RectPx(
             left + dx,
             top + dy,
@@ -133,7 +133,7 @@ data class RectPx(
      * @param dy 상하 확장량 (양수면 확장, 음수면 축소)
      * @return 확장/축소된 사각형
      */
-    fun inset(dx: Float, dy: Float): RectPx {
+    fun inset(dx: Px, dy: Px): RectPx {
         return RectPx(
             left + dx,
             top + dy,

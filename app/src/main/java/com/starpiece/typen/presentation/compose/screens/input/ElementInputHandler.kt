@@ -129,13 +129,13 @@ internal class ElementDrag(
         when {
             grabbedHandle == HandlePosition.ROTATION -> rotateTo(curHit, rotationSnap)
             grabbedHandle != null && grabbedHandle.isCropHandle() -> controller.crop(grabbedHandle, grabHit, curHit)
-            grabbedHandle != null -> controller.resize(grabbedHandle, Emu(curHit.x - grabHit.x), Emu(curHit.y - grabHit.y))
+            grabbedHandle != null -> controller.resize(grabbedHandle, curHit.x - grabHit.x, curHit.y - grabHit.y)
             controller.mode.value == ElementTransformMode.CROPPING -> controller.translateCrop(grabHit, curHit)
             else -> {
-                controller.move(Emu(curHit.x - previousHit.x), Emu(curHit.y - previousHit.y))
+                controller.move(curHit.x - previousHit.x, curHit.y - previousHit.y)
                 // 이동과 같은 프레임 안에서 옮긴다 — 다음 그리기는 옮겨진 소유 페이지로 그린다. 확정은 놓을 때다.
                 band.switchedTo(curHit, controller.ephemeralOwnerPageId.value)?.let { (newOwner, delta) ->
-                    controller.rebaseOwner(newOwner, Emu(delta.x), Emu(delta.y))
+                    controller.rebaseOwner(newOwner, delta.x, delta.y)
                 }
             }
         }
@@ -152,8 +152,8 @@ internal class ElementDrag(
 
     private fun rotateTo(curHit: PointEMU, rotationSnap: Boolean) {
         val center = rotationCenter ?: return
-        val grabAngle = atan2((grabHit.y - center.y).toDouble(), (grabHit.x - center.x).toDouble())
-        val curAngle = atan2((curHit.y - center.y).toDouble(), (curHit.x - center.x).toDouble())
+        val grabAngle = atan2((grabHit.y - center.y).value.toDouble(), (grabHit.x - center.x).value.toDouble())
+        val curAngle = atan2((curHit.y - center.y).value.toDouble(), (curHit.x - center.x).value.toDouble())
         val sweepDeg = Math.toDegrees(curAngle - grabAngle)
         val rotation = controller.rotate(sweepDeg, rotationSnap)
         if (BuildConfig.DEBUG) {
@@ -162,7 +162,7 @@ internal class ElementDrag(
                 AndroidLogger.debug(
                     INPUT_LOG_TAG,
                     "CropRectRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation " +
-                        "cropW=${bounds?.width} cropH=${bounds?.height}"
+                        "cropW=${bounds?.let { it.width.value }} cropH=${bounds?.let { it.height.value }}"
                 )
             } else {
                 AndroidLogger.debug(INPUT_LOG_TAG, "ElementRotate sweep=$sweepDeg snap=$rotationSnap rotation=$rotation")

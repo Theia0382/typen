@@ -133,11 +133,11 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
     /** owner=두 번째 page 의 원점([ownerP2LeftPx], [ownerP2TopPx]) — ephemeral 레이어·committed 경로가
      *  각자 독립으로 대조하는 단일 리터럴(DRY, 상호 비교는 하지 않는다). */
-    private val ownerP2OriginPx = PointPx(ownerP2LeftPx, ownerP2TopPx)
+    private val ownerP2OriginPx = PointPx(Px(ownerP2LeftPx), Px(ownerP2TopPx))
 
     /** liveShape 프리뷰 전용 판별 원점 — 선택 도형 항([ownerP2OriginPx])과 X·Y 모두 다른 값이라
      *  두 항 혼동(liveShape 블록이 선택 도형 항을 잘못 참조)을 판별한다. */
-    private val liveShapeOriginPx = PointPx(12.5f, 37.5f)
+    private val liveShapeOriginPx = PointPx(Px(12.5f), Px(37.5f))
 
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi, bodies = TestBodies.store)
 
@@ -240,7 +240,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
         verifyOrder {
             canvas.save()
-            canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
+            canvas.translate(liveShapeOriginPx.x.value, liveShapeOriginPx.y.value)
             shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
             canvas.restore()
         }
@@ -261,7 +261,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         // 비-0 리터럴(X·Y 모두) — 퇴화값 `0f` 였다면 "선택 블록이 0f 를 하드코딩" 하는 퇴화 방향이
         //   GREEN 으로 통과한다. liveShape 항([liveShapeOriginPx]) 과도 X·Y 모두 명백히 다른
         //   값이라 두 항 혼동도 함께 판별한다.
-        val selectedOriginPx = PointPx(64f, 37.5f)
+        val selectedOriginPx = PointPx(Px(64f), Px(37.5f))
 
         drawShapeLayerContent(
             canvas = canvas,
@@ -277,13 +277,13 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
         // liveShape 블록은 liveShapeOwnerPageOriginContentPx(liveShapeOriginPx)만 소비.
         verifyOrder {
-            canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
+            canvas.translate(liveShapeOriginPx.x.value, liveShapeOriginPx.y.value)
             shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style, mediaContext)
         }
         // 선택 블록은 ownerPageOriginContentPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
-            canvas.translate(selectedOriginPx.x, selectedOriginPx.y)
+            canvas.translate(selectedOriginPx.x.value, selectedOriginPx.y.value)
             shapeRenderer.renderHandles(canvas, selected, handleChrome, mediaContext)
         }
     }
@@ -381,7 +381,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val reusablePaint = android.graphics.Paint()
         val cursor = EraserCursorState(
             ownerPageId = PageId.generate(),
-            center = PointEMU(500_000L, 300_000L),
+            center = PointEMU(Emu(500_000L), Emu(300_000L)),
             radiusEmu = Emu(101_600L)
         )
         val expectedCenterX = 282.76465f
@@ -476,7 +476,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val imageRenderer = mockk<ImageRenderer>(relaxed = true)
         val image = imageAt(0, 0, 1000, 1000)
-        val origin = PointPx(100f, 1200f)
+        val origin = PointPx(Px(100f), Px(1200f))
         val dim = slot<CropDim>()
 
         drawImageLayerContent(
@@ -489,14 +489,14 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             cropPreviewActive = true,
             handleChrome = handleChrome,
             cropChrome = cropChrome,
-            cropDim = CropDimContent(RectPx(-500f, 300f, 2500f, 4000f), strongArgb = 0x7F000000, lightArgb = 0x33000000),
+            cropDim = CropDimContent(RectPx(Px(-500f), Px(300f), Px(2500f), Px(4000f)), strongArgb = 0x7F000000, lightArgb = 0x33000000),
             cropRotationDrag = null
         )
 
         verify(exactly = 1) {
             imageRenderer.renderCropPreview(canvas, image, mediaContext, cropChrome, handleChrome, capture(dim), null)
         }
-        assertThat(dim.captured.outerPx).isEqualTo(RectPx(-600f, -900f, 2400f, 2800f))
+        assertThat(dim.captured.outerPx).isEqualTo(RectPx(Px(-600f), Px(-900f), Px(2400f), Px(2800f)))
         assertThat(dim.captured.strongArgb).isEqualTo(0x7F000000)
         assertThat(dim.captured.lightArgb).isEqualTo(0x33000000)
     }
@@ -555,20 +555,20 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val xSlot = slot<Float>()
         val ySlot = slot<Float>()
         verify { canvas.translate(capture(xSlot), capture(ySlot)) }
-        assertThat(xSlot.captured).isEqualTo(ownerP2OriginPx.x)
-        assertThat(ySlot.captured).isEqualTo(ownerP2OriginPx.y)
+        assertThat(xSlot.captured).isEqualTo(ownerP2OriginPx.x.value)
+        assertThat(ySlot.captured).isEqualTo(ownerP2OriginPx.y.value)
     }
 
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -579,8 +579,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     private fun liveShapeAt(ownerPageId: PageId): LiveShapeState =
         LiveShapeState(
             shapeType = ShapeType.RECTANGLE,
-            start = PointEMU(0L, 0L),
-            end = PointEMU(1000L, 1000L),
+            start = PointEMU(Emu(0L), Emu(0L)),
+            end = PointEMU(Emu(1000L), Emu(1000L)),
             style = ShapeStyle.DEFAULT,
             ownerPageId = ownerPageId
         )
@@ -590,15 +590,15 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         LiveStrokeState(
             ownerPageId = ownerPageId,
             points = listOf(
-                StrokePoint(x = 0L, y = 0L, pressure = 1.0f),
-                StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f)
+                StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 1.0f),
+                StrokePoint(x = Emu(1000L), y = Emu(1000L), pressure = 1.0f)
             )
         )
 
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-test.png"),
             mimeType = "image/png",

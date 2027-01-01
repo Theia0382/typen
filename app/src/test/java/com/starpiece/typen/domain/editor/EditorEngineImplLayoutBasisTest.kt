@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -30,7 +31,7 @@ class EditorEngineImplLayoutBasisTest {
     private val paragraphId: ParagraphId = built.paragraphIds[0]
     private val basisDocument: Document = built.document
     private val currentDocument = Document(id = basisDocument.id, pages = basisDocument.pages, metadata = basisDocument.metadata)
-    private val point = PointEMU(50, 50)
+    private val point = PointEMU(Emu(50), Emu(50))
     private val start = Cursor(paragraphId, 0)
 
     private val layoutEngine: LayoutEngine = object : LayoutEngine by StubLayoutEngine() {
@@ -50,7 +51,7 @@ class EditorEngineImplLayoutBasisTest {
             endParagraphId: ParagraphId,
             endCharOffset: Int
         ): List<SelectionFragment> =
-            if (document === basisDocument) listOf(SelectionFragment(pageId, listOf(RectEMU(0, 0, 100, 100)))) else emptyList()
+            if (document === basisDocument) listOf(SelectionFragment(pageId, listOf(RectEMU(Emu(0), Emu(0), Emu(100), Emu(100))))) else emptyList()
     }
 
     private val engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = DefaultUndoStack(), pageTranslation = DefaultElementPageTranslation())

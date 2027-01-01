@@ -449,7 +449,7 @@ class LayoutEngineImplVerticalNeighborTest {
             fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
         )!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
     }
 
     // ==================== AC7 이음매 정합 보정 — 후보 표시 페이지 재확인 + 귀속 구간 보정 (D8=B) ====================
@@ -477,7 +477,7 @@ class LayoutEngineImplVerticalNeighborTest {
                 fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
             )!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
-            assertThat(caret.rect.top).isEqualTo(0L)
+            assertThat(caret.rect.top).isEqualTo(Emu(0L))
         }
 
         // 무보정 경계 — 역매핑 자체가 이미 lastChild 의 raw 구간 [7, MAX) 안이면 보정이
@@ -518,7 +518,7 @@ class LayoutEngineImplVerticalNeighborTest {
             fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
         )!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
     }
 
     /**
@@ -577,7 +577,7 @@ class LayoutEngineImplVerticalNeighborTest {
                 fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
             )!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
-            assertThat(caret.rect.top).isEqualTo(0L)
+            assertThat(caret.rect.top).isEqualTo(Emu(0L))
         }
     }
 

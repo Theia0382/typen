@@ -3,6 +3,7 @@ package com.starpiece.typen.core.rendering
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -54,20 +55,20 @@ class ViewportPivotTest : BaseTest() {
         val pivot = ViewportPivot.center(viewportSize)
 
         for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f, 4.0f)) {
-            val spec = TransformState(scale = scale, offsetX = -7.52f, offsetY = 890.01f)
+            val spec = TransformState(scale = scale, offsetX = Px(-7.52f), offsetY = Px(890.01f))
                 .graphicsLayerSpec(
-                    viewportWidthPx = viewportSize.width.toFloat(),
-                    viewportHeightPx = viewportSize.height.toFloat(),
-                    cumulativeContentWidthPx = 2314.96f,
-                    cumulativeContentHeightPx = 3274.02f,
-                    maxNodeExtentPx = 1_000_000f // 이 치수보다 넉넉한 상한
+                    viewportWidthPx = Px(viewportSize.width.toFloat()),
+                    viewportHeightPx = Px(viewportSize.height.toFloat()),
+                    cumulativeContentWidthPx = Px(2314.96f),
+                    cumulativeContentHeightPx = Px(3274.02f),
+                    maxNodeExtentPx = Px(1_000_000f) // 이 치수보다 넉넉한 상한
                 )
             // graphicsLayerSpec originScreen == ViewportPivot.center (forward/pivot SSoT 동치).
-            assertThat(spec.originScreenX).isEqualTo(pivot.x)
-            assertThat(spec.originScreenY).isEqualTo(pivot.y)
+            assertThat(spec.originScreenX).isEqualTo(Px(pivot.x))
+            assertThat(spec.originScreenY).isEqualTo(Px(pivot.y))
             // 독립 리터럴 봉인 — viewport 2330x1494 → (1165, 747), scale 무관.
-            assertThat(spec.originScreenX).isEqualTo(1165f)
-            assertThat(spec.originScreenY).isEqualTo(747f)
+            assertThat(spec.originScreenX).isEqualTo(Px(1165f))
+            assertThat(spec.originScreenY).isEqualTo(Px(747f))
         }
     }
 }

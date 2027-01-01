@@ -2,6 +2,7 @@ package com.starpiece.typen.application.viewmodel
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.model.Document
@@ -73,8 +74,8 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
     @Test
     fun `취소는 완결 횟수를 늘리지 않는다`() = runTest {
-        shapeViewModel.startDrawing(ownerPageId, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(ownerPageId, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
 
         shapeViewModel.cancelDrawing()
 
@@ -85,8 +86,8 @@ class ShapeDrawingCompletionTest : BaseTest() {
     @Test
     fun `확정은 완결 횟수를 1 늘린다`() = runTest {
         every { shapeEngine.buildShape(any(), any(), any(), any()) } returns shapeFixture()
-        shapeViewModel.startDrawing(ownerPageId, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(ownerPageId, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
 
         shapeViewModel.commitShape()
 
@@ -97,7 +98,7 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
     @Test
     fun `너무 작아 버린 그리기도 완결이다`() = runTest {
-        shapeViewModel.startDrawing(ownerPageId, PointEMU(0L, 0L))
+        shapeViewModel.startDrawing(ownerPageId, PointEMU(Emu(0L), Emu(0L)))
 
         shapeViewModel.commitShape()
 
@@ -109,8 +110,8 @@ class ShapeDrawingCompletionTest : BaseTest() {
     @Test
     fun `확정 중 예외로 복귀한 그리기도 완결이다`() = runTest {
         every { shapeEngine.buildShape(any(), any(), any(), any()) } throws IllegalStateException("build failed")
-        shapeViewModel.startDrawing(ownerPageId, PointEMU(0L, 0L))
-        shapeViewModel.updateDrawing(PointEMU(200_000L, 200_000L))
+        shapeViewModel.startDrawing(ownerPageId, PointEMU(Emu(0L), Emu(0L)))
+        shapeViewModel.updateDrawing(PointEMU(Emu(200_000L), Emu(200_000L)))
 
         shapeViewModel.commitShape()
 
@@ -121,10 +122,10 @@ class ShapeDrawingCompletionTest : BaseTest() {
 
     private fun shapeFixture(): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(200_000L), bottom = Emu(200_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(200_000L, 200_000L))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(200_000L), Emu(200_000L)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )

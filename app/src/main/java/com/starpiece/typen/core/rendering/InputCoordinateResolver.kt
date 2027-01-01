@@ -96,8 +96,8 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
         transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
@@ -123,8 +123,8 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToNearestPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
         transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
@@ -226,8 +226,8 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToContentGlobalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
         transformOriginScreenXProvider: ScreenPxProvider = ScreenPxProvider { Px(0f) },
@@ -294,8 +294,8 @@ interface InputCoordinateResolver {
      */
     fun screenPixelToOwnerPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         ownerPageId: PageId,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },

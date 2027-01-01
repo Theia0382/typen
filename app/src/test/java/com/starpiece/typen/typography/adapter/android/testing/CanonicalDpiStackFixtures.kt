@@ -259,7 +259,7 @@ data class LayoutChainDigest(
                     val lineLayout = layoutEngine.getLineLayout(
                         document = document,
                         paragraphId = paragraph.id,
-                        contentWidthEmu = Emu(contentWidthEmu)
+                        contentWidthEmu = contentWidthEmu
                     ) ?: error("line layout null for paragraph=${paragraph.id}")
                     ParagraphDigest(
                         lines = lineLayout.lines.map { line ->

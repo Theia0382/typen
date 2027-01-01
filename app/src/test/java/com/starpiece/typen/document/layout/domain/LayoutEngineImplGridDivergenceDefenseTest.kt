@@ -149,8 +149,8 @@ class LayoutEngineImplGridDivergenceDefenseTest {
         assertThat(f.logger.divergenceWarningCount()).isEqualTo(1)
         assertThat(upstream).isNotNull()
         assertThat(upstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(upstream.rect.top).isEqualTo(50_000L)
-        assertThat(upstream.rect.left).isEqualTo(2_000L)
+        assertThat(upstream.rect.top).isEqualTo(Emu(50_000L))
+        assertThat(upstream.rect.left).isEqualTo(Emu(2_000L))
 
         // 같은 질의를 Downstream 으로 물으면 방어 arm 이 발동하지 않고(warning 증가 0) 결과가 동일.
         val downstream = f.engine.resolveCaretPosition(
@@ -211,11 +211,11 @@ class LayoutEngineImplGridDivergenceDefenseTest {
         assertThat(f.logger.divergenceWarningCount()).isEqualTo(0)
         assertThat(upstream).isNotNull()
         assertThat(upstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(upstream.rect.left).isEqualTo(4_000L)
-        assertThat(upstream.rect.top).isEqualTo(0L)
+        assertThat(upstream.rect.left).isEqualTo(Emu(4_000L))
+        assertThat(upstream.rect.top).isEqualTo(Emu(0L))
         assertThat(downstream).isNotNull()
         assertThat(downstream!!.pageId).isEqualTo(f.child.id)
-        assertThat(downstream.rect.left).isEqualTo(0L)
-        assertThat(downstream.rect.top).isEqualTo(50_000L)
+        assertThat(downstream.rect.left).isEqualTo(Emu(0L))
+        assertThat(downstream.rect.top).isEqualTo(Emu(50_000L))
     }
 }

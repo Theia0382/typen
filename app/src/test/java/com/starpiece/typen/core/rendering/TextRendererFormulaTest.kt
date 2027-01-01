@@ -87,7 +87,7 @@ class TextRendererFormulaTest : BaseTest() {
         paragraph = paragraph,
         lineLayout = ParagraphLineLayout(paragraph.id.raw, listOf(line), line.lineHeight),
         visibleLines = 0..0,
-        paragraphTopPageLocal = PointEMU(0, 0),
+        paragraphTopPageLocal = PointEMU(Emu(0), Emu(0)),
         mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = 72f, bodies = TestBodies.store)
     )
 

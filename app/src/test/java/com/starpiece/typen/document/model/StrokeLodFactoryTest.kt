@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.model
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.StrokePoint
@@ -17,9 +18,9 @@ import com.starpiece.typen.document.model.domain.body.ArrayStrokeLod
 class StrokeLodFactoryTest {
 
     private fun body(vararg xy: Pair<Long, Long>, pressure: Float = 0.5f): StrokeBody =
-        StrokeBody(xy.mapIndexed { i, (x, y) -> StrokePoint(x, y, pressure, i * 8L) })
+        StrokeBody(xy.mapIndexed { i, (x, y) -> StrokePoint(Emu(x), Emu(y), pressure, i * 8L) })
 
-    private fun StrokeLod.points(): List<Pair<Int, Int>> = (0 until size).map { x(it) to y(it) }
+    private fun StrokeLod.points(): List<Pair<Int, Int>> = (0 until size).map { x(it).value.toInt() to y(it).value.toInt() }
 
     private fun StrokeLod.steps(): List<Int> = (0 until size).map { pressureStep(it) }
 
@@ -91,7 +92,7 @@ class StrokeLodFactoryTest {
     fun pressure_isQuantizedTo255StepsRoundingHalfUp() {
         val points = listOf(0f, 1f, 0.5f, 0.25f, 1.5f, -0.1f).mapIndexed { i, p ->
             // 꺾인 점 열이라 모든 점이 남는다(각 점이 이전 구간에서 10000 EMU 벗어남).
-            StrokePoint(i * 10_000L, if (i % 2 == 0) 0L else 10_000L, p, i * 8L)
+            StrokePoint(Emu(i * 10_000L), Emu(if (i % 2 == 0) 0L else 10_000L), p, i * 8L)
         }
         val lod = ArrayStrokeLod.of(StrokeBody(points))
 

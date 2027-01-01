@@ -17,7 +17,9 @@ import com.starpiece.typen.viewport.PointPx
 import kotlin.math.max
 import kotlin.math.min
 import com.starpiece.typen.viewport.RectPx
+import com.starpiece.typen.viewport.RangePx
 import com.starpiece.typen.viewport.ScreenPxProvider
+import com.starpiece.typen.viewport.SizePx
 
 /**
  * Viewport Manager
@@ -109,7 +111,7 @@ class ViewportManagerImpl(
     override fun visibleMainRangeContentPx(
         transformState: TransformState,
         viewportSize: IntSize
-    ): ClosedFloatingPointRange<Float>? {
+    ): RangePx? {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) {
             return null
         }
@@ -125,39 +127,39 @@ class ViewportManagerImpl(
         //   교차축은 culling 대상 아님 (주축 구간 교차만 판정).
         //   P = ViewportPivot.center(viewportSize) 의 주축 성분 (단일 SSoT).
         val pivot = ViewportPivot.center(viewportSize)
-        val pivotMain = axis.main(pivot.x, pivot.y)
+        val pivotMain = axis.main(Px(pivot.x), Px(pivot.y))
         val pivotShiftContent = pivotMain * (1f - clampedScale) / clampedScale
         // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
-        //   (INV-C). IntSize → Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
+        //   (INV-C). IntSize → Px unwrap 은 presentation 잔류 (Domain 순수성, DIP).
         val (visibleWidth, visibleHeight) = transformState.visibleSize(
-            viewportSize.width.toFloat(),
-            viewportSize.height.toFloat()
+            Px(viewportSize.width.toFloat()),
+            Px(viewportSize.height.toFloat())
         )
         val viewportMainLength = axis.main(visibleWidth, visibleHeight)
 
         val viewportStartContent = axis.main(transformState.offsetX, transformState.offsetY) - pivotShiftContent
-        return viewportStartContent..(viewportStartContent + viewportMainLength)
+        return RangePx(viewportStartContent, viewportStartContent + viewportMainLength)
     }
 
     override fun getPageViewportsInMainRange(
         document: Document,
-        range: ClosedFloatingPointRange<Float>,
+        range: RangePx,
         dpi: Float
     ): List<PageViewport> {
         val result = mutableListOf<PageViewport>()
 
         forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
-            val pageStart = axis.main(originXPx, originYPx)
-            val pageEnd = pageStart + axis.main(widthPx, heightPx)
+            val pageStart = axis.main(Px(originXPx), Px(originYPx))
+            val pageEnd = pageStart + axis.main(Px(widthPx), Px(heightPx))
 
-            val intersectionStart = max(range.start, pageStart)
-            val intersectionEnd = min(range.endInclusive, pageEnd)
+            val intersectionStart = max(range.start.value, pageStart.value)
+            val intersectionEnd = min(range.endInclusive.value, pageEnd.value)
 
             if (intersectionStart < intersectionEnd) {
                 result.add(
                     PageViewport(
                         page = page,
-                        pageOriginContentPx = PointPx(originXPx, originYPx)
+                        pageOriginContentPx = PointPx(Px(originXPx), Px(originYPx))
                     )
                 )
             }
@@ -278,24 +280,24 @@ class ViewportManagerImpl(
     ) {
         val crossExtentPx = computeCrossExtentPx(document, dpi)
         val gapPx = PageGap.contentPx(dpi)
-        var cumulativeMain = 0f
+        var cumulativeMain = Px(0f)
         for (page in document.pages) {
             val widthPx = pageWidthPx(page, dpi)
             val heightPx = pageHeightPx(page, dpi)
-            val originCross = halfDifferencePx(crossExtentPx, axis.cross(widthPx, heightPx)).value
+            val originCross = halfDifferencePx(crossExtentPx, axis.cross(widthPx, heightPx))
             // 순회 람다는 원시 px 수를 받는다 — 인라인 함수도 본문이 컴파일되어 람다 호출(`Function5`)이 값 타입을 감싼다.
             action(
                 page,
-                axis.xOf(main = cumulativeMain, cross = originCross),
-                axis.yOf(main = cumulativeMain, cross = originCross),
+                axis.xOf(main = cumulativeMain, cross = originCross).value,
+                axis.yOf(main = cumulativeMain, cross = originCross).value,
                 widthPx.value,
                 heightPx.value
             )
             // 길이와 간격을 두 문장으로 더한다 — 한 식(`+= 길이 + 간격`)은 `누적 + (길이 + 간격)` 이라 float
             //   반올림 순서가 소속 판정의 `원점 + 길이` · 주축 누적 길이와 달라진다. 마지막 page 뒤에 더한 간격은
             //   순회 밖으로 나가지 않는다.
-            cumulativeMain += axis.main(widthPx, heightPx).value
-            cumulativeMain += gapPx.value
+            cumulativeMain += axis.main(widthPx, heightPx)
+            cumulativeMain += gapPx
         }
     }
 
@@ -319,17 +321,17 @@ class ViewportManagerImpl(
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
-     * @return fit 상자 `(폭 px, 높이 px)`. 빈 pages 케이스는 `(0f, 0f)`.
+     * @return fit 상자 (폭 px, 높이 px). 빈 pages 케이스는 `(0, 0)`.
      *
      * @see computeCumulativeContentHeightPx
      */
-    override fun computeFitBoxPx(document: Document, dpi: Float): Pair<Float, Float> {
-        val firstPage = document.pages.firstOrNull() ?: return Pair(0f, 0f)
+    override fun computeFitBoxPx(document: Document, dpi: Float): SizePx {
+        val firstPage = document.pages.firstOrNull() ?: return SizePx(Px(0f), Px(0f))
         val firstMain = axis.main(pageWidthPx(firstPage, dpi), pageHeightPx(firstPage, dpi))
         val crossExtent = computeCrossExtentPx(document, dpi)
-        return Pair(
-            axis.xOf(main = firstMain, cross = crossExtent).value,
-            axis.yOf(main = firstMain, cross = crossExtent).value
+        return SizePx(
+            axis.xOf(main = firstMain, cross = crossExtent),
+            axis.yOf(main = firstMain, cross = crossExtent)
         )
     }
 
@@ -377,32 +379,32 @@ class ViewportManagerImpl(
             transformState
         }
 
-        val viewportWidthPx = viewportSize.width.toFloat()
-        val viewportHeightPx = viewportSize.height.toFloat()
+        val viewportWidthPx = Px(viewportSize.width.toFloat())
+        val viewportHeightPx = Px(viewportSize.height.toFloat())
         // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT).
         val pivotCenter = ViewportPivot.center(viewportSize)
 
         val constrainedMain = TransformState.clampMainAxisOffset(
             offsetPx = axis.main(rescaled.offsetX, rescaled.offsetY),
-            contentLengthPx = computeMainExtentPx(document, dpi).value,
-            pivotPx = axis.main(pivotCenter.x, pivotCenter.y)
+            contentLengthPx = computeMainExtentPx(document, dpi),
+            pivotPx = axis.main(Px(pivotCenter.x), Px(pivotCenter.y))
         )
         val crossViewportPx = axis.cross(viewportWidthPx, viewportHeightPx)
         val constrainedCross = TransformState.clampCrossAxisOffset(
             offsetPx = axis.cross(rescaled.offsetX, rescaled.offsetY),
-            contentLengthPx = computeCrossExtentPx(document, dpi).value,
+            contentLengthPx = computeCrossExtentPx(document, dpi),
             viewportLengthPx = crossViewportPx,
-            pivotPx = axis.cross(pivotCenter.x, pivotCenter.y),
+            pivotPx = axis.cross(Px(pivotCenter.x), Px(pivotCenter.y)),
             scale = rescaled.scale,
-            marginPx = TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR * crossViewportPx
+            marginPx = Px(TransformState.CROSS_AXIS_EDGE_MARGIN_FACTOR * crossViewportPx.value)
         )
 
         val constrainedOffsetX = axis.xOf(main = constrainedMain, cross = constrainedCross)
         val constrainedOffsetY = axis.yOf(main = constrainedMain, cross = constrainedCross)
 
         return if (
-            constrainedOffsetX != rescaled.offsetX ||
-            constrainedOffsetY != rescaled.offsetY
+            constrainedOffsetX.value != rescaled.offsetX.value ||
+            constrainedOffsetY.value != rescaled.offsetY.value
         ) {
             rescaled.copy(offsetX = constrainedOffsetX, offsetY = constrainedOffsetY)
         } else {
@@ -436,7 +438,7 @@ class ViewportManagerImpl(
         if (viewportSize.width <= 0 || viewportSize.height <= 0) {
             return transformState
         }
-        val shift = halfDifferencePx(computeCrossExtentPx(document, dpi), previousCrossExtentPx).value
+        val shift = halfDifferencePx(computeCrossExtentPx(document, dpi), previousCrossExtentPx)
         val mainOffset = axis.main(transformState.offsetX, transformState.offsetY)
         val crossOffset = axis.cross(transformState.offsetX, transformState.offsetY) + shift
         val shifted = transformState.copy(
@@ -495,9 +497,9 @@ class ViewportManagerImpl(
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
         val (fitWidthPx, fitHeightPx) = computeFitBoxPx(document, dpi)
-        if (fitWidthPx <= 0f) return TransformState.IDENTITY
-        val viewportWidthPx = viewportSize.width.toFloat()
-        val viewportHeightPx = viewportSize.height.toFloat()
+        if (fitWidthPx.value <= 0f) return TransformState.IDENTITY
+        val viewportWidthPx = Px(viewportSize.width.toFloat())
+        val viewportHeightPx = Px(viewportSize.height.toFloat())
         val fitScale = TransformState.computeFitScale(
             viewportWidthPx = viewportWidthPx,
             viewportHeightPx = viewportHeightPx,
@@ -554,13 +556,13 @@ class ViewportManagerImpl(
         return base.copy(
             offsetX = TransformState.segmentCenterOffset(
                 segmentStartPx = contentPointPx.x,
-                segmentLengthPx = 0f,
-                viewportLengthPx = viewportSize.width.toFloat()
+                segmentLengthPx = Px(0f),
+                viewportLengthPx = Px(viewportSize.width.toFloat())
             ),
             offsetY = TransformState.segmentCenterOffset(
                 segmentStartPx = contentPointPx.y,
-                segmentLengthPx = 0f,
-                viewportLengthPx = viewportSize.height.toFloat()
+                segmentLengthPx = Px(0f),
+                viewportLengthPx = Px(viewportSize.height.toFloat())
             )
         )
     }
@@ -604,11 +606,11 @@ class ViewportManagerImpl(
         val clampedPoint = anchor.point.clampTo(pageSize.toRectEMU())
         val mainLengthEmu = axis.main(pageSize.widthEmu, pageSize.heightEmu)
         val endInsetEmu = ANCHOR_MAIN_AXIS_END_INSET_PX.toEmu(dpi)
-        val pointX = Emu(clampedPoint.x)
-        val pointY = Emu(clampedPoint.y)
+        val pointX = clampedPoint.x
+        val pointY = clampedPoint.y
         val main = axis.main(pointX, pointY).coerceAtMost((mainLengthEmu - endInsetEmu).coerceAtLeast(Emu.ZERO))
         val cross = axis.cross(pointX, pointY)
-        val insetPoint = PointEMU(axis.xOf(main = main, cross = cross).value, axis.yOf(main = main, cross = cross).value)
+        val insetPoint = PointEMU(axis.xOf(main = main, cross = cross), axis.yOf(main = main, cross = cross))
         return pageLocalToContentPxOn(document, page.id, insetPoint, dpi)
     }
 
@@ -654,8 +656,8 @@ class ViewportManagerImpl(
         val pivot = ViewportPivot.center(viewportSize)
         val hit = screenPixelToNearestPageLocalEMU(
             document = document,
-            screenX = pivot.x,
-            screenY = pivot.y,
+            screenX = Px(pivot.x),
+            screenY = Px(pivot.y),
             dpi = dpi,
             transformStateProvider = { transformState },
             transformOriginScreenXProvider = { Px(pivot.x) },
@@ -688,8 +690,8 @@ class ViewportManagerImpl(
         val pivot = ViewportPivot.center(viewportSize)
         val point = screenPixelToOwnerPageLocalEMU(
             document = document,
-            screenX = pivot.x,
-            screenY = pivot.y,
+            screenX = Px(pivot.x),
+            screenY = Px(pivot.y),
             ownerPageId = pageId,
             dpi = dpi,
             transformStateProvider = { transformState },
@@ -726,8 +728,8 @@ class ViewportManagerImpl(
         val targetPage = document.pages.firstOrNull { it.id == targetPageId } ?: return currentTransform
         val mainOffset = TransformState.segmentCenterOffset(
             segmentStartPx = axis.main(origin.x, origin.y),
-            segmentLengthPx = axis.main(pageWidthPx(targetPage, dpi), pageHeightPx(targetPage, dpi)).value,
-            viewportLengthPx = axis.main(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+            segmentLengthPx = axis.main(pageWidthPx(targetPage, dpi), pageHeightPx(targetPage, dpi)),
+            viewportLengthPx = axis.main(Px(viewportSize.width.toFloat()), Px(viewportSize.height.toFloat()))
         )
         val crossOffset = axis.cross(currentTransform.offsetX, currentTransform.offsetY)
         val target = currentTransform.copy(
@@ -763,20 +765,20 @@ class ViewportManagerImpl(
         val origin = pageOriginContentPx(document, pageId, dpi) ?: return currentTransform
         val pivot = ViewportPivot.center(viewportSize)
         val rectContentPx = RectPx.fromPageLocal(rectPageLocal, origin, dpi)
-        val (targetOffsetX, targetOffsetY) = currentTransform.bringRectIntoViewOffset(
+        val follow = currentTransform.bringRectIntoViewOffset(
             rectLeftPx = rectContentPx.left,
             rectTopPx = rectContentPx.top,
             rectRightPx = rectContentPx.right,
             rectBottomPx = rectContentPx.bottom,
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat(),
-            transformOriginX = pivot.x,
-            transformOriginY = pivot.y
+            viewportWidthPx = Px(viewportSize.width.toFloat()),
+            viewportHeightPx = Px(viewportSize.height.toFloat()),
+            transformOriginX = Px(pivot.x),
+            transformOriginY = Px(pivot.y)
         )
-        if (targetOffsetX == null && targetOffsetY == null) return currentTransform
+        if (!follow.movesX && !follow.movesY) return currentTransform
         val target = currentTransform.copy(
-            offsetX = targetOffsetX ?: currentTransform.offsetX,
-            offsetY = targetOffsetY ?: currentTransform.offsetY
+            offsetX = follow.offsetX,
+            offsetY = follow.offsetY
         )
         return constrainTransform(document, target, viewportSize, dpi)
     }
@@ -827,8 +829,8 @@ class ViewportManagerImpl(
      */
     override fun screenPixelToPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState,
         transformOriginScreenXProvider: ScreenPxProvider,
@@ -841,8 +843,8 @@ class ViewportManagerImpl(
         // provider 가 화면 변환 layer pivot 을 screen pixels (Px = viewportWidth/2,
         // Py = viewportHeight/2) 로 직접 공급한다. screenToContent inverse 가 동일 screen-px pivot
         // 을 소비하므로 환산 없이 그대로 전달한다.
-        val transformOriginX = transformOriginScreenXProvider.px().value
-        val transformOriginY = transformOriginScreenYProvider.px().value
+        val transformOriginX = transformOriginScreenXProvider.px()
+        val transformOriginY = transformOriginScreenYProvider.px()
 
         val (unzoomedX, unzoomedY) = transformState.screenToContent(
             screenX,
@@ -851,35 +853,35 @@ class ViewportManagerImpl(
             transformOriginY
         )
 
-        val unzoomedMain = axis.main(unzoomedX, unzoomedY)
+        val unzoomedMain = axis.main(unzoomedX, unzoomedY).value
         val unzoomedCross = axis.cross(unzoomedX, unzoomedY)
 
         val lastIndex = document.pages.lastIndex
         val gapPx = PageGap.contentPx(dpi)
         var index = 0
         forEachPageOrigin(document, dpi) { page, originXPx, originYPx, widthPx, heightPx ->
-            val pageStart = axis.main(originXPx, originYPx)
-            val pageEnd = pageStart + axis.main(widthPx, heightPx)
+            val pageStart = axis.main(Px(originXPx), Px(originYPx))
+            val pageEnd = pageStart + axis.main(Px(widthPx), Px(heightPx))
             val bandStart = if (index == 0) pageStart else PageGap.bandStartMainPx(pageStart, dpi)
-            val bandEnd = if (index == lastIndex) pageEnd else PageGap.bandStartMainPx(pageEnd + gapPx.value, dpi)
+            val bandEnd = if (index == lastIndex) pageEnd else PageGap.bandStartMainPx(pageEnd + gapPx, dpi)
             index++
 
-            if (unzoomedMain >= bandStart && unzoomedMain < bandEnd) {
-                val localMainPx = unzoomedMain - pageStart
+            if (unzoomedMain >= bandStart.value && unzoomedMain < bandEnd.value) {
+                val localMainPx = Px(unzoomedMain - pageStart.value)
 
-                val rawEmuMain = Px(localMainPx).toEmu(dpi)
-                val rawEmuCross = Px(unzoomedCross).toEmu(dpi) -
-                    Px(axis.cross(originXPx, originYPx)).toEmu(dpi)
+                val rawEmuMain = localMainPx.toEmu(dpi)
+                val rawEmuCross = unzoomedCross.toEmu(dpi) -
+                    axis.cross(Px(originXPx), Px(originYPx)).toEmu(dpi)
 
                 val clamped = PointEMU(
-                    axis.xOf(main = rawEmuMain, cross = rawEmuCross).value,
-                    axis.yOf(main = rawEmuMain, cross = rawEmuCross).value
+                    axis.xOf(main = rawEmuMain, cross = rawEmuCross),
+                    axis.yOf(main = rawEmuMain, cross = rawEmuCross)
                 ).clampTo(page.pageSettings.pageSize.toRectEMU())
 
                 return PageLocalHit(
                     pageId = page.id,
                     point = clamped,
-                    inPageGap = unzoomedMain < pageStart || unzoomedMain >= pageEnd
+                    inPageGap = unzoomedMain < pageStart.value || unzoomedMain >= pageEnd.value
                 )
             }
         }
@@ -904,8 +906,8 @@ class ViewportManagerImpl(
      */
     override fun screenPixelToNearestPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState,
         transformOriginScreenXProvider: ScreenPxProvider,
@@ -925,11 +927,11 @@ class ViewportManagerImpl(
         val (unzoomedX, unzoomedY) = transformStateProvider().screenToContent(
             screenX,
             screenY,
-            transformOriginScreenXProvider.px().value,
-            transformOriginScreenYProvider.px().value
+            transformOriginScreenXProvider.px(),
+            transformOriginScreenYProvider.px()
         )
         // 주축 구간 판정 null = 문서 주축 범위 밖 — 주축 부호로 끝 page 를 고른다.
-        val endPage = if (axis.main(unzoomedX, unzoomedY) < 0f) document.pages.first() else document.pages.last()
+        val endPage = if (axis.main(unzoomedX, unzoomedY).value < 0f) document.pages.first() else document.pages.last()
         val local = screenPixelToOwnerPageLocalEMU(
             document,
             screenX,
@@ -1011,8 +1013,8 @@ class ViewportManagerImpl(
 
         // 3. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
         val transformState = transformStateProvider()
-        val transformOriginX = transformOriginScreenXProvider.px().value
-        val transformOriginY = transformOriginScreenYProvider.px().value
+        val transformOriginX = transformOriginScreenXProvider.px()
+        val transformOriginY = transformOriginScreenYProvider.px()
 
         val (screenX, screenY) = transformState.contentToScreen(
             contentX,
@@ -1021,7 +1023,7 @@ class ViewportManagerImpl(
             transformOriginY
         )
 
-        return Offset(screenX, screenY)
+        return Offset(screenX.value, screenY.value)
     }
 
     /**
@@ -1059,8 +1061,8 @@ class ViewportManagerImpl(
      */
     override fun screenPixelToContentGlobalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         dpi: Float,
         transformStateProvider: () -> TransformState,
         transformOriginScreenXProvider: ScreenPxProvider,
@@ -1071,8 +1073,8 @@ class ViewportManagerImpl(
         val transformState = transformStateProvider()
 
         // screenPixelToPageLocalEMU 와 동일 screen-px pivot 소비 (환산 없이 그대로 전달).
-        val transformOriginX = transformOriginScreenXProvider.px().value
-        val transformOriginY = transformOriginScreenYProvider.px().value
+        val transformOriginX = transformOriginScreenXProvider.px()
+        val transformOriginY = transformOriginScreenYProvider.px()
 
         val (unzoomedX, unzoomedY) = transformState.screenToContent(
             screenX,
@@ -1083,8 +1085,8 @@ class ViewportManagerImpl(
 
         // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화. 문서 주축 누적
         //   extent 밖도 그대로 잇는다(문서 밖 판정은 screenPixelToPageLocalEMU 의 band null 이 맡는다).
-        val globalX = Px(unzoomedX).toEmu(dpi).value
-        val globalY = Px(unzoomedY).toEmu(dpi).value
+        val globalX = unzoomedX.toEmu(dpi)
+        val globalY = unzoomedY.toEmu(dpi)
 
         return PointEMU(globalX, globalY)
     }
@@ -1102,8 +1104,8 @@ class ViewportManagerImpl(
      */
     override fun screenPixelToOwnerPageLocalEMU(
         document: Document,
-        screenX: Float,
-        screenY: Float,
+        screenX: Px,
+        screenY: Px,
         ownerPageId: PageId,
         dpi: Float,
         transformStateProvider: () -> TransformState,
@@ -1123,8 +1125,8 @@ class ViewportManagerImpl(
 
         // owner page 원점. ownerPageId 가 document.pages 에 없으면 null.
         val origin = pageOriginContentPx(document, ownerPageId, dpi) ?: return null
-        val originXEmu = Px(origin.x).toEmu(dpi).value
-        val originYEmu = Px(origin.y).toEmu(dpi).value
+        val originXEmu = origin.x.toEmu(dpi)
+        val originYEmu = origin.y.toEmu(dpi)
 
         // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — 두 성분 모두 convert-then-subtract
         // 순서다(X 성분은 [screenPixelToPageLocalEMU] 와 같은 순서).
@@ -1177,18 +1179,18 @@ class ViewportManagerImpl(
             "pageLocalToContentGlobalEMU: pageId $pageId not in document.pages"
         }
 
-        val localX = Emu(localPoint.x)
-        val localY = Emu(localPoint.y)
-        val localMainPx = axis.main(localX, localY).toPx(dpi).value
+        val localX = localPoint.x
+        val localY = localPoint.y
+        val localMainPx = axis.main(localX, localY).toPx(dpi)
         val contentMain = localMainPx + axis.main(origin.x, origin.y)
-        val globalMain = Px(contentMain).toEmu(dpi)
+        val globalMain = contentMain.toEmu(dpi)
 
         // 교차축은 EMU 도메인 가산 — 교차축 크기 동일 문서에서 px 왕복 절삭 없이 비트 동일 보존.
-        val originCrossEmu = Px(axis.cross(origin.x, origin.y)).toEmu(dpi)
+        val originCrossEmu = axis.cross(origin.x, origin.y).toEmu(dpi)
         val globalCross = axis.cross(localX, localY) + originCrossEmu
         return PointEMU(
-            axis.xOf(main = globalMain, cross = globalCross).value,
-            axis.yOf(main = globalMain, cross = globalCross).value
+            axis.xOf(main = globalMain, cross = globalCross),
+            axis.yOf(main = globalMain, cross = globalCross)
         )
     }
 
@@ -1209,12 +1211,12 @@ class ViewportManagerImpl(
     override fun pageOriginDeltaEmu(document: Document, fromPageId: PageId, toPageId: PageId, dpi: Float): PointEMU? {
         val from = pageOriginContentPx(document, fromPageId, dpi) ?: return null
         val to = pageOriginContentPx(document, toPageId, dpi) ?: return null
-        val deltaCross = Px(axis.cross(from.x, from.y)).toEmu(dpi) -
-            Px(axis.cross(to.x, to.y)).toEmu(dpi)
-        val deltaMain = Px(axis.main(from.x, from.y) - axis.main(to.x, to.y)).toEmu(dpi)
+        val deltaCross = axis.cross(from.x, from.y).toEmu(dpi) -
+            axis.cross(to.x, to.y).toEmu(dpi)
+        val deltaMain = (axis.main(from.x, from.y) - axis.main(to.x, to.y)).toEmu(dpi)
         return PointEMU(
-            axis.xOf(main = deltaMain, cross = deltaCross).value,
-            axis.yOf(main = deltaMain, cross = deltaCross).value
+            axis.xOf(main = deltaMain, cross = deltaCross),
+            axis.yOf(main = deltaMain, cross = deltaCross)
         )
     }
 
@@ -1232,7 +1234,7 @@ class ViewportManagerImpl(
      */
     override fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx? {
         forEachPageOrigin(document, dpi) { page, originXPx, originYPx, _, _ ->
-            if (page.id == pageId) return PointPx(originXPx, originYPx)
+            if (page.id == pageId) return PointPx(Px(originXPx), Px(originYPx))
         }
         return null
     }

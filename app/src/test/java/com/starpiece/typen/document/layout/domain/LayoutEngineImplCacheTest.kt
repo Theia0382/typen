@@ -239,7 +239,7 @@ class LayoutEngineImplCacheTest {
     private fun metric(pageId: PageId): PageBoundaryMetric =
         PageBoundaryMetric(
             pageId = pageId,
-            contentArea = RectEMU(0, 0, 1_000_000, 1_000_000),
+            contentArea = RectEMU(Emu(0), Emu(0), Emu(1_000_000), Emu(1_000_000)),
             lastFitParaIndex = 0,
             lastFitCharInPara = 0
         )
@@ -337,7 +337,7 @@ class LayoutEngineImplCacheTest {
     @Test
     fun `PageBoundaryMetric data class equality compares all fields`() {
         val pId = PageId.generate()
-        val area = RectEMU(0, 0, 100, 100)
+        val area = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100))
         val m1 = PageBoundaryMetric(pId, area, 1, 0)
         val m2 = PageBoundaryMetric(pId, area, 1, 0)
         val m3 = PageBoundaryMetric(pId, area, 2, 0)
@@ -350,7 +350,7 @@ class LayoutEngineImplCacheTest {
     fun `PageBoundaryMetric negative lastFitParaIndex throws`() {
         PageBoundaryMetric(
             pageId = PageId.generate(),
-            contentArea = RectEMU(0, 0, 100, 100),
+            contentArea = RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)),
             lastFitParaIndex = -1,
             lastFitCharInPara = 0
         )
@@ -489,7 +489,7 @@ class LayoutEngineImplCacheTest {
      * cache-hit 의존 오라클의 silent false-green 을 차단한다.
      */
     private fun contentWidthEmu(engine: LayoutEngineImpl, settings: PageSettings): Long =
-        engine.computeContentArea(settings).width
+        engine.computeContentArea(settings).width.value
 
     @Test
     fun `layoutDocument reflects fresh content after paragraph text change — undo stale-cache blocked`() {

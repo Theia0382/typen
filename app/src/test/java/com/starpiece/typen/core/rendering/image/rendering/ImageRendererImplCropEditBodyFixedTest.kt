@@ -178,17 +178,17 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private val frameA = element(
         crop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f),
-        bounds = RectEMU(91_440L, 91_440L, 548_640L, 548_640L),  // pixel (16,16,96,96), 중심 (56,56)
+        bounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(548_640L), Emu(548_640L)),  // pixel (16,16,96,96), 중심 (56,56)
         transform = transformA                                    // offset 0 (base)
     )
     private val frameB = element(
         crop = ImageCrop(0.1f, 0.1f, 0.4f, 0.4f),
-        bounds = RectEMU(91_440L, 91_440L, 365_760L, 365_760L),  // pixel (16,16,64,64), 중심 (40,40)
+        bounds = RectEMU(Emu(91_440L), Emu(91_440L), Emu(365_760L), Emu(365_760L)),  // pixel (16,16,64,64), 중심 (40,40)
         transform = transformB                                    // offset = δ_B (baked)
     )
     private val frameC = element(
         crop = ImageCrop(0.3f, 0.3f, 0.6f, 0.6f),
-        bounds = RectEMU(274_320L, 274_320L, 548_640L, 548_640L), // pixel (48,48,96,96), 중심 (72,72)
+        bounds = RectEMU(Emu(274_320L), Emu(274_320L), Emu(548_640L), Emu(548_640L)), // pixel (48,48,96,96), 중심 (72,72)
         transform = transformC                                    // offset = δ_C (baked)
     )
 
@@ -235,10 +235,10 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     /** crop rect(bounds) pixel 4 코너. */
     private fun boundsCornersPixel(el: ImageElement): FloatArray {
-        val l = Emu(el.bounds.left).toPx(dpi).value
-        val t = Emu(el.bounds.top).toPx(dpi).value
-        val r = Emu(el.bounds.right).toPx(dpi).value
-        val b = Emu(el.bounds.bottom).toPx(dpi).value
+        val l = el.bounds.left.toPx(dpi).value
+        val t = el.bounds.top.toPx(dpi).value
+        val r = el.bounds.right.toPx(dpi).value
+        val b = el.bounds.bottom.toPx(dpi).value
         return floatArrayOf(l, t, r, t, r, b, l, b)
     }
 
@@ -260,18 +260,18 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     @Test
     fun `pre-condition — 세 crop-drag 프레임이 production sourcePlacement 로 동일 source rect F 를 낳는다`() {
-        val expectedF = RectEMU(0L, 0L, 914_400L, 914_400L)
+        val expectedF = RectEMU(Emu(0L), Emu(0L), Emu(914_400L), Emu(914_400L))
         for (el in listOf(frameA, frameB, frameC)) {
             val s = DefaultImageCropGeometry().sourcePlacement(el.bounds, el.style.crop)
             val f = RectEMU(
-                s.origin.x.toLong(), s.origin.y.toLong(),
-                (s.origin.x + s.xAxis.x).toLong(), (s.origin.y + s.yAxis.y).toLong()
+                Emu(s.origin.x.toLong()), Emu(s.origin.y.toLong()),
+                Emu((s.origin.x + s.xAxis.x).toLong()), Emu((s.origin.y + s.yAxis.y).toLong())
             )
             // EMU round 오차 ≤ 몇 EMU(dpi=160 에서 1 EMU ≈ 0.000175 px) → pixel tol 무해.
-            assertNear("F.left", expectedF.left, f.left, 4L)
-            assertNear("F.top", expectedF.top, f.top, 4L)
-            assertNear("F.right", expectedF.right, f.right, 4L)
-            assertNear("F.bottom", expectedF.bottom, f.bottom, 4L)
+            assertNear("F.left", expectedF.left.value, f.left.value, 4L)
+            assertNear("F.top", expectedF.top.value, f.top.value, 4L)
+            assertNear("F.right", expectedF.right.value, f.right.value, 4L)
+            assertNear("F.bottom", expectedF.bottom.value, f.bottom.value, 4L)
         }
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.typen.document.BodyLookup
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.MediaBody
 import com.starpiece.typen.document.MediaBodyKey
 import com.starpiece.typen.document.RectEMU
@@ -110,7 +111,7 @@ class EditorCanvasOriginalBitmapRetentionTest : BaseTest() {
     private fun image(id: String, referenceKey: String, left: Long): ImageElement =
         testImage(
             id = ElementId(id),
-            bounds = RectEMU(left, 100_000, left + 300_000, 400_000),
+            bounds = RectEMU(Emu(left), Emu(100_000), Emu(left + 300_000), Emu(400_000)),
             zOrder = 0,
             media = testMedia(referenceKey),
             mimeType = "image/png",

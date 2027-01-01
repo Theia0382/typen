@@ -95,7 +95,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 1 -- X 중앙 수렴 Y 주축 상한(짧은 문서) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 800, heightPx = 300)
         val viewportSize = IntSize(width = 2000, height = 2000)
-        val input = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -100f)
+        val input = TransformState(scale = 1.0f, offsetX = Px(-100f), offsetY = Px(-100f))
 
         // X: m=0.12·2000=240, s·W+2m=800+480=1280 ≤ 2000 → 중앙 수렴 (800-2000)/2 = -600.
         // Y: P=1000, C=300 → [-1000, 300-1000=-700], 입력 -100 > -700 → 상한 -700.
@@ -107,7 +107,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 2 -- X 중앙 수렴 Y 주축 밴드 안 -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 500, heightPx = 1200)
         val viewportSize = IntSize(width = 2000, height = 800)
-        val input = TransformState(scale = 0.5f, offsetX = 50f, offsetY = 50f)
+        val input = TransformState(scale = 0.5f, offsetX = Px(50f), offsetY = Px(50f))
 
         // X: m=240, s·W+2m=250+480=730 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
         // Y: P=400, C=1200 → [-400, 800], 입력 50 은 밴드 안 → 50 그대로(배율 0.5 와 무관).
@@ -118,7 +118,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 3 -- X 중앙 수렴 Y 주축 상한 -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 500, heightPx = 2000)
         val viewportSize = IntSize(width = 2000, height = 800)
-        val input = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 9999f)
+        val input = TransformState(scale = 1.0f, offsetX = Px(50f), offsetY = Px(9999f))
 
         // X: m=240, s·W+2m=500+480=980 ≤ 2000 → 중앙 수렴 (500-2000)/2 = -750.
         // Y: P=400, C=2000 → [-400, 2000-400=1600] → excessive offsetY 클램프 1600.
@@ -129,7 +129,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 4 -- X pan 경계 Y 주축 상한(짧은 문서) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 2000, heightPx = 300)
         val viewportSize = IntSize(width = 800, height = 2000)
-        val input = TransformState(scale = 1.0f, offsetX = 9999f, offsetY = 50f)
+        val input = TransformState(scale = 1.0f, offsetX = Px(9999f), offsetY = Px(50f))
 
         // X: m=0.12·800=96, s·W+2m=2000+192 > 800 → pan, P=400,
         //    max = 2000-(800-400·0)/1+96/1 = 1296 → excessive offsetX 클램프 1296.
@@ -141,7 +141,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 5 -- X pan 경계 Y 주축 상한 축소 배율 -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 1000, heightPx = 1200)
         val viewportSize = IntSize(width = 400, height = 800)
-        val input = TransformState(scale = 0.5f, offsetX = 9999f, offsetY = 9999f)
+        val input = TransformState(scale = 0.5f, offsetX = Px(9999f), offsetY = Px(9999f))
 
         // X: m=0.12·400=48, s·W+2m=500+96=596 > 400 → pan, P=200,
         //    min=200·0.5/0.5-48/0.5=104, max=1000-(400-200·0.5)/0.5+48/0.5=1000-600+96=496 →
@@ -154,7 +154,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 6 -- X pan 경계 Y 주축 상한 -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 2000, heightPx = 2000)
         val viewportSize = IntSize(width = 800, height = 800)
-        val input = TransformState(scale = 1.0f, offsetX = 9999f, offsetY = 9999f)
+        val input = TransformState(scale = 1.0f, offsetX = Px(9999f), offsetY = Px(9999f))
 
         // X: m=96, s·W+2m=2192 > 800 → pan, max=2000-800+96=1296.
         // Y: P=400, C=2000 → max=2000-400=1600.
@@ -165,7 +165,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 7 -- scale 경계 MIN_SCALE(0-25) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 5000, heightPx = 5000)
         val viewportSize = IntSize(width = 1000, height = 1000)
-        val input = TransformState(scale = TransformState.MIN_SCALE, offsetX = 99999f, offsetY = 99999f)
+        val input = TransformState(scale = TransformState.MIN_SCALE, offsetX = Px(99999f), offsetY = Px(99999f))
 
         // scale=0.25 는 이미 [MIN_SCALE, MAX_SCALE] 안 — coerceIn 무변경(경계값 통과).
         // X: m=0.12·1000=120, s·W+2m=1250+240=1490 > 1000 → pan, P=500,
@@ -185,7 +185,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 8 -- scale 경계 MAX_SCALE(4-0) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 500, heightPx = 500)
         val viewportSize = IntSize(width = 1000, height = 1000)
-        val input = TransformState(scale = TransformState.MAX_SCALE, offsetX = 99999f, offsetY = 50f)
+        val input = TransformState(scale = TransformState.MAX_SCALE, offsetX = Px(99999f), offsetY = Px(50f))
 
         // scale=4.0 은 이미 [MIN_SCALE, MAX_SCALE] 안 — coerceIn 무변경(경계값 통과).
         // X: m=120, s·W+2m=2000+240 > 1000 → pan, P=500,
@@ -216,7 +216,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 9 -- 2페이지 축소 배율 Y 주축 상한 -- 이중 적용 동치`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val input = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f)
+        val input = TransformState(scale = 0.25f, offsetX = Px(0f), offsetY = Px(999_999f))
 
         // X: m=240, s·W+2m=330.7+480 ≤ 2000 → 중앙 수렴 (1322.8346-2000)/2 = -338.58267.
         // Y: P=500 → max = 3751.1811-500 = 3251.1811.
@@ -238,7 +238,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     fun `regime 10 -- 2페이지 짧은 문서 Y 주축 상한 -- 이중 적용 동치`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 4000)
-        val input = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f)
+        val input = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(999_999f))
 
         // X: m=240, s·W+2m=1322.8+480 ≤ 2000 → 중앙 수렴 -338.58267.
         // Y: P=2000 → max = 3751.1811-2000 = 1751.1811.
@@ -279,11 +279,11 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         assertWithMessage(
             "leg 확인 — 1 회 적용 offsetX 가 손계산 리터럴과 다르다 (기대=$expectedOffsetX, " +
                 "실측=${once.offsetX}) — regime 이 의도한 분기를 타지 않았을 수 있다."
-        ).that(once.offsetX.toDouble()).isWithin(0.01).of(expectedOffsetX.toDouble())
+        ).that(once.offsetX.value.toDouble()).isWithin(0.01).of(expectedOffsetX.toDouble())
         assertWithMessage(
             "leg 확인 — 1 회 적용 offsetY 가 손계산 리터럴과 다르다 (기대=$expectedOffsetY, " +
                 "실측=${once.offsetY}) — regime 이 의도한 분기를 타지 않았을 수 있다."
-        ).that(once.offsetY.toDouble()).isWithin(0.01).of(expectedOffsetY.toDouble())
+        ).that(once.offsetY.value.toDouble()).isWithin(0.01).of(expectedOffsetY.toDouble())
         assertWithMessage(
             "leg 확인 — 1 회 적용 scale 이 손계산 리터럴과 다르다 (기대=$expectedScale, " +
                 "실측=${once.scale})."

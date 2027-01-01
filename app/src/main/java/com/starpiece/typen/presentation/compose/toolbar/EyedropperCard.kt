@@ -51,6 +51,7 @@ import com.starpiece.typen.core.ui.components.ModeHintBanner
 import com.starpiece.typen.core.ui.theme.DimLevel
 import com.starpiece.typen.core.ui.theme.dimColor
 import com.starpiece.typen.core.ui.util.isSystemPointerCancel
+import com.starpiece.typen.document.Px
 import kotlin.math.roundToInt
 
 /** 돋보기 지름. */
@@ -224,15 +225,15 @@ internal fun EyedropperCard(
 
         val press = pressPosition
         if (press != null && delta != null) {
-            val loupePx = with(density) { LoupeDiameter.toPx() }
+            val loupePx = Px(with(density) { LoupeDiameter.toPx() })
             val topLeft = placeLoupe(
                 pointer = press,
                 loupeSizePx = loupePx,
-                gapPx = with(density) { LoupeGap.toPx() },
+                gapPx = Px(with(density) { LoupeGap.toPx() }),
                 container = Size(cardSize.width.toFloat(), cardSize.height.toFloat()),
             )
             val sourceCenter = snapshotPointOf(press, delta)
-            val chipPx = with(density) { LoupeChipDiameter.toPx() }
+            val chipPx = Px(with(density) { LoupeChipDiameter.toPx() })
             Canvas(
                 modifier = Modifier
                     .offset { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }
@@ -275,7 +276,7 @@ private fun DrawScope.drawLoupe(
     image: ImageBitmap,
     snapshot: DocumentColorSnapshot,
     sourceCenter: IntOffset,
-    chipPx: Float,
+    chipPx: Px,
 ) {
     val circle = Path().apply { addOval(Rect(Offset.Zero, size)) }
     val cell = size.width / LoupeSourcePixels
@@ -313,9 +314,9 @@ private fun DrawScope.drawLoupe(
             drawLine(Color.Black, centerCell.topLeft, centerCell.bottomRight, strokeWidth = 2f)
             drawLine(Color.Black, centerCell.topRight, centerCell.bottomLeft, strokeWidth = 2f)
         }
-        val chipCenter = Offset(size.width / 2f, size.height - chipPx)
-        if (rgb != null) drawCircle(Color(0xFF000000.toInt() or rgb), radius = chipPx / 2f, center = chipCenter)
-        drawCircle(Color.White, radius = chipPx / 2f, center = chipCenter, style = Stroke(width = 2f))
+        val chipCenter = Offset(size.width / 2f, size.height - chipPx.value)
+        if (rgb != null) drawCircle(Color(0xFF000000.toInt() or rgb), radius = chipPx.value / 2f, center = chipCenter)
+        drawCircle(Color.White, radius = chipPx.value / 2f, center = chipCenter, style = Stroke(width = 2f))
     }
     drawCircle(Color.Black, radius = size.minDimension / 2f, style = Stroke(width = 2f))
 }

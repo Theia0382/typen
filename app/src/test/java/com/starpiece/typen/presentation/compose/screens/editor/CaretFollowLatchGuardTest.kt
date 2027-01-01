@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.model.PermanentPage
@@ -114,8 +115,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
-                "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
-        ).that(caret.rect.top).isEqualTo(0L)
+                "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu.value)}px)"
+        ).that(caret.rect.top).isEqualTo(Emu(0L))
         return caret.rect
     }
 
@@ -195,7 +196,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cursorState = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
-        val hPx = px(rect.bottom - rect.top)
+        val hPx = px(rect.bottom.value - rect.top.value)
 
         // Box 높이 리사이즈 — 래치가 성립했다면 초기 center 재적용을 막아 폭이 400 그대로여야 한다.
         boxHeightPx = 700f
@@ -239,7 +240,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cursorState = Cursor(paragraphId = page1.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
-        val hPx = px(rect.bottom - rect.top)
+        val hPx = px(rect.bottom.value - rect.top.value)
         // 술어가 "가시" 가 아니라 "여백 밴드 안" 이라, 이 전제도 진입 배치(offsetY = (900 − 1200)/2
         //   = −150)의 여백 밴드 [−150 + p_L, −150 + 1200 − p_L] = [−102, 1002](content px) 두 항으로
         //   재유도한다.
@@ -427,7 +428,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         // 이후 키 변화(charOffset+1) — 후반.
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
-        val hPx = px(rect.bottom - rect.top)
+        val hPx = px(rect.bottom.value - rect.top.value)
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
@@ -557,7 +558,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         // 후반 — charOffset+1. bottom 정렬 + p_L(=0.04×1000=40).
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
-        val hPx = px(rect.bottom - rect.top)
+        val hPx = px(rect.bottom.value - rect.top.value)
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
@@ -606,8 +607,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
 
         val overlayStroke = testCreateStroke(
             points = listOf(
-                StrokePoint(x = 0L, y = 0L, pressure = 0.5f),
-                StrokePoint(x = 5_000L, y = 5_000L, pressure = 0.5f)
+                StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 0.5f),
+                StrokePoint(x = Emu(5_000L), y = Emu(5_000L), pressure = 0.5f)
             ),
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),

@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.shape.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -61,11 +62,11 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     private fun arrowElement(width: Float): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1_270_000L, bottom = 1L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_270_000L), bottom = Emu(1L)),
         zOrder = 0,
         shapeType = ShapeType.ARROW,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 1_270_000L, y = 0L))
+            vertices = listOf(PointEMU(x = Emu(0L), y = Emu(0L)), PointEMU(x = Emu(1_270_000L), y = Emu(0L)))
         ),
         style = ShapeStyle(
             lineStyle = LineStyle(width = Pt(width)),
@@ -75,11 +76,11 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
 
     private fun rectangleElement(width: Float, dashPattern: LineDash): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(x = 0L, y = 0L), PointEMU(x = 914_400L, y = 914_400L))
+            vertices = listOf(PointEMU(x = Emu(0L), y = Emu(0L)), PointEMU(x = Emu(914_400L), y = Emu(914_400L)))
         ),
         style = ShapeStyle(
             lineStyle = LineStyle(width = Pt(width), dashPattern = dashPattern),

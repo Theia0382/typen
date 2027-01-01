@@ -19,6 +19,7 @@ import com.starpiece.typen.document.RunId
 import com.starpiece.typen.document.model.TextFlow
 import com.starpiece.typen.document.TextFormat
 import com.starpiece.typen.viewport.PageFlowAxis
+import com.starpiece.typen.viewport.RangePx
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.core.testing.BaseTest
 import org.junit.Test
@@ -113,12 +114,12 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
         val (hw, hh) = horizontal.computeFitBoxPx(doc, dpi)
-        assertThat(hw).isWithin(TOL).of(2100f)
-        assertThat(hh).isWithin(TOL).of(2970f)
+        assertThat(hw.value).isWithin(TOL).of(2100f)
+        assertThat(hh.value).isWithin(TOL).of(2970f)
 
         val (vw, vh) = vertical.computeFitBoxPx(doc, dpi)
-        assertThat(vw).isWithin(TOL).of(2970f)
-        assertThat(vh).isWithin(TOL).of(2970f)
+        assertThat(vw.value).isWithin(TOL).of(2970f)
+        assertThat(vh.value).isWithin(TOL).of(2970f)
     }
 
     // ==============================
@@ -133,12 +134,12 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     @Test
     fun getPageViewports_cullsOnMainAxisInterval() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
-        val transform = TransformState(scale = 1f, offsetX = 4000f, offsetY = 0f)
+        val transform = TransformState(scale = 1f, offsetX = Px(4000f), offsetY = Px(0f))
 
         val h = horizontal.getPageViewports(doc, transform, viewportSize, dpi)
         assertThat(h.map { it.page.id }).containsExactly(doc.pages[1].id, doc.pages[2].id).inOrder()
-        assertThat(h[0].pageOriginContentPx.x).isWithin(TOL).of(2115f)
-        assertThat(h[0].pageOriginContentPx.y).isWithin(TOL).of(435f)
+        assertThat(h[0].pageOriginContentPx.x.value).isWithin(TOL).of(2115f)
+        assertThat(h[0].pageOriginContentPx.y.value).isWithin(TOL).of(435f)
 
         val v = vertical.getPageViewports(doc, transform, viewportSize, dpi)
         assertThat(v.map { it.page.id }).containsExactly(doc.pages[0].id)
@@ -152,11 +153,11 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun horizontal_screenPixelToPageLocal_bandsOnX() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val hit = horizontal.screenPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
+        val hit = horizontal.screenPixelToPageLocalEMU(doc, Px(3000f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[1].id)
-        assertThat(hit.point).isEqualTo(PointEMU(3_186_000L, 2_034_000L))
+        assertThat(hit.point).isEqualTo(PointEMU(Emu(3_186_000L), Emu(2_034_000L)))
     }
 
     /** 좌우 문서 주축 밖(x < 0 · x ≥ 6580)은 null — "포인터가 문서 밖" 판정은 그대로다. */
@@ -164,8 +165,8 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun horizontal_screenPixelToPageLocal_nullOutsideMainExtent() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        assertThat(horizontal.screenPixelToPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
-        assertThat(horizontal.screenPixelToPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)).isNull()
+        assertThat(horizontal.screenPixelToPageLocalEMU(doc, Px(-50f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)).isNull()
+        assertThat(horizontal.screenPixelToPageLocalEMU(doc, Px(6600f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)).isNull()
     }
 
     // ==============================
@@ -180,17 +181,17 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun horizontal_nearestPage_attributesOutsideByMainAxisSign() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val before = horizontal.screenPixelToNearestPageLocalEMU(doc, -50f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val before = horizontal.screenPixelToNearestPageLocalEMU(doc, Px(-50f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(before.pageId).isEqualTo(doc.pages[0].id)
-        assertThat(before.point.x).isEqualTo(0L)
+        assertThat(before.point.x).isEqualTo(Emu(0L))
 
-        val after = horizontal.screenPixelToNearestPageLocalEMU(doc, 6600f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val after = horizontal.screenPixelToNearestPageLocalEMU(doc, Px(6600f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(after.pageId).isEqualTo(doc.pages[2].id)
-        assertThat(after.point.x).isEqualTo(5_328_000L)
+        assertThat(after.point.x).isEqualTo(Emu(5_328_000L))
 
-        val inside = horizontal.screenPixelToNearestPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)!!
+        val inside = horizontal.screenPixelToNearestPageLocalEMU(doc, Px(3000f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(inside).isEqualTo(
-            horizontal.screenPixelToPageLocalEMU(doc, 3000f, 1000f, dpi, identity, zeroPivot, zeroPivot)
+            horizontal.screenPixelToPageLocalEMU(doc, Px(3000f), Px(1000f), dpi, identity, zeroPivot, zeroPivot)
         )
     }
 
@@ -202,12 +203,12 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun vertical_nearestPage_attributesOutsideByMainAxisSign() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val before = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, -50f, dpi, identity, zeroPivot, zeroPivot)!!
+        val before = vertical.screenPixelToNearestPageLocalEMU(doc, Px(1000f), Px(-50f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(before.pageId).isEqualTo(doc.pages[0].id)
 
-        val after = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, 7250f, dpi, identity, zeroPivot, zeroPivot)!!
+        val after = vertical.screenPixelToNearestPageLocalEMU(doc, Px(1000f), Px(7250f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(after.pageId).isEqualTo(doc.pages[2].id)
-        assertThat(after.point.y).isEqualTo(7_560_000L)
+        assertThat(after.point.y).isEqualTo(Emu(7_560_000L))
     }
 
     /**
@@ -218,10 +219,10 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun nearestPage_mainExtentEndBelongsToLastPage() {
         val doc = buildDocument(a4Portrait, a4Portrait)
 
-        assertThat(vertical.screenPixelToPageLocalEMU(doc, 1000f, 5955f, dpi, identity, zeroPivot, zeroPivot)).isNull()
-        val end = vertical.screenPixelToNearestPageLocalEMU(doc, 1000f, 5955f, dpi, identity, zeroPivot, zeroPivot)!!
+        assertThat(vertical.screenPixelToPageLocalEMU(doc, Px(1000f), Px(5955f), dpi, identity, zeroPivot, zeroPivot)).isNull()
+        val end = vertical.screenPixelToNearestPageLocalEMU(doc, Px(1000f), Px(5955f), dpi, identity, zeroPivot, zeroPivot)!!
         assertThat(end.pageId).isEqualTo(doc.pages[1].id)
-        assertThat(end.point.y).isEqualTo(10_692_000L)
+        assertThat(end.point.y).isEqualTo(Emu(10_692_000L))
     }
 
     // ==============================
@@ -239,7 +240,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val delta = vertical.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[0].id, dpi)
 
-        assertThat(delta).isEqualTo(PointEMU(1_116_000L, 18_360_000L))
+        assertThat(delta).isEqualTo(PointEMU(Emu(1_116_000L), Emu(18_360_000L)))
     }
 
     /** 좌우 원점 차 page 3 − page 1: 주축 X = 5100·3600 = 18,360,000(5100 = 2100 + 2970 + 2 × 15), 교차축 Y = 435·3600 − 0 = 1,566,000. */
@@ -249,7 +250,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val delta = horizontal.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[0].id, dpi)
 
-        assertThat(delta).isEqualTo(PointEMU(18_360_000L, 1_566_000L))
+        assertThat(delta).isEqualTo(PointEMU(Emu(18_360_000L), Emu(1_566_000L)))
     }
 
     /** 원점 차는 어느 한쪽 page 가 문서에 없으면 null. */
@@ -268,9 +269,9 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun horizontal_pageLocalToContentGlobal_isInverseOfBand() {
         val doc = buildDocument(a4Portrait, a4Landscape, a5Portrait)
 
-        val global = horizontal.pageLocalToContentGlobalEMU(doc, doc.pages[1].id, PointEMU(3_186_000L, 2_034_000L), dpi)
+        val global = horizontal.pageLocalToContentGlobalEMU(doc, doc.pages[1].id, PointEMU(Emu(3_186_000L), Emu(2_034_000L)), dpi)
 
-        assertThat(global).isEqualTo(PointEMU(10_800_000L, 3_600_000L))
+        assertThat(global).isEqualTo(PointEMU(Emu(10_800_000L), Emu(3_600_000L)))
     }
 
     // ==============================
@@ -289,7 +290,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val delta = vertical.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[1].id, DPI_250)
 
-        assertThat(delta).isEqualTo(PointEMU(-504_001L, 7_614_000L))
+        assertThat(delta).isEqualTo(PointEMU(Emu(-504_001L), Emu(7_614_000L)))
     }
 
     /**
@@ -304,7 +305,7 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val delta = horizontal.pageOriginDeltaEmu(doc, doc.pages[2].id, doc.pages[1].id, DPI_250)
 
-        assertThat(delta).isEqualTo(PointEMU(5_381_999L, -720_000L))
+        assertThat(delta).isEqualTo(PointEMU(Emu(5_381_999L), Emu(-720_000L)))
     }
 
     /**
@@ -316,11 +317,11 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun vertical_screenPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
         val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
 
-        val hit = vertical.screenPixelToPageLocalEMU(doc, 900f, 6000f, DPI_280, identity, zeroPivot, zeroPivot)
+        val hit = vertical.screenPixelToPageLocalEMU(doc, Px(900f), Px(6000f), DPI_280, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)
-        assertThat(hit.point).isEqualTo(PointEMU(2_327_144L, 1_234_285L))
+        assertThat(hit.point).isEqualTo(PointEMU(Emu(2_327_144L), Emu(1_234_285L)))
     }
 
     /**
@@ -332,11 +333,11 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun horizontal_screenPixelToPageLocal_convertsCrossBeforeAndMainAfterSubtraction() {
         val doc = buildDocument(a4Portrait, a5Portrait, b5Portrait)
 
-        val hit = horizontal.screenPixelToPageLocalEMU(doc, 4003f, 500.5f, DPI_280, identity, zeroPivot, zeroPivot)
+        val hit = horizontal.screenPixelToPageLocalEMU(doc, Px(4003f), Px(500.5f), DPI_280, identity, zeroPivot, zeroPivot)
 
         assertThat(hit).isNotNull()
         assertThat(hit!!.pageId).isEqualTo(doc.pages[2].id)
-        assertThat(hit.point).isEqualTo(PointEMU(76_654L, 788_490L))
+        assertThat(hit.point).isEqualTo(PointEMU(Emu(76_654L), Emu(788_490L)))
     }
 
     // ==============================
@@ -355,13 +356,13 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val clamped = horizontal.constrainTransform(
             doc,
-            TransformState(scale = 1f, offsetX = 99_999f, offsetY = 99_999f),
+            TransformState(scale = 1f, offsetX = Px(99_999f), offsetY = Px(99_999f)),
             viewportSize,
             dpi
         )
 
-        assertThat(clamped.offsetX).isWithin(TOL).of(5330f)
-        assertThat(clamped.offsetY).isWithin(TOL).of(1650f)
+        assertThat(clamped.offsetX.value).isWithin(TOL).of(5330f)
+        assertThat(clamped.offsetY.value).isWithin(TOL).of(1650f)
     }
 
     /**
@@ -375,20 +376,20 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
 
         val kept = horizontal.constrainTransformKeepingCenterAxis(
             doc,
-            TransformState(scale = 1f, offsetX = 500f, offsetY = 100f),
+            TransformState(scale = 1f, offsetX = Px(500f), offsetY = Px(100f)),
             previousCrossExtentPx = Px(2100f),
             viewportSize = viewportSize,
             dpi = dpi
         )
 
-        assertThat(kept.offsetX).isWithin(TOL).of(500f)
-        assertThat(kept.offsetY).isWithin(TOL).of(535f)
+        assertThat(kept.offsetX.value).isWithin(TOL).of(500f)
+        assertThat(kept.offsetY.value).isWithin(TOL).of(535f)
     }
 
     private fun assertOrigin(manager: ViewportManagerImpl, doc: Document, index: Int, x: Float, y: Float) {
         val origin = manager.pageOriginContentPx(doc, doc.pages[index].id, dpi)!!
-        assertThat(origin.x).isWithin(TOL).of(x)
-        assertThat(origin.y).isWithin(TOL).of(y)
+        assertThat(origin.x.value).isWithin(TOL).of(x)
+        assertThat(origin.y.value).isWithin(TOL).of(y)
     }
 
     private fun buildDocument(vararg sizes: PageSize): Document {
@@ -419,18 +420,18 @@ class ViewportManagerPageFlowAxisTest : BaseTest() {
     fun `세로 축 화면 주축 구간 - 배율 1 · 2 · 0_5`() {
         val viewport = IntSize(1000, 800)
 
-        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 1f, offsetY = 1000f), viewport))
-            .isEqualTo(1000f..1800f)
-        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 2f, offsetY = 1000f), viewport))
-            .isEqualTo(1200f..1600f)
-        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 0.5f, offsetY = 1000f), viewport))
-            .isEqualTo(600f..2200f)
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 1f, offsetY = Px(1000f)), viewport))
+            .isEqualTo(RangePx(Px(1000f), Px(1800f)))
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 2f, offsetY = Px(1000f)), viewport))
+            .isEqualTo(RangePx(Px(1200f), Px(1600f)))
+        assertThat(vertical.visibleMainRangeContentPx(TransformState(scale = 0.5f, offsetY = Px(1000f)), viewport))
+            .isEqualTo(RangePx(Px(600f), Px(2200f)))
     }
 
     @Test
     fun `가로 축 화면 주축 구간은 x 성분으로 잰다`() {
-        assertThat(horizontal.visibleMainRangeContentPx(TransformState(scale = 1f, offsetX = 1000f), IntSize(1000, 800)))
-            .isEqualTo(1000f..2000f)
+        assertThat(horizontal.visibleMainRangeContentPx(TransformState(scale = 1f, offsetX = Px(1000f)), IntSize(1000, 800)))
+            .isEqualTo(RangePx(Px(1000f), Px(2000f)))
     }
 
     @Test

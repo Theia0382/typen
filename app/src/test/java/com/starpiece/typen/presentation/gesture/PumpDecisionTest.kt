@@ -1,6 +1,7 @@
 package com.starpiece.typen.presentation.gesture
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PointPx
 import org.junit.Test
 
@@ -15,7 +16,7 @@ import org.junit.Test
  */
 class PumpDecisionTest {
 
-    private val p = PointPx(1f, 2f)
+    private val p = PointPx(Px(1f), Px(2f))
 
     /** (상태, 첫 펌프 반환, 둘째 펌프 반환). */
     private val table: List<Triple<GestureState, Boolean, Boolean>> = listOf(

@@ -465,7 +465,7 @@ class EditorEngineImplFormatInheritanceTest {
 
     private fun caretAt(pageId: PageId): CaretPosition = CaretPosition(
         pageId = pageId,
-        rect = RectEMU(left = 0, top = 0, right = 0, bottom = 0),
+        rect = RectEMU(left = Emu(0), top = Emu(0), right = Emu(0), bottom = Emu(0)),
         baselineOffsetEmu = Emu(0L)
     )
 

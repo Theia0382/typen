@@ -251,24 +251,24 @@ class TypenV2RoundtripTest : BaseTest() {
  // Given: 하나의 PermanentPage 에 3 종 overlay 혼재 + zOrder 명시
  val stroke = testStroke(
  id = ElementId("elem-stroke-s3"),
- bounds = RectEMU(left = 100, top = 100, right = 1100, bottom = 1100),
+ bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(1100), bottom = Emu(1100)),
  zOrder = 10,
  penType = PenType.PRESSURE_PEN,
  color = 0xFF112233.toInt(),
  baseWidth = 2.5f,
  points = listOf(
- StrokePoint(x = 100L, y = 100L, pressure = 0.3f, timestamp = 1000L),
- StrokePoint(x = 600L, y = 600L, pressure = 0.7f, timestamp = 1100L),
- StrokePoint(x = 1100L, y = 1100L, pressure = 1.0f, timestamp = 1200L)
+ StrokePoint(x = Emu(100L), y = Emu(100L), pressure = 0.3f, timestamp = 1000L),
+ StrokePoint(x = Emu(600L), y = Emu(600L), pressure = 0.7f, timestamp = 1100L),
+ StrokePoint(x = Emu(1100L), y = Emu(1100L), pressure = 1.0f, timestamp = 1200L)
  )
  )
  val shape = ShapeElement(
  id = ElementId("elem-shape-s3"),
- bounds = RectEMU(left = 200, top = 200, right = 1200, bottom = 1200),
+ bounds = RectEMU(left = Emu(200), top = Emu(200), right = Emu(1200), bottom = Emu(1200)),
  zOrder = 20,
  shapeType = ShapeType.RECTANGLE,
  geometry = ShapeGeometry(
- vertices = listOf(PointEMU(200, 200), PointEMU(1200, 1200))
+ vertices = listOf(PointEMU(Emu(200), Emu(200)), PointEMU(Emu(1200), Emu(1200)))
  ),
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY
@@ -444,11 +444,11 @@ class TypenV2RoundtripTest : BaseTest() {
  overlays = listOf(
  ShapeElement(
  id = elementId,
- bounds = RectEMU(0, 0, 500, 500),
+ bounds = RectEMU(Emu(0), Emu(0), Emu(500), Emu(500)),
  zOrder = 0,
  shapeType = ShapeType.LINE,
  geometry = ShapeGeometry(
- vertices = listOf(PointEMU(0, 0), PointEMU(500, 500))
+ vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(500), Emu(500)))
  )
  )
  ),
@@ -690,18 +690,18 @@ class TypenV2RoundtripTest : BaseTest() {
  val shape = ShapeElement(
  id = ElementId("elem-shape-s7"),
  bounds = RectEMU(
- left = 100_000L,
- top = 200_000L,
- right = 1_500_000L,
- bottom = 2_300_000L
+ left = Emu(100_000L),
+ top = Emu(200_000L),
+ right = Emu(1_500_000L),
+ bottom = Emu(2_300_000L)
  ),
  zOrder = 0,
  shapeType = ShapeType.POLYGON,
  geometry = ShapeGeometry(
  vertices = listOf(
- PointEMU(x = 100_000L, y = 200_000L),
- PointEMU(x = 800_000L, y = 200_000L),
- PointEMU(x = 1_500_000L, y = 2_300_000L)
+ PointEMU(x = Emu(100_000L), y = Emu(200_000L)),
+ PointEMU(x = Emu(800_000L), y = Emu(200_000L)),
+ PointEMU(x = Emu(1_500_000L), y = Emu(2_300_000L))
  )
  ),
  style = ShapeStyle.DEFAULT,
@@ -739,17 +739,17 @@ class TypenV2RoundtripTest : BaseTest() {
  val restoredShape = restoredPage.overlays.first() as ShapeElement
 
  // RectEMU.bounds round-trip (Long 4 필드)
- assertThat(restoredShape.bounds.left).isEqualTo(100_000L)
- assertThat(restoredShape.bounds.top).isEqualTo(200_000L)
- assertThat(restoredShape.bounds.right).isEqualTo(1_500_000L)
- assertThat(restoredShape.bounds.bottom).isEqualTo(2_300_000L)
+ assertThat(restoredShape.bounds.left).isEqualTo(Emu(100_000L))
+ assertThat(restoredShape.bounds.top).isEqualTo(Emu(200_000L))
+ assertThat(restoredShape.bounds.right).isEqualTo(Emu(1_500_000L))
+ assertThat(restoredShape.bounds.bottom).isEqualTo(Emu(2_300_000L))
 
  // PointEMU.vertices round-trip (Long 2 필드 × 3 정점)
  assertThat(restoredShape.geometry.vertices).hasSize(3)
- assertThat(restoredShape.geometry.vertices[0].x).isEqualTo(100_000L)
- assertThat(restoredShape.geometry.vertices[0].y).isEqualTo(200_000L)
- assertThat(restoredShape.geometry.vertices[2].x).isEqualTo(1_500_000L)
- assertThat(restoredShape.geometry.vertices[2].y).isEqualTo(2_300_000L)
+ assertThat(restoredShape.geometry.vertices[0].x).isEqualTo(Emu(100_000L))
+ assertThat(restoredShape.geometry.vertices[0].y).isEqualTo(Emu(200_000L))
+ assertThat(restoredShape.geometry.vertices[2].x).isEqualTo(Emu(1_500_000L))
+ assertThat(restoredShape.geometry.vertices[2].y).isEqualTo(Emu(2_300_000L))
 
  // ElementTransform Long 필드 round-trip
  assertThat(restoredShape.transform.offsetX.value).isEqualTo(50_000L)
@@ -789,18 +789,18 @@ class TypenV2RoundtripTest : BaseTest() {
  id = ElementId("elem-stroke-s8"),
  // bounds Long 영역 — RectEMU 도 Long 정합 (163 )
  bounds = RectEMU(
- left = boundaryX1 - 100L,
- top = boundaryY2 - 100L,
- right = boundaryX2 + 100L,
- bottom = boundaryY1 + 100L
+ left = Emu(boundaryX1 - 100L),
+ top = Emu(boundaryY2 - 100L),
+ right = Emu(boundaryX2 + 100L),
+ bottom = Emu(boundaryY1 + 100L)
  ),
  zOrder = 0,
  penType = PenType.PEN,
  color = 0xFF000000.toInt(),
  baseWidth = 2.0f,
  points = listOf(
- StrokePoint(x = boundaryX1, y = boundaryY1, pressure = 0.5f, timestamp = 1_000L),
- StrokePoint(x = boundaryX2, y = boundaryY2, pressure = 0.9f, timestamp = 1_100L)
+ StrokePoint(x = Emu(boundaryX1), y = Emu(boundaryY1), pressure = 0.5f, timestamp = 1_000L),
+ StrokePoint(x = Emu(boundaryX2), y = Emu(boundaryY2), pressure = 0.9f, timestamp = 1_100L)
  )
  )
  val perm = PermanentPage(
@@ -828,13 +828,13 @@ class TypenV2RoundtripTest : BaseTest() {
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
  assertThat(restoredStroke.absolutePoints).hasSize(2)
  // 본질적 회귀 검증 — Long.MAX_VALUE / 4 영역 안 raw 동등 (Int 격상 후 영역 회귀 발생 시 fail)
- assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(boundaryX1)
- assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(boundaryY1)
- assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(boundaryX2)
- assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(boundaryY2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(Emu(boundaryX1))
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(Emu(boundaryY1))
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(Emu(boundaryX2))
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(Emu(boundaryY2))
  // bounds Long 영역 동반 검증
- assertThat(restoredStroke.bounds.left).isEqualTo(boundaryX1 - 100L)
- assertThat(restoredStroke.bounds.right).isEqualTo(boundaryX2 + 100L)
+ assertThat(restoredStroke.bounds.left).isEqualTo(Emu(boundaryX1 - 100L))
+ assertThat(restoredStroke.bounds.right).isEqualTo(Emu(boundaryX2 + 100L))
  }
 
  // ============================================================
@@ -872,14 +872,14 @@ class TypenV2RoundtripTest : BaseTest() {
 
  val stroke = testStroke(
  id = ElementId("elem-stroke-s9"),
- bounds = RectEMU(left = 100, top = 200, right = 1_000, bottom = 2_000),
+ bounds = RectEMU(left = Emu(100), top = Emu(200), right = Emu(1_000), bottom = Emu(2_000)),
  zOrder = 0,
  penType = PenType.PRESSURE_PEN,
  color = 0xFF112233.toInt(),
  baseWidth = 1.5f,
  points = listOf(
- StrokePoint(x = intRangeX1, y = intRangeY1, pressure = 0.3f, timestamp = 1_000L),
- StrokePoint(x = intRangeX2, y = intRangeY2, pressure = 0.7f, timestamp = 1_100L)
+ StrokePoint(x = Emu(intRangeX1), y = Emu(intRangeY1), pressure = 0.3f, timestamp = 1_000L),
+ StrokePoint(x = Emu(intRangeX2), y = Emu(intRangeY2), pressure = 0.7f, timestamp = 1_100L)
  )
  )
  val perm = PermanentPage(
@@ -947,10 +947,10 @@ class TypenV2RoundtripTest : BaseTest() {
  val restoredPage = restored.pages.first() as PermanentPage
  val restoredStroke = restoredPage.overlays.first() as StrokeElement
  assertThat(restoredStroke.absolutePoints).hasSize(2)
- assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(intRangeX1)
- assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(intRangeY1)
- assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(intRangeX2)
- assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(intRangeY2)
+ assertThat(restoredStroke.absolutePoints[0].x).isEqualTo(Emu(intRangeX1))
+ assertThat(restoredStroke.absolutePoints[0].y).isEqualTo(Emu(intRangeY1))
+ assertThat(restoredStroke.absolutePoints[1].x).isEqualTo(Emu(intRangeX2))
+ assertThat(restoredStroke.absolutePoints[1].y).isEqualTo(Emu(intRangeY2))
  }
 
  // ============================================================

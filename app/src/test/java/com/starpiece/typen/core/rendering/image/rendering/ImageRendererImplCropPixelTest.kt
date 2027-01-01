@@ -65,7 +65,7 @@ class ImageRendererImplCropPixelTest : BaseTest() {
     private val dpi = 160f
     private val shift = 50
 
-    private val cropRect = RectEMU(228_600L, 228_600L, 685_800L, 685_800L)
+    private val cropRect = RectEMU(Emu(228_600L), Emu(228_600L), Emu(685_800L), Emu(685_800L))
 
     private val chrome = ResolvedCropChrome(
         outlineStrokeWidthPx = Px(1.5f),

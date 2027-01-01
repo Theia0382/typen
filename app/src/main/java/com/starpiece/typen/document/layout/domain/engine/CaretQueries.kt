@@ -131,7 +131,7 @@ internal class CaretQueries(
         // contentArea.width 를 narrow 없이 넘긴다.
         var displayPage = location.displayPage
         var contentArea = metrics.computeContentArea(displayPage.pageSettings)
-        var lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+        var lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
 
         // 격자 불일치 방어(ADR-0107). 정규화 격자(소유 PermanentPage)와 이 렌더 격자(표시
         // 페이지)가 I-EP2 전제대로 일치하면 이 조건은 절대 참이 되지 않는다
@@ -149,7 +149,7 @@ internal class CaretQueries(
                 ?: return null
             displayPage = location.displayPage
             contentArea = metrics.computeContentArea(displayPage.pageSettings)
-            lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+            lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
         }
 
         // Step 3 — line index 결정 (경계 offset 은 effectiveAffinity 가 앞/다음 라인을 가른다)
@@ -220,14 +220,14 @@ internal class CaretQueries(
 
         // Step 8 — caret RectEMU 빌드 (Page-local EMU). caret 은 글자 높이 — 줄 간격으로 늘어난
         // 공간(leading, 줄 박스 위쪽)을 건너뛴 자리에서 줄 박스 아래 끝까지.
-        val caretLeft = contentArea.left + xOffsetEmu.value
-        val lineTop = contentArea.top + (paragraphTopInDisplay + lineTopOffsetInViewport).value
-        val caretTop = lineTop + targetLine.leading.value
+        val caretLeft = contentArea.left + xOffsetEmu
+        val lineTop = contentArea.top + (paragraphTopInDisplay + lineTopOffsetInViewport)
+        val caretTop = lineTop + targetLine.leading
         val caretRect = RectEMU(
             left = caretLeft,
             top = caretTop,
-            right = caretLeft + CARET_WIDTH_EMU.value,
-            bottom = lineTop + targetLine.lineHeight.value
+            right = caretLeft + CARET_WIDTH_EMU,
+            bottom = lineTop + targetLine.lineHeight
         )
 
         return CaretPosition(
@@ -254,7 +254,7 @@ internal class CaretQueries(
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
         val safeCharOffset = charOffset.coerceAtLeast(0)
         var contentArea = metrics.computeContentArea(location.displayPage.pageSettings)
-        var lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+        var lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
 
         // 격자 불일치 방어(resolveCaretPosition 과 같은 논증 — ADR-0107 4항).
         if (location.effectiveAffinity == CursorAffinity.Upstream &&
@@ -268,7 +268,7 @@ internal class CaretQueries(
             location = locator.findParagraphLocation(document, paragraphId, charOffset, CursorAffinity.Downstream)
                 ?: return null
             contentArea = metrics.computeContentArea(location.displayPage.pageSettings)
-            lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+            lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
         }
 
         val lineIndex = lineLayout.resolveLineIndex(safeCharOffset, location.effectiveAffinity)
@@ -331,7 +331,7 @@ internal class CaretQueries(
         val paraIndex = location.paraIndexInPermanentPage
         val contentArea = metrics.computeContentArea(displayPage.pageSettings)
         val paragraph = location.containingPermanentPage.flow.paragraphs[paraIndex]
-        val lineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(contentArea.width))
+        val lineLayout = metrics.getOrComputeLineLayout(paragraph, contentArea.width)
         val lineIndex = lineLayout.resolveLineIndex(charOffset.coerceAtLeast(0), location.effectiveAffinity)
 
         val slice = metrics.computePageTextSlice(document, displayPage.id)
@@ -394,7 +394,7 @@ internal class CaretQueries(
                     "${candidate.ownerPermanentPageId.raw})"
             )
         val targetParagraph = targetOwner.flow.paragraphs[candidate.paraIndex]
-        val targetLayout = metrics.getOrComputeLineLayout(targetParagraph, Emu(candidate.contentArea.width))
+        val targetLayout = metrics.getOrComputeLineLayout(targetParagraph, candidate.contentArea.width)
         val targetLine = targetLayout.lines[candidate.lineIndex]
         // 줄 끝 판정은 그 줄이 화면에 끝나는 X(시작 X + 시각 폭)로 한다 — 정렬 · 양쪽 정렬 줄도 같은 시각 열.
         val resolvedCharOffset = if (goalXInContent >= targetLine.startX + targetLine.visualWidth) {

@@ -239,7 +239,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = image.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
+            grabBase = GrabBase(ownerPageId, PointEMU(Emu(3_000_000L), Emu(1_771_400L)))
         )
         // rawRotationCenter(라이브 selectedElement 기준) — controller.rotationCenter() 는 stale document
         // 와 무관하게 non-null.
@@ -268,7 +268,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = shape.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
+            grabBase = GrabBase(ownerPageId, PointEMU(Emu(3_000_000L), Emu(1_771_400L)))
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
@@ -289,8 +289,8 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     /** owner(두 번째) page 의 시각(post-transform) local 좌표를 down screen-pixel 로 배치한다. */
     private fun downAtOwnerVisual(visualLocalXEmu: Long, visualLocalYEmu: Long): PointPx =
         PointPx(
-            x = Emu(visualLocalXEmu).toPx(dpi).value,
-            y = page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value
+            x = Emu(visualLocalXEmu).toPx(dpi),
+            y = Px(page2TopPx + Emu(visualLocalYEmu).toPx(dpi).value)
         )
 
     /** stale document(D0 — element 부재)를 [InputHitResolver.resolveHit] 에 명시 주입. documentFlow 는 live D1 유지. */
@@ -387,17 +387,17 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
 
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(left), Emu(top)), PointEMU(Emu(right), Emu(bottom)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform(offsetX = Emu(0L), offsetY = Emu(0L))
     )
 
     private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(left, top, right, bottom),
+        bounds = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom)),
         zOrder = 0,
         media = testMedia("media/img-${ElementId.generate().raw}.png"),
         mimeType = "image/png",

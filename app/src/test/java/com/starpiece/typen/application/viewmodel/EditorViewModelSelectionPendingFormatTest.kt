@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.FormulaPiece
@@ -170,7 +171,7 @@ class EditorViewModelSelectionPendingFormatTest {
             selection = Selection(anchor = cursorAtBoundary, focus = cursorAtBoundary.copy(charOffset = 6)),
             outcome = ExecutionOutcome.WordSelected
         )
-        viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+        viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(Emu(0L), Emu(0L))))
 
         assertNull("SelectWordAt(선택 생산자) 는 pending 을 해제한다", viewModel.pendingFormat.value)
 

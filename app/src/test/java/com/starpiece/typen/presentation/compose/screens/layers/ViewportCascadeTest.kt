@@ -44,9 +44,9 @@ class ViewportCascadeTest {
         panX: Float = 0f,
         panY: Float = 0f
     ): GestureAction.ViewportTransform = GestureAction.ViewportTransform(
-        centroid = PointPx(centroidX, centroidY),
+        centroid = PointPx(Px(centroidX), Px(centroidY)),
         factor = factor,
-        panDelta = PointPx(panX, panY)
+        panDelta = PointPx(Px(panX), Px(panY))
     )
 
     @Test
@@ -64,8 +64,8 @@ class ViewportCascadeTest {
         )
 
         assertEquals(1f, result.scale, 1e-4f)
-        assertEquals(-30f, result.offsetX, 1e-4f)
-        assertEquals(-50f, result.offsetY, 1e-4f)
+        assertEquals(-30f, result.offsetX.value, 1e-4f)
+        assertEquals(-50f, result.offsetY.value, 1e-4f)
     }
 
     @Test
@@ -84,8 +84,8 @@ class ViewportCascadeTest {
 
         assertEquals(2f, result.scale, 1e-4f)
         // deltaScreen=-40 / scale 2 = content -20.
-        assertEquals(-20f, result.offsetX, 1e-4f)
-        assertEquals(-10f, result.offsetY, 1e-4f)
+        assertEquals(-20f, result.offsetX.value, 1e-4f)
+        assertEquals(-10f, result.offsetY.value, 1e-4f)
     }
 
     @Test
@@ -109,7 +109,7 @@ class ViewportCascadeTest {
     fun `viewportCascade — zoom-then-pan cascade 가 constrainTransform 에 전달되고 반환이 곧 산출`() {
         val mockCalculator: ViewportCalculator = mockk()
         val passed = slot<TransformState>()
-        val sentinel = TransformState(scale = 3f, offsetX = 7f, offsetY = 9f)
+        val sentinel = TransformState(scale = 3f, offsetX = Px(7f), offsetY = Px(9f))
         every {
             mockCalculator.constrainTransform(any(), capture(passed), any(), any())
         } returns sentinel
@@ -129,10 +129,10 @@ class ViewportCascadeTest {
 
         // constrainTransform 에 전달된 것은 zoom→pan cascade 결과.
         // zoom pivot 은 viewport 중앙(Px=800/2=400, Py=600/2=300) 보정 후 전달: centroid(50,60) → (-350,-240).
-        val expectedZoomed = base.zoom(factor = 1.5f, pivotX = 50f - 400f, pivotY = 60f - 300f)
+        val expectedZoomed = base.zoom(factor = 1.5f, pivotX = Px(50f - 400f), pivotY = Px(60f - 300f))
         val expectedPanned = expectedZoomed.pan(
-            deltaScreenX = -10f,
-            deltaScreenY = -20f,
+            deltaScreenX = Px(-10f),
+            deltaScreenY = Px(-20f),
             scale = expectedZoomed.scale
         )
         assertEquals(expectedPanned, passed.captured)
@@ -161,7 +161,7 @@ class ViewportCascadeTest {
         val viewport = IntSize(2330, 1494)
         val pivotCx = viewport.width.toFloat() / 2f
         val pivotCy = viewport.height.toFloat() / 2f
-        val base = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 80f)
+        val base = TransformState(scale = 1.0f, offsetX = Px(50f), offsetY = Px(80f))
         val centroidScreenX = 200f
         val centroidScreenY = 1200f
 
@@ -172,8 +172,8 @@ class ViewportCascadeTest {
         } answers { cascaded.captured }
 
         // 화면 centroid 위치에 현재 보이는 content 점.
-        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX, base.scale, pivotCx)
-        val contentAtCentroidY = screenToContent(centroidScreenY, base.offsetY, base.scale, pivotCy)
+        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX.value, base.scale, pivotCx)
+        val contentAtCentroidY = screenToContent(centroidScreenY, base.offsetY.value, base.scale, pivotCy)
 
         // factor=0.5 zoom-out — viewportCascade 가 중앙 보정 pivot 으로 zoom 적용 (pan/constrain 무영향).
         val result = viewportCascade(
@@ -186,8 +186,8 @@ class ViewportCascadeTest {
         )
 
         // zoom 후 같은 content 점의 화면 위치가 centroid 에 양축 고정.
-        val newScreenX = screenForward(contentAtCentroidX, result.offsetX, result.scale, pivotCx)
-        val newScreenY = screenForward(contentAtCentroidY, result.offsetY, result.scale, pivotCy)
+        val newScreenX = screenForward(contentAtCentroidX, result.offsetX.value, result.scale, pivotCx)
+        val newScreenY = screenForward(contentAtCentroidY, result.offsetY.value, result.scale, pivotCy)
         assertEquals(centroidScreenX, newScreenX, 1e-2f)
         assertEquals(centroidScreenY, newScreenY, 1e-2f)
     }
@@ -197,14 +197,14 @@ class ViewportCascadeTest {
         // 보정이 없을 때(raw centroid 를 origin-relative pivot 으로 직접 사용) 화면 centroid 가 고정되지
         // 않고 drift 함을 단정 — 중앙 보정의 필요성 가드.
         val pivotCx = 1165f // viewport width 2330 / 2
-        val base = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+        val base = TransformState(scale = 1.0f, offsetX = Px(0f), offsetY = Px(0f))
         val centroidScreenX = 200f
 
-        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX, base.scale, pivotCx)
+        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX.value, base.scale, pivotCx)
 
         // 보정 없는 raw pivot 직접 zoom (중앙 보정 미적용 동작 모사).
-        val rawZoomed = base.zoom(factor = 0.5f, pivotX = centroidScreenX, pivotY = 0f)
-        val driftedScreenX = screenForward(contentAtCentroidX, rawZoomed.offsetX, rawZoomed.scale, pivotCx)
+        val rawZoomed = base.zoom(factor = 0.5f, pivotX = Px(centroidScreenX), pivotY = Px(0f))
+        val driftedScreenX = screenForward(contentAtCentroidX, rawZoomed.offsetX.value, rawZoomed.scale, pivotCx)
 
         // drift 발생 — raw centroid 를 origin-relative pivot 으로 직접 쓰면 forward 의 Px 항
         // (P·(1−scale)) 이 보정되지 않아 화면 centroid 가 고정되지 않는다.
@@ -219,7 +219,7 @@ class ViewportCascadeTest {
 
     @Test
     fun `viewportCascade — pan 0 + factor 1f 는 base 와 동일 (no-op)`() {
-        val base = TransformState(scale = 1.5f, offsetX = 100f, offsetY = 200f)
+        val base = TransformState(scale = 1.5f, offsetX = Px(100f), offsetY = Px(200f))
 
         val result = viewportCascade(
             base = base,
@@ -231,8 +231,8 @@ class ViewportCascadeTest {
         )
 
         assertEquals(base.scale, result.scale, 1e-4f)
-        assertEquals(base.offsetX, result.offsetX, 1e-4f)
-        assertEquals(base.offsetY, result.offsetY, 1e-4f)
+        assertEquals(base.offsetX.value, result.offsetX.value, 1e-4f)
+        assertEquals(base.offsetY.value, result.offsetY.value, 1e-4f)
     }
 
     /**
@@ -253,7 +253,7 @@ class ViewportCascadeTest {
             dpi = Px.DEFAULT_DPI
         )
 
-        assertEquals(10f, result.offsetY, 1e-4f)
+        assertEquals(10f, result.offsetY.value, 1e-4f)
     }
 
     /**
@@ -274,6 +274,6 @@ class ViewportCascadeTest {
         )
 
         assertEquals(2f, result.scale, 1e-4f)
-        assertEquals(5f, result.offsetY, 1e-4f)
+        assertEquals(5f, result.offsetY.value, 1e-4f)
     }
 }

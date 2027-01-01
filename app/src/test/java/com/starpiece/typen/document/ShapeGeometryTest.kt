@@ -30,32 +30,32 @@ class ShapeGeometryTest {
     @Test
     fun `calculateBounds with single vertex returns zero-size rect`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(100000, 200000))
+            vertices = listOf(PointEMU(Emu(100000), Emu(200000)))
         )
 
         val bounds = geometry.calculateBounds()
 
-        assertThat(bounds.left).isEqualTo(100000)
-        assertThat(bounds.top).isEqualTo(200000)
-        assertThat(bounds.right).isEqualTo(100000)
-        assertThat(bounds.bottom).isEqualTo(200000)
+        assertThat(bounds.left).isEqualTo(Emu(100000))
+        assertThat(bounds.top).isEqualTo(Emu(200000))
+        assertThat(bounds.right).isEqualTo(Emu(100000))
+        assertThat(bounds.bottom).isEqualTo(Emu(200000))
     }
 
     @Test
     fun `calculateBounds with two vertices returns correct bounding box`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(100000, 200000),
-                PointEMU(500000, 600000)
+                PointEMU(Emu(100000), Emu(200000)),
+                PointEMU(Emu(500000), Emu(600000))
             )
         )
 
         val bounds = geometry.calculateBounds()
 
-        assertThat(bounds.left).isEqualTo(100000)
-        assertThat(bounds.top).isEqualTo(200000)
-        assertThat(bounds.right).isEqualTo(500000)
-        assertThat(bounds.bottom).isEqualTo(600000)
+        assertThat(bounds.left).isEqualTo(Emu(100000))
+        assertThat(bounds.top).isEqualTo(Emu(200000))
+        assertThat(bounds.right).isEqualTo(Emu(500000))
+        assertThat(bounds.bottom).isEqualTo(Emu(600000))
     }
 
     @Test
@@ -63,51 +63,51 @@ class ShapeGeometryTest {
         // vertices[0]이 우하단, vertices[1]이 좌상단인 경우
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(500000, 600000),
-                PointEMU(100000, 200000)
+                PointEMU(Emu(500000), Emu(600000)),
+                PointEMU(Emu(100000), Emu(200000))
             )
         )
 
         val bounds = geometry.calculateBounds()
 
-        assertThat(bounds.left).isEqualTo(100000)
-        assertThat(bounds.top).isEqualTo(200000)
-        assertThat(bounds.right).isEqualTo(500000)
-        assertThat(bounds.bottom).isEqualTo(600000)
+        assertThat(bounds.left).isEqualTo(Emu(100000))
+        assertThat(bounds.top).isEqualTo(Emu(200000))
+        assertThat(bounds.right).isEqualTo(Emu(500000))
+        assertThat(bounds.bottom).isEqualTo(Emu(600000))
     }
 
     @Test
     fun `calculateBounds with polygon vertices covers all points`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(200000, 100000),
-                PointEMU(500000, 300000),
-                PointEMU(100000, 600000),
-                PointEMU(400000, 200000)
+                PointEMU(Emu(200000), Emu(100000)),
+                PointEMU(Emu(500000), Emu(300000)),
+                PointEMU(Emu(100000), Emu(600000)),
+                PointEMU(Emu(400000), Emu(200000))
             )
         )
 
         val bounds = geometry.calculateBounds()
 
-        assertThat(bounds.left).isEqualTo(100000)
-        assertThat(bounds.top).isEqualTo(100000)
-        assertThat(bounds.right).isEqualTo(500000)
-        assertThat(bounds.bottom).isEqualTo(600000)
+        assertThat(bounds.left).isEqualTo(Emu(100000))
+        assertThat(bounds.top).isEqualTo(Emu(100000))
+        assertThat(bounds.right).isEqualTo(Emu(500000))
+        assertThat(bounds.bottom).isEqualTo(Emu(600000))
     }
 
     @Test
     fun `calculateBounds with all same vertices returns zero-size rect at that point`() {
-        val point = PointEMU(300000, 400000)
+        val point = PointEMU(Emu(300000), Emu(400000))
         val geometry = ShapeGeometry(
             vertices = listOf(point, point, point)
         )
 
         val bounds = geometry.calculateBounds()
 
-        assertThat(bounds.left).isEqualTo(300000)
-        assertThat(bounds.top).isEqualTo(400000)
-        assertThat(bounds.right).isEqualTo(300000)
-        assertThat(bounds.bottom).isEqualTo(400000)
+        assertThat(bounds.left).isEqualTo(Emu(300000))
+        assertThat(bounds.top).isEqualTo(Emu(400000))
+        assertThat(bounds.right).isEqualTo(Emu(300000))
+        assertThat(bounds.bottom).isEqualTo(Emu(400000))
     }
 
     // ========================================================================
@@ -118,30 +118,30 @@ class ShapeGeometryTest {
     fun `normalizedVertices with already normalized 2 vertices returns same`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(100000, 200000),  // 좌상단
-                PointEMU(500000, 600000)   // 우하단
+                PointEMU(Emu(100000), Emu(200000)),  // 좌상단
+                PointEMU(Emu(500000), Emu(600000))   // 우하단
             )
         )
 
         val normalized = geometry.normalizedVertices()
 
-        assertThat(normalized[0]).isEqualTo(PointEMU(100000, 200000))
-        assertThat(normalized[1]).isEqualTo(PointEMU(500000, 600000))
+        assertThat(normalized[0]).isEqualTo(PointEMU(Emu(100000), Emu(200000)))
+        assertThat(normalized[1]).isEqualTo(PointEMU(Emu(500000), Emu(600000)))
     }
 
     @Test
     fun `normalizedVertices with reversed 2 vertices swaps to topLeft-bottomRight`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(500000, 600000),  // 우하단 -> 좌상단으로 정규화
-                PointEMU(100000, 200000)   // 좌상단 -> 우하단으로 정규화
+                PointEMU(Emu(500000), Emu(600000)),  // 우하단 -> 좌상단으로 정규화
+                PointEMU(Emu(100000), Emu(200000))   // 좌상단 -> 우하단으로 정규화
             )
         )
 
         val normalized = geometry.normalizedVertices()
 
-        assertThat(normalized[0]).isEqualTo(PointEMU(100000, 200000))
-        assertThat(normalized[1]).isEqualTo(PointEMU(500000, 600000))
+        assertThat(normalized[0]).isEqualTo(PointEMU(Emu(100000), Emu(200000)))
+        assertThat(normalized[1]).isEqualTo(PointEMU(Emu(500000), Emu(600000)))
     }
 
     @Test
@@ -149,23 +149,23 @@ class ShapeGeometryTest {
         // v0.x < v1.x 이지만 v0.y > v1.y 인 경우
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(100000, 600000),
-                PointEMU(500000, 200000)
+                PointEMU(Emu(100000), Emu(600000)),
+                PointEMU(Emu(500000), Emu(200000))
             )
         )
 
         val normalized = geometry.normalizedVertices()
 
-        assertThat(normalized[0]).isEqualTo(PointEMU(100000, 200000))
-        assertThat(normalized[1]).isEqualTo(PointEMU(500000, 600000))
+        assertThat(normalized[0]).isEqualTo(PointEMU(Emu(100000), Emu(200000)))
+        assertThat(normalized[1]).isEqualTo(PointEMU(Emu(500000), Emu(600000)))
     }
 
     @Test
     fun `normalizedVertices with 3 or more vertices returns original`() {
         val vertices = listOf(
-            PointEMU(200000, 100000),
-            PointEMU(500000, 300000),
-            PointEMU(100000, 600000)
+            PointEMU(Emu(200000), Emu(100000)),
+            PointEMU(Emu(500000), Emu(300000)),
+            PointEMU(Emu(100000), Emu(600000))
         )
         val geometry = ShapeGeometry(vertices = vertices)
 
@@ -176,7 +176,7 @@ class ShapeGeometryTest {
 
     @Test
     fun `normalizedVertices with 1 vertex returns original`() {
-        val vertices = listOf(PointEMU(100000, 200000))
+        val vertices = listOf(PointEMU(Emu(100000), Emu(200000)))
         val geometry = ShapeGeometry(vertices = vertices)
 
         val normalized = geometry.normalizedVertices()
@@ -200,7 +200,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate LINE with 2 vertices returns true`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.LINE)).isTrue()
@@ -209,7 +209,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate LINE with 1 vertex returns false`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)))
         )
 
         assertThat(geometry.validate(ShapeType.LINE)).isFalse()
@@ -218,7 +218,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate RECTANGLE with 2 vertices returns true`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.RECTANGLE)).isTrue()
@@ -227,7 +227,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate ELLIPSE with 2 vertices returns true`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.ELLIPSE)).isTrue()
@@ -236,7 +236,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate ARROW with 2 vertices returns true`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.ARROW)).isTrue()
@@ -245,7 +245,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate TEXT_BOX with 2 vertices returns true`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.TEXT_BOX)).isTrue()
@@ -255,9 +255,9 @@ class ShapeGeometryTest {
     fun `validate POLYGON with 3 vertices returns true`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(0, 0),
-                PointEMU(100000, 0),
-                PointEMU(50000, 100000)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(100000), Emu(0)),
+                PointEMU(Emu(50000), Emu(100000))
             )
         )
 
@@ -267,7 +267,7 @@ class ShapeGeometryTest {
     @Test
     fun `validate POLYGON with 2 vertices returns false`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.validate(ShapeType.POLYGON)).isFalse()
@@ -277,10 +277,10 @@ class ShapeGeometryTest {
     fun `validate POLYGON with more than 3 vertices returns true`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(0, 0),
-                PointEMU(100000, 0),
-                PointEMU(100000, 100000),
-                PointEMU(0, 100000)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(100000), Emu(0)),
+                PointEMU(Emu(100000), Emu(100000)),
+                PointEMU(Emu(0), Emu(100000))
             )
         )
 
@@ -304,9 +304,9 @@ class ShapeGeometryTest {
     fun `vertexCount returns correct count`() {
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(0, 0),
-                PointEMU(100000, 0),
-                PointEMU(50000, 100000)
+                PointEMU(Emu(0), Emu(0)),
+                PointEMU(Emu(100000), Emu(0)),
+                PointEMU(Emu(50000), Emu(100000))
             )
         )
 
@@ -327,7 +327,7 @@ class ShapeGeometryTest {
     @Test
     fun `controlPoints defaults to empty list`() {
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000)))
         )
 
         assertThat(geometry.controlPoints).isEmpty()
@@ -335,14 +335,14 @@ class ShapeGeometryTest {
 
     @Test
     fun `controlPoints preserves provided values`() {
-        val controlPts = listOf(PointEMU(50000, 50000))
+        val controlPts = listOf(PointEMU(Emu(50000), Emu(50000)))
         val geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100000, 100000)),
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100000), Emu(100000))),
             controlPoints = controlPts
         )
 
         assertThat(geometry.controlPoints).hasSize(1)
-        assertThat(geometry.controlPoints[0]).isEqualTo(PointEMU(50000, 50000))
+        assertThat(geometry.controlPoints[0]).isEqualTo(PointEMU(Emu(50000), Emu(50000)))
     }
 
     // ========================================================================
@@ -352,10 +352,10 @@ class ShapeGeometryTest {
     @Test
     fun `data class equality`() {
         val g1 = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100, 100))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100), Emu(100)))
         )
         val g2 = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100, 100))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100), Emu(100)))
         )
 
         assertThat(g1).isEqualTo(g2)
@@ -364,11 +364,11 @@ class ShapeGeometryTest {
     @Test
     fun `data class copy preserves unchanged fields`() {
         val original = ShapeGeometry(
-            vertices = listOf(PointEMU(0, 0), PointEMU(100, 100)),
-            controlPoints = listOf(PointEMU(50, 50))
+            vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(100), Emu(100))),
+            controlPoints = listOf(PointEMU(Emu(50), Emu(50)))
         )
         val copied = original.copy(
-            vertices = listOf(PointEMU(200, 200), PointEMU(400, 400))
+            vertices = listOf(PointEMU(Emu(200), Emu(200)), PointEMU(Emu(400), Emu(400)))
         )
 
         assertThat(copied.controlPoints).isEqualTo(original.controlPoints)

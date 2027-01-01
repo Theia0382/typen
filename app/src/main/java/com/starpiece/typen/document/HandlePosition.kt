@@ -205,7 +205,7 @@ enum class HandlePosition(
          * @return 회전 핸들 중심 (EMU 좌표).
          */
         fun rotationHandlePosition(bounds: RectEMU, rotationHandleOffsetEmu: Emu): PointEMU =
-            PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu.value)
+            PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
 
         /**
          * 자르기 모드에서 회전 핸들을 끄는 동안의 자리 — [center] 에서 위로 `grabHalfHeightEmu + rotationHandleOffsetEmu`
@@ -223,7 +223,7 @@ enum class HandlePosition(
             center: PointEMU,
             grabHalfHeightEmu: Emu,
             rotationHandleOffsetEmu: Emu
-        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu.value - rotationHandleOffsetEmu.value)
+        ): PointEMU = PointEMU(center.x, center.y - grabHalfHeightEmu - rotationHandleOffsetEmu)
 
         /**
          * 자르기 모드의 판정 핸들 집합 — crop rect 8방향 crop 핸들([cropHandlePositions]) + 회전 핸들 정지 자리
@@ -273,8 +273,8 @@ enum class HandlePosition(
          * 호출자는 역변환(inverseTransformPoint)을 수행한 후의 좌표를 전달해야 합니다.
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
          *
-         * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
-         * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
+         * @param x 검사할 X 좌표 (EMU — 역변환 완료된 좌표)
+         * @param y 검사할 Y 좌표 (EMU — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropModeHandlePositions]
          *                crop 핸들 + 회전 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
          * @param radius 핸들 판정 반경 (EMU 길이). 기본값을 두지 않는다 — 호출자가 화면
@@ -282,12 +282,11 @@ enum class HandlePosition(
          * @return 해당 위치의 HandlePosition, 없으면 null
          */
         fun findHandleAt(
-            x: Long,
-            y: Long,
+            x: Emu,
+            y: Emu,
             handles: Map<HandlePosition, PointEMU>,
             radius: Emu
         ): HandlePosition? {
-            // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
             var best: HandlePosition? = null
             var bestDistance = Double.MAX_VALUE

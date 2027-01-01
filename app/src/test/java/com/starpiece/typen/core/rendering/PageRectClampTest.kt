@@ -39,32 +39,32 @@ import com.starpiece.typen.viewport.ScreenPxProvider
 @RunWith(RobolectricTestRunner::class)
 class PageRectClampTest : BaseTest() {
 
-    private val pageRect = RectEMU(left = 0L, top = 0L, right = 5_328_000L, bottom = 7_560_000L)
+    private val pageRect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(5_328_000L), bottom = Emu(7_560_000L))
 
     @Test
     fun clampTo_clampsRightOnly_whenXExceedsRightAndYInBound() {
-        val result = PointEMU(6_350_000L, 5_080_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(6_350_000L), Emu(5_080_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(5_328_000L, 5_080_000L))
+        assertThat(result).isEqualTo(PointEMU(Emu(5_328_000L), Emu(5_080_000L)))
     }
 
     @Test
     fun clampTo_clampsBottomOnly_whenYExceedsBottomAndXInBound() {
-        val result = PointEMU(3_810_000L, 10_160_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(3_810_000L), Emu(10_160_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(3_810_000L, 7_560_000L))
+        assertThat(result).isEqualTo(PointEMU(Emu(3_810_000L), Emu(7_560_000L)))
     }
 
     @Test
     fun clampTo_clampsBothToOrigin_whenBothBelowLeftAndTop() {
-        val result = PointEMU(-100L, -2_480_000L).clampTo(pageRect)
+        val result = PointEMU(Emu(-100L), Emu(-2_480_000L)).clampTo(pageRect)
 
-        assertThat(result).isEqualTo(PointEMU(0L, 0L))
+        assertThat(result).isEqualTo(PointEMU(Emu(0L), Emu(0L)))
     }
 
     @Test
     fun clampTo_isIdentity_atBottomRightBoundary() {
-        val boundary = PointEMU(5_328_000L, 7_560_000L)
+        val boundary = PointEMU(Emu(5_328_000L), Emu(7_560_000L))
 
         val result = boundary.clampTo(pageRect)
 
@@ -85,8 +85,8 @@ class PageRectClampTest : BaseTest() {
 
         val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = -50f,
-            screenY = 500f,
+            screenX = Px(-50f),
+            screenY = Px(500f),
             dpi = Px.DEFAULT_DPI,
             transformStateProvider = identityState,
             transformOriginScreenXProvider = zeroPivot,
@@ -94,7 +94,7 @@ class PageRectClampTest : BaseTest() {
         )
 
         assertThat(hit).isNotNull()
-        assertThat(hit!!.point.x).isEqualTo(0L)
+        assertThat(hit!!.point.x).isEqualTo(Emu(0L))
     }
 
     private fun buildSinglePageA5Document(): Document {

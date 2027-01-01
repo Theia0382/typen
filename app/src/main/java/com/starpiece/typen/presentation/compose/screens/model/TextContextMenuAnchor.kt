@@ -94,10 +94,10 @@ internal fun textContextMenuAnchors(
     require(bottomClearanceEmu >= Emu.ZERO) { "bottomClearanceEmu must be non-negative: ${bottomClearanceEmu.value}" }
     return rects.firstOrNull()?.let { first ->
         val last = rects.last()
-        PageAnchoredPoint(first.pageId, first.rect.topCenter.offset(0L, -TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU.value)) to
+        PageAnchoredPoint(first.pageId, first.rect.topCenter.offset(Emu.ZERO, -TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU)) to
             PageAnchoredPoint(
                 last.pageId,
-                last.rect.bottomCenter.offset(0L, (TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU + bottomClearanceEmu).value)
+                last.rect.bottomCenter.offset(Emu.ZERO, TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU + bottomClearanceEmu)
             )
     }
 }

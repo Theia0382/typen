@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import org.junit.Test
 
 /**
@@ -62,13 +63,13 @@ class EyedropperGeometryTest {
      */
     @Test
     fun `돋보기는 포인터 위에 가운데 맞춰 놓인다`() {
-        assertThat(placeLoupe(Offset(300f, 400f), 120f, 24f, Size(1000f, 800f))).isEqualTo(Offset(240f, 256f))
+        assertThat(placeLoupe(Offset(300f, 400f), Px(120f), Px(24f), Size(1000f, 800f))).isEqualTo(Offset(240f, 256f))
     }
 
     /** 위가 모자라면 포인터 아래 — 포인터 (300, 100): 위 y = −44 < 0 → 아래 y = 100 + 24 = 124. */
     @Test
     fun `위 가장자리에서는 돋보기가 포인터 아래로 뒤집힌다`() {
-        assertThat(placeLoupe(Offset(300f, 100f), 120f, 24f, Size(1000f, 800f))).isEqualTo(Offset(240f, 124f))
+        assertThat(placeLoupe(Offset(300f, 100f), Px(120f), Px(24f), Size(1000f, 800f))).isEqualTo(Offset(240f, 124f))
     }
 
     /**
@@ -77,13 +78,13 @@ class EyedropperGeometryTest {
      */
     @Test
     fun `아래로 뒤집은 돋보기가 넘치면 컨테이너 아래 변에 맞춰 잘린다`() {
-        assertThat(placeLoupe(Offset(300f, 100f), 120f, 24f, Size(1000f, 200f))).isEqualTo(Offset(240f, 80f))
+        assertThat(placeLoupe(Offset(300f, 100f), Px(120f), Px(24f), Size(1000f, 200f))).isEqualTo(Offset(240f, 80f))
     }
 
     /** x 는 컨테이너 안으로 clamp — 왼쪽 (30 → −30 → 0), 오른쪽 (990 → 930 → 1000 − 120 = 880). */
     @Test
     fun `돋보기 x 는 컨테이너 안으로 잘린다`() {
-        assertThat(placeLoupe(Offset(30f, 400f), 120f, 24f, Size(1000f, 800f))).isEqualTo(Offset(0f, 256f))
-        assertThat(placeLoupe(Offset(990f, 400f), 120f, 24f, Size(1000f, 800f))).isEqualTo(Offset(880f, 256f))
+        assertThat(placeLoupe(Offset(30f, 400f), Px(120f), Px(24f), Size(1000f, 800f))).isEqualTo(Offset(0f, 256f))
+        assertThat(placeLoupe(Offset(990f, 400f), Px(120f), Px(24f), Size(1000f, 800f))).isEqualTo(Offset(880f, 256f))
     }
 }

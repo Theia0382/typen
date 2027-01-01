@@ -113,14 +113,14 @@ class LayoutEngineImplPromoteTest {
      */
     private fun newStrokeOverlay(id: ElementId = ElementId.generate()): PageElement = testStroke(
         id = id,
-        bounds = RectEMU(left = 100, top = 100, right = 200, bottom = 200),
+        bounds = RectEMU(left = Emu(100), top = Emu(100), right = Emu(200), bottom = Emu(200)),
         zOrder = 0,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 100L, y = 100L, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 200L, y = 200L, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = Emu(100L), y = Emu(100L), pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = Emu(200L), y = Emu(200L), pressure = 0.5f, timestamp = 1L)
         )
     )
 

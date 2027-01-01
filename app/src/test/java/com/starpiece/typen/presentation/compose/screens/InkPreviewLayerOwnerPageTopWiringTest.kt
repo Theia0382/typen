@@ -129,10 +129,10 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val pivot = ViewportPivot.center(viewportSize)
         val page0HeightPx = Emu(PageSize.A5.heightEmu.value).toPx(dpi).value
         val (screenX, screenY) = transformState.contentToScreen(
-            contentX = 100f,
-            contentY = page0HeightPx + 100f,
-            transformOriginX = pivot.x,
-            transformOriginY = pivot.y
+            contentX = Px(100f),
+            contentY = Px(page0HeightPx + 100f),
+            transformOriginX = Px(pivot.x),
+            transformOriginY = Px(pivot.y)
         )
 
         composeTestRule.setContent {
@@ -170,7 +170,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
 
         // 끌기는 touch slop 을 넘는다 — 손가락 펜 켬의 손가락은 slop 이내 짧은 끌기를 tap 으로 판정해 획을 거둔다.
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX).performTouchInput {
-            down(Offset(screenX, screenY))
+            down(Offset(screenX.value, screenY.value))
             moveBy(Offset(40f, 40f))
             up()
         }
@@ -215,8 +215,8 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        handwritingViewModel.startLiveStroke(ownerId, StrokePoint(x = 0L, y = 0L, pressure = 1.0f))
-        handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
+        handwritingViewModel.startLiveStroke(ownerId, StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 1.0f))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = Emu(1000L), y = Emu(1000L), pressure = 1.0f))
         composeTestRule.waitForIdle()
 
         verify { resolver.pageOriginContentPx(document, ownerId, dpi) }
@@ -254,8 +254,8 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        handwritingViewModel.startLiveStroke(unknownOwner, StrokePoint(x = 0L, y = 0L, pressure = 1.0f))
-        handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
+        handwritingViewModel.startLiveStroke(unknownOwner, StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 1.0f))
+        handwritingViewModel.continueLiveStroke(StrokePoint(x = Emu(1000L), y = Emu(1000L), pressure = 1.0f))
         composeTestRule.waitForIdle()
 
         // resolver 는 unknownOwner 로 호출됐다(owner 해석 자체는 시도됨) — 그러나 null 반환이라

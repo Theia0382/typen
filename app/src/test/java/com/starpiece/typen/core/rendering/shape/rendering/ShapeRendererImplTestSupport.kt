@@ -3,6 +3,7 @@ package com.starpiece.typen.core.rendering.shape.rendering
 import android.graphics.Path
 import android.util.LruCache
 import com.starpiece.typen.document.ElementTransform
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.ElementId
@@ -105,13 +106,13 @@ object ShapeRendererImplTestSupport {
         transform: ElementTransform = ElementTransform.IDENTITY
     ): ShapeElement = ShapeElement(
         id = id,
-        bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
+        bounds = RectEMU(left = Emu(left), top = Emu(top), right = Emu(right), bottom = Emu(bottom)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
         geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(x = left, y = top),
-                PointEMU(x = right, y = bottom)
+                PointEMU(x = Emu(left), y = Emu(top)),
+                PointEMU(x = Emu(right), y = Emu(bottom))
             )
         ),
         style = ShapeStyle.DEFAULT,

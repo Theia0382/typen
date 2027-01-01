@@ -4,6 +4,7 @@ import com.starpiece.typen.document.Emu
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.PointEMU
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -68,16 +69,16 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[2].id,
             pageIndex = 2,
-            point = PointEMU(3_780_000L, 2_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
         // content y = page2 원점 2·(1870.866142 + 9.448819) = 3760.629921 + 2,000,000/5,715 = 349.956255
         //   → 4110.586176, offsetY = 4110.586176 − Py 700 = 3410.586176.
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3410.586176f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(3410.586176f)
     }
 
     /** pageId 가 문서에 없으면 pageIndex 폴백으로 pageId 로 해상했을 때와 동일한 결과에 수렴한다. */
@@ -87,14 +88,14 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = PageId.generate(),
             pageIndex = 2,
-            point = PointEMU(3_780_000L, 2_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3410.586176f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(3410.586176f)
     }
 
     /** pageId 부재 + pageIndex 가 문서 범위를 넘으면 마지막 페이지로 clamp 된다. */
@@ -104,15 +105,15 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = PageId.generate(),
             pageIndex = 99,
-            point = PointEMU(3_780_000L, 2_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
         // 마지막 page(4) 원점 4·(1870.866142 + 9.448819) = 7521.259843 + 349.956255 − Py 700 = 7171.216098.
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7171.216098f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(7171.216098f)
     }
 
     /**
@@ -126,18 +127,18 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[2].id,
             pageIndex = 2,
-            point = PointEMU(3_780_000L, 20_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(20_000_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
         // y = min(10,692,000, 10,692,000 − 5,715) = 10,686,285 EMU = 1869.866142 px,
         // content y = page2 원점 2·(1870.866142 + 9.448819) = 3760.629921 + 1869.866142 = 5630.496063,
         // offsetY = 5630.496063 − Py 700 = 4930.496063 (주축 밴드 [−700, 9392.125985 − 700] 안 —
         // C = 5·1870.866142 + 4·9.448819 = 9392.125985).
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4930.496063f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(4930.496063f)
     }
 
     /**
@@ -150,17 +151,17 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[4].id,
             pageIndex = 4,
-            point = PointEMU(3_780_000L, 10_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(10_000_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
         // content y = page4 원점 4·(1870.866142 + 9.448819) = 7521.259843 + 10,000,000/5,715 = 1749.781277
         //   → 9271.041120, offsetY = 9271.041120 − Py 700 = 8571.041120
         //   (주축 상한 C − Py = 9392.125985 − 700 = 8692.125985 아래 — clamp 미개입).
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(8571.041120f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(8571.041120f)
     }
 
     /**
@@ -175,10 +176,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor = null)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.688451f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(-338.582677f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(-338.582677f)
         // fit 상자 중앙 offsetY = (1870.866142 − 1400)/2 = 235.433071 — 주축 밴드
         // [−700, 8692.125985] 안이라 clamp 미개입(첫 페이지가 세로 가운데).
-        assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(235.433071f)
+        assertThat(result.offsetY.value).isWithin(PX_TOLERANCE).of(235.433071f)
     }
 
     /** 문서 최대 폭이 viewport 대비 매우 넓어 fit scale 이 하한(0.25)에 걸리는 경우, 가로 앵커가 살아남는다. */
@@ -188,13 +189,13 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[0].id,
             pageIndex = 0,
-            point = PointEMU(25_717_500L, 5_346_000L)
+            point = PointEMU(Emu(25_717_500L), Emu(5_346_000L))
         )
 
         val result = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
         assertThat(result.scale).isWithin(SCALE_TOLERANCE).of(0.25f)
-        assertThat(result.offsetX).isWithin(PX_TOLERANCE).of(3500.0f)
+        assertThat(result.offsetX.value).isWithin(PX_TOLERANCE).of(3500.0f)
     }
 
     // ==============================
@@ -209,15 +210,15 @@ class ViewportAnchorPlacementTest : BaseTest() {
     @Test
     fun `captureViewportAnchor resolves the page point under the viewport center`() {
         val document = buildF5Document()
-        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+        val transform = TransformState(scale = 2.0f, offsetX = Px(-300f), offsetY = Px(3000f))
 
         val anchor = viewportManager.captureViewportAnchor(document, transform, VIEWPORT, DPI)
 
         assertThat(anchor).isNotNull()
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
-        assertThat(abs(anchor.point.x - 4_000_500L)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(anchor.point.y - 10_399_500L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((anchor.point.x - Emu(4_000_500L)).value)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((anchor.point.y - Emu(10_399_500L)).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /** pageId 로 해상한 앵커 배치를 그대로 캡처하면 원 앵커로 세로 왕복한다(가로는 clamp 수렴이라 페이지 중앙). */
@@ -227,7 +228,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         val anchor = ViewportAnchor(
             pageId = document.pages[2].id,
             pageIndex = 2,
-            point = PointEMU(3_780_000L, 2_000_000L)
+            point = PointEMU(Emu(3_780_000L), Emu(2_000_000L))
         )
         val placed = viewportManager.computeInitialTransform(document, VIEWPORT, DPI, anchor)
 
@@ -236,8 +237,8 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(recaptured).isNotNull()
         assertThat(recaptured!!.pageId).isEqualTo(document.pages[2].id)
         assertThat(recaptured.pageIndex).isEqualTo(2)
-        assertThat(abs(recaptured.point.x - 3_780_000L)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(recaptured.point.y - 2_000_000L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((recaptured.point.x - Emu(3_780_000L)).value)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((recaptured.point.y - Emu(2_000_000L)).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /**
@@ -249,15 +250,15 @@ class ViewportAnchorPlacementTest : BaseTest() {
     @Test
     fun `captureViewportAnchor clamps X to page rect when viewport center is over gray margin`() {
         val document = buildFMixDocument()
-        val transform = TransformState(scale = 4.0f, offsetX = -750f, offsetY = 1300f)
+        val transform = TransformState(scale = 4.0f, offsetX = Px(-750f), offsetY = Px(1300f))
 
         val anchor = viewportManager.captureViewportAnchor(document, transform, VIEWPORT, DPI)
 
         assertThat(anchor).isNotNull()
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
-        assertThat(anchor.point.x).isEqualTo(0L)
-        assertThat(abs(anchor.point.y - 3_816_000L)).isAtMost(EMU_TOLERANCE)
+        assertThat(anchor.point.x).isEqualTo(Emu(0L))
+        assertThat(abs((anchor.point.y - Emu(3_816_000L)).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /** 대조 — 측정 전(0x0) viewport 는 캡처를 방어적으로 null 강등한다. */
@@ -283,15 +284,15 @@ class ViewportAnchorPlacementTest : BaseTest() {
     @Test
     fun `captureViewportAnchorOn on the page under the center matches the center point`() {
         val document = buildF5Document()
-        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+        val transform = TransformState(scale = 2.0f, offsetX = Px(-300f), offsetY = Px(3000f))
 
         val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)
 
         assertThat(anchor).isNotNull()
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
         assertThat(anchor.pageIndex).isEqualTo(1)
-        assertThat(abs(anchor.point.x - 4_000_500L)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(anchor.point.y - 10_399_500L)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((anchor.point.x - Emu(4_000_500L)).value)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((anchor.point.y - Emu(10_399_500L)).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /**
@@ -302,35 +303,35 @@ class ViewportAnchorPlacementTest : BaseTest() {
     @Test
     fun `captureViewportAnchorOn keeps the unclamped point when the center is over gray margin`() {
         val document = buildFMixDocument()
-        val transform = TransformState(scale = 4.0f, offsetX = -750f, offsetY = 1300f)
+        val transform = TransformState(scale = 4.0f, offsetX = Px(-750f), offsetY = Px(1300f))
 
         val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)
 
         assertThat(anchor).isNotNull()
         assertThat(anchor!!.pageId).isEqualTo(document.pages[1].id)
-        assertThat(anchor.point.x).isLessThan(0L)
-        assertThat(abs(anchor.point.y - 3_816_000L)).isAtMost(EMU_TOLERANCE)
+        assertThat(anchor.point.x.value).isLessThan(0L)
+        assertThat(abs((anchor.point.y - Emu(3_816_000L)).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /** 지정 페이지 캡처를 같은 문서 · 같은 배율로 중앙 배치하면 원래 화면 중앙 점으로 왕복한다. */
     @Test
     fun `captureViewportAnchorOn round-trips through computeAnchorCenteredTransform`() {
         val document = buildF5Document()
-        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+        val transform = TransformState(scale = 2.0f, offsetX = Px(-300f), offsetY = Px(3000f))
         val anchor = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, transform, VIEWPORT, DPI)!!
 
         val placed = viewportManager.computeAnchorCenteredTransform(document, anchor, transform.scale, VIEWPORT, DPI)
         val recaptured = viewportManager.captureViewportAnchorOn(document, document.pages[1].id, placed, VIEWPORT, DPI)!!
 
-        assertThat(abs(recaptured.point.x - anchor.point.x)).isAtMost(EMU_TOLERANCE)
-        assertThat(abs(recaptured.point.y - anchor.point.y)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((recaptured.point.x - anchor.point.x).value)).isAtMost(EMU_TOLERANCE)
+        assertThat(abs((recaptured.point.y - anchor.point.y).value)).isAtMost(EMU_TOLERANCE)
     }
 
     /** 대조 — 문서에 없는 페이지 · 측정 전 viewport 는 null. */
     @Test
     fun `captureViewportAnchorOn returns null for an absent page or before measurement`() {
         val document = buildF5Document()
-        val transform = TransformState(scale = 2.0f, offsetX = -300f, offsetY = 3000f)
+        val transform = TransformState(scale = 2.0f, offsetX = Px(-300f), offsetY = Px(3000f))
 
         assertThat(viewportManager.captureViewportAnchorOn(document, PageId.generate(), transform, VIEWPORT, DPI)).isNull()
         assertThat(

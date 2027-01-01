@@ -61,8 +61,8 @@ internal data class ViewportWriterInputs(
     val documentId: DocumentId,
     val pageFlowAxis: PageFlowAxis,
     val appliedAxis: PageFlowAxis,
-    val cumulativeContentHeightPx: Float,
-    val cumulativeContentWidthPx: Float,
+    val cumulativeContentHeightPx: Px,
+    val cumulativeContentWidthPx: Px,
     val viewportSize: IntSize,
     val pageJumpRequest: PageId?,
     val caretFollowKey: CaretFollowKey?,
@@ -96,7 +96,7 @@ internal class ViewportWriterContext(
     val caretFollowKeyFor: (PageFlowAxis, InputCoordinateResolver, Document) -> CaretFollowKey?,
     val viewportSize: () -> IntSize,
     val centerBasisSize: () -> IntSize,
-    val crossExtentPx: Float,
+    val crossExtentPx: Px,
     val restoreAnchor: ViewportAnchor?,
     val layoutEngine: TextGeometryQuery,
     val cursor: Cursor,
@@ -223,7 +223,8 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
                     if (changed({ it.pageFlowAxis }, { it.documentId })) writeAxisSwitch(inputs, documentState, context)
                 ViewportWriter.RECLAMP -> if (
                     changed(
-                        { it.cumulativeContentHeightPx }, { it.cumulativeContentWidthPx }, { it.viewportSize }, { it.appliedAxis }
+                        // 선택자는 `Any?` 를 돌려 값 타입을 감싸므로 px 수(`value`)로 비교한다.
+                        { it.cumulativeContentHeightPx.value }, { it.cumulativeContentWidthPx.value }, { it.viewportSize }, { it.appliedAxis }
                     )
                 ) {
                     writeReclamp(documentState, context)
@@ -370,7 +371,7 @@ internal class EditorViewportArbiter(private val observer: ViewportWriteObserver
             val kept = context.viewportCalculator.constrainTransformKeepingCenterAxis(
                 document = context.document,
                 transformState = before,
-                previousCrossExtentPx = Px(previous!!.crossExtentPx),
+                previousCrossExtentPx = previous!!.crossExtentPx,
                 viewportSize = viewportSize,
                 dpi = context.dpi
             )
@@ -748,7 +749,7 @@ internal sealed interface ViewportWriteDetail {
         ViewportWriteDetail
 
     /** 재-clamp 중심축 보존 — 축 · 직전 · 현재 교차축 크기. */
-    data class ReclampKeepAxis(val axis: PageFlowAxis, val previousCrossExtentPx: Float, val currentCrossExtentPx: Float) :
+    data class ReclampKeepAxis(val axis: PageFlowAxis, val previousCrossExtentPx: Px, val currentCrossExtentPx: Px) :
         ViewportWriteDetail
 
     /** 커서 추종 — 키 · 기준값(현재 변환 또는 재산출 초기 배치) · 유효 viewport 높이. */
@@ -886,7 +887,7 @@ internal val LocalViewportWriteObserver = staticCompositionLocalOf<ViewportWrite
 internal data class CenterTrigger(
     val viewportWidth: Int,
     val viewportHeight: Int,
-    val crossExtentPx: Float,
+    val crossExtentPx: Px,
     val axis: PageFlowAxis,
     val userHasTransformed: Boolean,
     val documentId: DocumentId
@@ -911,7 +912,7 @@ internal data class CenterTrigger(
 internal data class CaretFollowKey(
     val pageId: PageId,
     val rect: RectEMU,
-    val pageMainOriginPx: Float
+    val pageMainOriginPx: Px
 )
 
 /**
@@ -938,10 +939,10 @@ internal object CenterTriggerDecision {
     fun shouldCenter(
         viewportWidth: Int,
         viewportHeight: Int,
-        crossExtentPx: Float,
+        crossExtentPx: Px,
         userHasTransformed: Boolean
     ): Boolean =
-        viewportWidth > 0 && viewportHeight > 0 && crossExtentPx > 0f && !userHasTransformed
+        viewportWidth > 0 && viewportHeight > 0 && crossExtentPx.value > 0f && !userHasTransformed
 }
 
 /**
@@ -1034,7 +1035,7 @@ internal data class ContentWidthBasis(
     val documentId: DocumentId,
     val dpi: Float,
     val axis: PageFlowAxis,
-    val crossExtentPx: Float
+    val crossExtentPx: Px
 )
 
 /** [ContentWidthBasis] 의 composition 비관측 보관소 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다. */
@@ -1070,5 +1071,5 @@ internal object ContentWidthReclampDecision {
             previous.documentId == current.documentId &&
             previous.dpi == current.dpi &&
             previous.axis == current.axis &&
-            previous.crossExtentPx != current.crossExtentPx
+            previous.crossExtentPx.value != current.crossExtentPx.value
 }

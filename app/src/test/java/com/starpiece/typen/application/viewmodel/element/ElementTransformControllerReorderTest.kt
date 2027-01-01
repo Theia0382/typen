@@ -277,13 +277,13 @@ class ElementTransformControllerReorderTest : BaseTest() {
         require(bottom > top)
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(left.toLong(), top.toLong()),
-                PointEMU(right.toLong(), bottom.toLong())
+                PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
             )
         )
         return ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = geometry,
@@ -297,7 +297,7 @@ class ElementTransformControllerReorderTest : BaseTest() {
         require(bottom > top)
         return testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",
@@ -311,14 +311,14 @@ class ElementTransformControllerReorderTest : BaseTest() {
         require(bottom > top)
         return testStroke(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 1,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 2.0f,
             points = listOf(
-                StrokePoint(x = left.toLong(), y = top.toLong(), pressure = 0.5f, timestamp = 0L),
-                StrokePoint(x = right.toLong(), y = bottom.toLong(), pressure = 0.5f, timestamp = 1L)
+                StrokePoint(x = Emu(left.toLong()), y = Emu(top.toLong()), pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = Emu(right.toLong()), y = Emu(bottom.toLong()), pressure = 0.5f, timestamp = 1L)
             )
         )
     }

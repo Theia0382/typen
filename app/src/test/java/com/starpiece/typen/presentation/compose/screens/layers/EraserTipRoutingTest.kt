@@ -233,7 +233,7 @@ class EraserTipRoutingTest : BaseTest() {
         host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_ERASER, buttonState = 0) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, Emu(254_000L)) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
@@ -243,7 +243,7 @@ class EraserTipRoutingTest : BaseTest() {
         host(hw, eraserTip = mutableStateOf(PenConfig(penType = PenType.ERASER, baseWidth = Pt(10f))))
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = MotionEvent.BUTTON_STYLUS_PRIMARY) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, Emu(254_000L)) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
@@ -257,7 +257,7 @@ class EraserTipRoutingTest : BaseTest() {
         )
 
         downThenFinish(tool = MotionEvent.TOOL_TYPE_STYLUS, buttonState = 0) {
-            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_270_000L, Emu(254_000L)) }
+            verify(exactly = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_270_000L), Emu(254_000L)) }
         }
     }
 
@@ -280,7 +280,7 @@ class EraserTipRoutingTest : BaseTest() {
 
         buttonChangeStroke(downButtonState = MotionEvent.BUTTON_STYLUS_PRIMARY, moveButtonState = 0)
 
-        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), 1_270_000L, 2_540_000L, Emu(254_000L)) }
+        verify(atLeast = 1) { hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(2_540_000L), Emu(254_000L)) }
         verify(exactly = 0) { hw.startLiveStroke(any(), any()) }
     }
 
@@ -298,7 +298,7 @@ class EraserTipRoutingTest : BaseTest() {
         verify(exactly = 1) { hw.endErasing() }
         // 마지막 지움 = 이동점 (100, 150) px = (1,270,000, 1,905,000) EMU.
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, Emu(254_000L))
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }
@@ -312,7 +312,7 @@ class EraserTipRoutingTest : BaseTest() {
 
         verify(exactly = 1) { hw.endErasing() }
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, Emu(254_000L))
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }
@@ -326,7 +326,7 @@ class EraserTipRoutingTest : BaseTest() {
 
         verify(exactly = 1) { hw.endErasing() }
         verifyOrder {
-            hw.eraseStrokeElementsAt(any(), 1_270_000L, 1_905_000L, Emu(254_000L))
+            hw.eraseStrokeElementsAt(any(), Emu(1_270_000L), Emu(1_905_000L), Emu(254_000L))
             hw.endErasing()
         }
     }

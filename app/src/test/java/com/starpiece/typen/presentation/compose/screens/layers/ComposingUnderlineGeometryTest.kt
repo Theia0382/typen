@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.RectPx
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -21,27 +22,27 @@ class ComposingUnderlineGeometryTest {
     @Test
     fun `S-1 줄 사각형 하나는 아래 끝 안쪽 선 하나다`() {
         val segments = computeComposingUnderlineSegments(
-            listOf(RectPx(left = 10f, top = 20f, right = 50f, bottom = 44f)),
-            strokeWidthPx
+            listOf(RectPx(left = Px(10f), top = Px(20f), right = Px(50f), bottom = Px(44f))),
+            Px(strokeWidthPx)
         )
 
-        assertEquals(listOf(UnderlineSegment(startX = 10f, endX = 50f, y = 43f)), segments)
+        assertEquals(listOf(UnderlineSegment(startX = Px(10f), endX = Px(50f), y = Px(43f))), segments)
     }
 
     @Test
     fun `S-2 줄을 넘긴 범위는 줄마다 선 하나다`() {
         val segments = computeComposingUnderlineSegments(
             listOf(
-                RectPx(left = 300f, top = 0f, right = 320f, bottom = 30f),
-                RectPx(left = 0f, top = 30f, right = 15f, bottom = 60f),
+                RectPx(left = Px(300f), top = Px(0f), right = Px(320f), bottom = Px(30f)),
+                RectPx(left = Px(0f), top = Px(30f), right = Px(15f), bottom = Px(60f)),
             ),
-            strokeWidthPx
+            Px(strokeWidthPx)
         )
 
         assertEquals(
             listOf(
-                UnderlineSegment(startX = 300f, endX = 320f, y = 29f),
-                UnderlineSegment(startX = 0f, endX = 15f, y = 59f),
+                UnderlineSegment(startX = Px(300f), endX = Px(320f), y = Px(29f)),
+                UnderlineSegment(startX = Px(0f), endX = Px(15f), y = Px(59f)),
             ),
             segments
         )
@@ -50,8 +51,8 @@ class ComposingUnderlineGeometryTest {
     @Test
     fun `L-1 폭이 0 인 사각형에는 선이 없다`() {
         val segments = computeComposingUnderlineSegments(
-            listOf(RectPx(left = 5f, top = 0f, right = 5f, bottom = 30f)),
-            strokeWidthPx
+            listOf(RectPx(left = Px(5f), top = Px(0f), right = Px(5f), bottom = Px(30f))),
+            Px(strokeWidthPx)
         )
 
         assertEquals(emptyList<UnderlineSegment>(), segments)
@@ -59,6 +60,6 @@ class ComposingUnderlineGeometryTest {
 
     @Test
     fun `L-2 사각형이 없으면 선이 없다`() {
-        assertEquals(emptyList<UnderlineSegment>(), computeComposingUnderlineSegments(emptyList(), strokeWidthPx))
+        assertEquals(emptyList<UnderlineSegment>(), computeComposingUnderlineSegments(emptyList(), Px(strokeWidthPx)))
     }
 }

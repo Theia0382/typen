@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.ElementId
@@ -50,7 +51,7 @@ class TypenStackNormalizationGuardTest : BaseTest() {
     private val referenceKey = "media/img-normalization-guard.png"
     private val serializer = testTypenSerializer()
 
-    private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
+    private val sampleBounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(100_000), bottom = Emu(100_000))
 
     private fun image(zOrder: Int, idHint: String): ImageElement = testImage(
         id = ElementId(idHint),
@@ -68,8 +69,8 @@ class TypenStackNormalizationGuardTest : BaseTest() {
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 100_000, y = 100_000, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = Emu(100_000), y = Emu(100_000), pressure = 0.5f, timestamp = 1L)
         )
     )
 

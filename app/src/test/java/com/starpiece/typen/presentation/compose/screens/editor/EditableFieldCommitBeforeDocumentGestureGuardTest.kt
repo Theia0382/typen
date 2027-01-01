@@ -99,7 +99,7 @@ class EditableFieldCommitBeforeDocumentGestureGuardTest : BaseTest() {
         )
         val emuPerPx = PageNavigationGuardHarness.EMU_PER_PX
         val overlays = if (withShape) {
-            val bounds = RectEMU(left = 100L * emuPerPx, top = 200L * emuPerPx, right = 250L * emuPerPx, bottom = 350L * emuPerPx)
+            val bounds = RectEMU(left = Emu(100L * emuPerPx), top = Emu(200L * emuPerPx), right = Emu(250L * emuPerPx), bottom = Emu(350L * emuPerPx))
             listOf(
                 ShapeElement(
                     id = shapeId,

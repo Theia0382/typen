@@ -68,7 +68,7 @@ import kotlin.math.abs
  */
 class SelectedElementMenuAnchorTest : BaseTest() {
 
-    private val bounds = RectEMU(left = 1_000_000, top = 2_000_000, right = 3_000_000, bottom = 5_000_000)
+    private val bounds = RectEMU(left = Emu(1_000_000), top = Emu(2_000_000), right = Emu(3_000_000), bottom = Emu(5_000_000))
     private val topGapEmu = 302_895L
     private val bottomGapEmu = 74_295L
 
@@ -76,8 +76,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
     fun `H1 identity — anchor 는 bounds 상하 중앙에서 각자의 gap 만큼 비대칭으로 물러난 점`() {
         val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, Emu(topGapEmu), Emu(bottomGapEmu))
 
-        assertEquals(PointEMU(2_000_000, 1_697_105), top)
-        assertEquals(PointEMU(2_000_000, 5_074_295), bottom)
+        assertEquals(PointEMU(Emu(2_000_000), Emu(1_697_105)), top)
+        assertEquals(PointEMU(Emu(2_000_000), Emu(5_074_295)), bottom)
     }
 
     @Test
@@ -86,8 +86,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
-        assertEquals(PointEMU(2_700_000, 1_397_105), top)
-        assertEquals(PointEMU(2_700_000, 4_774_295), bottom)
+        assertEquals(PointEMU(Emu(2_700_000), Emu(1_397_105)), top)
+        assertEquals(PointEMU(Emu(2_700_000), Emu(4_774_295)), bottom)
     }
 
     @Test
@@ -96,8 +96,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 1_697_105), top)
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 5_074_295), bottom)
+        assertPointEmuWithinTolerance(PointEMU(Emu(2_000_000), Emu(1_697_105)), top)
+        assertPointEmuWithinTolerance(PointEMU(Emu(2_000_000), Emu(5_074_295)), bottom)
     }
 
     @Test
@@ -106,8 +106,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, Emu(topGapEmu), Emu(bottomGapEmu))
 
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 2_197_105), top)
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 4_574_295), bottom)
+        assertPointEmuWithinTolerance(PointEMU(Emu(2_000_000), Emu(2_197_105)), top)
+        assertPointEmuWithinTolerance(PointEMU(Emu(2_000_000), Emu(4_574_295)), bottom)
     }
 
     @Test
@@ -119,8 +119,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
         val topDistance = bounds.top - top.y
         val bottomDistance = bottom.y - bounds.bottom
 
-        assertEquals(302_895L, topDistance)
-        assertEquals(74_295L, bottomDistance)
+        assertEquals(Emu(302_895L), topDistance)
+        assertEquals(Emu(74_295L), bottomDistance)
         assertNotEquals(
             "topGapEmu != bottomGapEmu 인 입력인데 실제 거리가 같다면 비대칭이 반영되지 않은 결함이다",
             topDistance,
@@ -130,8 +130,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
     /** [ElementTransform.apply] 의 Double 경유 회전 절단(±1 EMU, 사전 규정)을 흡수하는 근접 비교. */
     private fun assertPointEmuWithinTolerance(expected: PointEMU, actual: PointEMU, toleranceEmu: Long = 1L) {
-        val dx = abs(expected.x - actual.x)
-        val dy = abs(expected.y - actual.y)
+        val dx = abs((expected.x - actual.x).value)
+        val dy = abs((expected.y - actual.y).value)
         assertTrue(
             "expected=$expected actual=$actual (허용 오차 ${toleranceEmu}EMU 초과)",
             dx <= toleranceEmu && dy <= toleranceEmu

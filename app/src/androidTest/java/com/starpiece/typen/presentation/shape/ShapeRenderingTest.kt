@@ -115,7 +115,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -151,7 +151,7 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -191,7 +191,7 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(4.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.LINE,
-            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(300000)), PointEMU(Emu(500000), Emu(300000))),
             style = style
         )
 
@@ -231,7 +231,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.ELLIPSE,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(500000, 500000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(500000), Emu(500000))),
             style = style
         )
 
@@ -272,7 +272,7 @@ class ShapeRenderingTest {
         val style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK).withLineWidth(Pt(3.0f))
         val shapeElement = makeShapeElement(
             type = ShapeType.ARROW,
-            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(300000)), PointEMU(Emu(500000), Emu(300000))),
             style = style
         )
 
@@ -314,9 +314,9 @@ class ShapeRenderingTest {
         val shapeElement = makeShapeElement(
             type = ShapeType.POLYGON,
             vertices = listOf(
-                PointEMU(100000, 100000),
-                PointEMU(500000, 100000),
-                PointEMU(300000, 500000)
+                PointEMU(Emu(100000), Emu(100000)),
+                PointEMU(Emu(500000), Emu(100000)),
+                PointEMU(Emu(300000), Emu(500000))
             ),
             style = style
         )
@@ -347,13 +347,13 @@ class ShapeRenderingTest {
         // Given: Two shapes with different fills
         val rect = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(50000, 50000), PointEMU(200000, 200000)),
+            vertices = listOf(PointEMU(Emu(50000), Emu(50000)), PointEMU(Emu(200000), Emu(200000))),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED).withLineColor(Color.BLACK)
         )
 
         val ellipse = makeShapeElement(
             type = ShapeType.ELLIPSE,
-            vertices = listOf(PointEMU(300000, 300000), PointEMU(600000, 600000)),
+            vertices = listOf(PointEMU(Emu(300000), Emu(300000)), PointEMU(Emu(600000), Emu(600000))),
             style = ShapeStyle.DEFAULT.withFillColor(Color.BLUE).withLineColor(Color.BLACK)
         )
 
@@ -393,8 +393,8 @@ class ShapeRenderingTest {
             .withFillColor(Color.RED)
             .withLineColor(Color.BLACK)
             .withLineWidth(Pt(3.0f))
-        val start = PointEMU(100000, 100000)
-        val end = PointEMU(400000, 400000)
+        val start = PointEMU(Emu(100000), Emu(100000))
+        val end = PointEMU(Emu(400000), Emu(400000))
 
         // When
         renderer.renderLiveShape(canvas, ShapeType.RECTANGLE, start, end, style, screenMediaContext)
@@ -434,7 +434,7 @@ class ShapeRenderingTest {
         // 부족 (LINE은 2개 필요) 자체를 validation 실패로 안전 처리.
         val shapeElement = makeShapeElement(
             type = ShapeType.LINE,
-            vertices = listOf(PointEMU(100000, 100000)), // 부족한 꼭짓점
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000))), // 부족한 꼭짓점
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
@@ -463,7 +463,7 @@ class ShapeRenderingTest {
         // Given: RECTANGLE with known bounds
         val shapeElement = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000)),
+            vertices = listOf(PointEMU(Emu(200000), Emu(200000)), PointEMU(Emu(600000), Emu(600000))),
             style = ShapeStyle.DEFAULT.withLineColor(Color.BLACK)
         )
 
@@ -550,7 +550,7 @@ class ShapeRenderingTest {
             .withLineColor(Color.BLACK)
         val shapeElement = makeShapeElement(
             type = ShapeType.TEXT_BOX,
-            vertices = listOf(PointEMU(100000, 100000), PointEMU(400000, 400000)),
+            vertices = listOf(PointEMU(Emu(100000), Emu(100000)), PointEMU(Emu(400000), Emu(400000))),
             style = style
         )
 

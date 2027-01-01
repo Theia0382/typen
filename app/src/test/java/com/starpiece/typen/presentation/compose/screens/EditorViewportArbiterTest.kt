@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.PermanentPage
 import com.starpiece.typen.document.LayoutEngine
 import com.starpiece.typen.viewport.PageFlowAxis
@@ -81,7 +83,7 @@ class EditorViewportArbiterTest {
         caretFollowKeyFor = { _, _, _ -> null },
         viewportSize = { viewportSize },
         centerBasisSize = { viewportSize },
-        crossExtentPx = 400f,
+        crossExtentPx = Px(400f),
         restoreAnchor = null,
         layoutEngine = mockk<LayoutEngine>(relaxed = true),
         cursor = Cursor(paragraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id, charOffset = 0),
@@ -94,8 +96,8 @@ class EditorViewportArbiterTest {
         documentId = document.id,
         pageFlowAxis = PageFlowAxis.VERTICAL,
         appliedAxis = PageFlowAxis.VERTICAL,
-        cumulativeContentHeightPx = 4500f,
-        cumulativeContentWidthPx = 400f,
+        cumulativeContentHeightPx = Px(4500f),
+        cumulativeContentWidthPx = Px(400f),
         viewportSize = viewportSize,
         pageJumpRequest = null,
         caretFollowKey = null,
@@ -106,12 +108,12 @@ class EditorViewportArbiterTest {
     /** 첫 장 위쪽 caret 을 가리키는 추종 키(첫 장 page-local y 10 ~ 30 px). */
     private val firstPageCaretKey = CaretFollowKey(
         pageId = document.pages[0].id,
-        rect = RectEMU(left = 0L, top = 10L * 5_715L, right = 2L * 5_715L, bottom = 30L * 5_715L),
-        pageMainOriginPx = 0f,
+        rect = RectEMU(left = Emu(0L), top = Emu(10L * 5_715L), right = Emu(2L * 5_715L), bottom = Emu(30L * 5_715L)),
+        pageMainOriginPx = Px(0f),
     )
 
     /** 문서 맨 아래보다 더 아래로 밀린 변환 — 재-clamp 가 반드시 바꾼다(첫 장은 화면 밖). */
-    private val overscrolled = TransformState(scale = 1f, offsetX = 0f, offsetY = 1_000_000f)
+    private val overscrolled = TransformState(scale = 1f, offsetX = Px(0f), offsetY = Px(1_000_000f))
 
     private fun writers() = recorder.records.map { it.writer }
 
@@ -134,13 +136,13 @@ class EditorViewportArbiterTest {
 
     @Test
     fun `키가 바뀐 writer 만 실행한다`() {
-        val otherKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)
+        val otherKey = firstPageCaretKey.copy(pageMainOriginPx = Px(1f))
         val cases: List<Pair<ViewportWriterInputs, Set<ViewportWriter>>> = listOf(
             baseInputs.copy(documentId = DocumentId.generate()) to setOf(ViewportWriter.DOCUMENT_RESET, ViewportWriter.AXIS_SWITCH),
             baseInputs.copy(pageFlowAxis = PageFlowAxis.HORIZONTAL) to setOf(ViewportWriter.AXIS_SWITCH),
             baseInputs.copy(appliedAxis = PageFlowAxis.HORIZONTAL) to setOf(ViewportWriter.RECLAMP),
-            baseInputs.copy(cumulativeContentHeightPx = 5400f) to setOf(ViewportWriter.RECLAMP),
-            baseInputs.copy(cumulativeContentWidthPx = 500f) to setOf(ViewportWriter.RECLAMP),
+            baseInputs.copy(cumulativeContentHeightPx = Px(5400f)) to setOf(ViewportWriter.RECLAMP),
+            baseInputs.copy(cumulativeContentWidthPx = Px(500f)) to setOf(ViewportWriter.RECLAMP),
             baseInputs.copy(viewportSize = IntSize(1000, 600)) to setOf(
                 ViewportWriter.RECLAMP, ViewportWriter.PAGE_JUMP, ViewportWriter.REVEAL, ViewportWriter.VIEWPORT_HOLD
             ),
@@ -166,12 +168,12 @@ class EditorViewportArbiterTest {
     fun `같은 처리에서 재-clamp 와 추종이 함께 돌면 추종은 재-clamp 가 쓴 변환에서 출발한다`() {
         val arbiter = EditorViewportArbiter(recorder)
         val state = documentState()
-        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = Px(1f))), state, context(), callbacks)
         arbiter.onGestureTransform(overscrolled)
         recorder.clear()
 
         arbiter.onWriterInputs(
-            baseInputs.copy(cumulativeContentHeightPx = 4501f, caretFollowKey = firstPageCaretKey),
+            baseInputs.copy(cumulativeContentHeightPx = Px(4501f), caretFollowKey = firstPageCaretKey),
             state, context(), callbacks
         )
 
@@ -186,7 +188,7 @@ class EditorViewportArbiterTest {
     fun `되돌림과 추종이 같은 처리에서 돌면 추종은 규칙 9 로 건너뛰고 되돌림이 변환을 쓴다`() {
         val arbiter = EditorViewportArbiter(recorder)
         val state = documentState()
-        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = Px(1f))), state, context(), callbacks)
         arbiter.onGestureTransform(vertical.constrainTransform(document, overscrolled, viewportSize, dpi))
         recorder.clear()
 
@@ -206,7 +208,7 @@ class EditorViewportArbiterTest {
     fun `수식 편집 패널이 열린 동안 추종은 규칙 11 로 건너뛰고 닫힘 전이에서 지금 커서로 다시 평가한다`() {
         val arbiter = EditorViewportArbiter(recorder)
         val state = documentState()
-        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = Px(1f))), state, context(), callbacks)
         arbiter.onGestureTransform(vertical.constrainTransform(document, overscrolled, viewportSize, dpi)) // 첫 장 caret 은 화면 밖
         recorder.clear()
 
@@ -227,7 +229,7 @@ class EditorViewportArbiterTest {
     fun `대조 — 패널이 닫혀 있으면 같은 추종 키 변화가 바로 쓴다`() {
         val arbiter = EditorViewportArbiter(recorder)
         val state = documentState()
-        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = 1f)), state, context(), callbacks)
+        arbiter.onWriterInputs(baseInputs.copy(caretFollowKey = firstPageCaretKey.copy(pageMainOriginPx = Px(1f))), state, context(), callbacks)
         arbiter.onGestureTransform(vertical.constrainTransform(document, overscrolled, viewportSize, dpi))
         recorder.clear()
 
@@ -244,7 +246,7 @@ class EditorViewportArbiterTest {
         arbiter.onGestureTransform(overscrolled)
         recorder.clear()
 
-        arbiter.onWriterInputs(baseInputs.copy(cumulativeContentHeightPx = 4501f, viewportHoldRequest = holdRequest()), state, context(), callbacks)
+        arbiter.onWriterInputs(baseInputs.copy(cumulativeContentHeightPx = Px(4501f), viewportHoldRequest = holdRequest()), state, context(), callbacks)
 
         assertThat(writers()).containsExactly(ViewportWriter.RECLAMP, ViewportWriter.VIEWPORT_HOLD).inOrder()
         val hold = recorder.wrote(ViewportWriter.VIEWPORT_HOLD).single()
@@ -281,7 +283,7 @@ class EditorViewportArbiterTest {
         recorder.clear()
 
         arbiter.onWriterInputs(
-            baseInputs.copy(pageFlowAxis = PageFlowAxis.HORIZONTAL, cumulativeContentHeightPx = 4501f),
+            baseInputs.copy(pageFlowAxis = PageFlowAxis.HORIZONTAL, cumulativeContentHeightPx = Px(4501f)),
             state, context(calculatorFor), callbacks
         )
 
@@ -292,12 +294,12 @@ class EditorViewportArbiterTest {
     }
 
     private fun documentState() = ViewportDocumentState(PageFlowAxis.VERTICAL).apply {
-        seedReclampBasis(ContentWidthBasis(document.id, dpi, PageFlowAxis.VERTICAL, 400f))
+        seedReclampBasis(ContentWidthBasis(document.id, dpi, PageFlowAxis.VERTICAL, Px(400f)))
     }
 
     /** 첫 장 위쪽 사각형 도형의 되돌림 요청. */
     private fun revealRequest(): RevealRequest {
-        val bounds = RectEMU(left = 100L * 5_715L, top = 50L * 5_715L, right = 200L * 5_715L, bottom = 150L * 5_715L)
+        val bounds = RectEMU(left = Emu(100L * 5_715L), top = Emu(50L * 5_715L), right = Emu(200L * 5_715L), bottom = Emu(150L * 5_715L))
         val shape = ShapeElement(
             id = ElementId.generate(),
             bounds = bounds,
@@ -312,7 +314,7 @@ class EditorViewportArbiterTest {
     private fun holdRequest(): ViewportHoldRequest = ViewportHoldRequest(
         sequence = 3L,
         anchor = ViewportHoldAnchor(
-            page = ViewportAnchor(pageId = document.pages[1].id, pageIndex = 1, point = PointEMU(200L * 5_715L, 300L * 5_715L)),
+            page = ViewportAnchor(pageId = document.pages[1].id, pageIndex = 1, point = PointEMU(Emu(200L * 5_715L), Emu(300L * 5_715L))),
             text = null
         )
     )

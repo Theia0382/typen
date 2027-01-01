@@ -80,14 +80,14 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor).isEqualTo(Cursor(para.id, 4, CursorAffinity.Upstream))
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(0L)
-        assertThat(caret.rect.left).isEqualTo(4_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
+        assertThat(caret.rect.left).isEqualTo(Emu(4_000L))
 
         // 대조군 — 같은 offset(4) 을 downstream 으로 질의하면 line 1 로 넘어가 top 이 다르다
         // (upstream 조립이 없었다면 caret 이 실제로 이 자리에 그려졌을 값).
         val downstreamCaret =
             layoutEngine.caretOf(result.document, Cursor(para.id, 4, CursorAffinity.Downstream))!!
-        assertThat(downstreamCaret.rect.top).isEqualTo(50_000L)
+        assertThat(downstreamCaret.rect.top).isEqualTo(Emu(50_000L))
     }
 
     /**
@@ -124,7 +124,7 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         assertThat(result.cursor).isEqualTo(Cursor(paragraph.id, 4, CursorAffinity.Upstream))
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
         assertThat(caret.pageId).isEqualTo(parentPermanent.id)
-        assertThat(caret.rect.top).isEqualTo(50_000L)
+        assertThat(caret.rect.top).isEqualTo(Emu(50_000L))
     }
 
     /**
@@ -145,6 +145,6 @@ class EditorEngineImplRealLayoutEngineInsertTextAffinityTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor).isEqualTo(Cursor(para.id, 4, CursorAffinity.Upstream))
         val caret = layoutEngine.caretOf(result.document, result.cursor)!!
-        assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.rect.top).isEqualTo(Emu(0L))
     }
 }

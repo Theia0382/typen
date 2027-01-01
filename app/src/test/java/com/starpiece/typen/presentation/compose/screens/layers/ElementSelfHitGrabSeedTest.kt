@@ -171,11 +171,11 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         // band(page1=A5) 우측 경계를 넘는 x_content=1200px — owner-local 6,858,000 EMU(shape 본체
         // 안), band-local 은 원점 X 감산 뒤 6,858,000 − 1,115,999 = 5,742,001 > A5 폭이라
         // 5,328,000 으로 절단되지만 owner-local 은 절단되지 않는다.
-        val down = PointPx(1200f, page0HeightPx + 300f)
+        val down = PointPx(Px(1200f), Px(page0HeightPx + 300f))
         val frames = listOf(
             down,
-            PointPx(1300f, page0HeightPx + 450f),
-            PointPx(1400f, page0HeightPx + 600f)
+            PointPx(Px(1300f), Px(page0HeightPx + 450f)),
+            PointPx(Px(1400f), Px(page0HeightPx + 600f))
         )
 
         // 전제 — down 은 band=page1 대역에서 band 폭으로 X 가 절단되는 위치다(이 절단이 없으면 band
@@ -183,7 +183,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
-        assertThat(bandHit.point.x).isEqualTo(5_328_000L)
+        assertThat(bandHit.point.x).isEqualTo(Emu(5_328_000L))
 
         val hit = ctx.resolveDown(document, down)
         assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
@@ -219,19 +219,19 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         val bandLocalEmu = 600_000L
         val downX = 300.26245f
         val downY = page1TopPx + Emu(bandLocalEmu).toPx(dpi).value
-        val down = PointPx(downX, downY)
+        val down = PointPx(Px(downX), Px(downY))
 
         // 전제 — down 은 page1 좌우 회색이 아닌 page1 사각형 안이다(band-local X ≈ 600,000).
         val bandHit = viewportManager.screenPixelToPageLocalEMU(document, down.x, down.y, dpi)
         assertThat(bandHit).isNotNull()
         assertThat(bandHit!!.pageId).isEqualTo(document.pages[1].id)
-        assertThat(abs(bandHit.point.x - bandLocalEmu)).isAtMost(2L)
+        assertThat(abs((bandHit.point.x - Emu(bandLocalEmu)).value)).isAtMost(2L)
 
         // 순 pixel 변위 +200 / +300 (첫 프레임은 down 재입력 = 점프 probe).
         val frames = listOf(
             down,
-            PointPx(downX + 100f, downY + 150f),
-            PointPx(downX + 200f, downY + 300f)
+            PointPx(Px(downX + 100f), Px(downY + 150f)),
+            PointPx(Px(downX + 200f), Px(downY + 300f))
         )
 
         val hit = ctx.resolveDown(document, down)
@@ -315,13 +315,13 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -331,7 +331,7 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-selfhit-test.png"),
             mimeType = "image/png"

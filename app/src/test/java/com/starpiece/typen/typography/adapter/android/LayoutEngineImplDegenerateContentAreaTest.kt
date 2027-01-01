@@ -108,7 +108,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
 
         // contentArea = (0,0)-(1,000,000, 30,000) — 명백히 margin 밖이 아닌 contentArea 안 탭.
-        val hitPointInContentArea = PointEMU(x = 0, y = 15_000)
+        val hitPointInContentArea = PointEMU(x = Emu(0), y = Emu(15_000))
         val result = engine.hitTestText(document, page.id, hitPointInContentArea)
 
         // 강제 배치된 "Hello" line 으로 클램프되어 non-null.

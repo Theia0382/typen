@@ -29,8 +29,8 @@ class JsonFlowFragmentCodecTest {
     private val codec = JsonFlowFragmentCodec()
     private val big = TextFormat(fontSize = 40, bold = true)
     private val key = FormulaLayoutKey("digest", FormulaDisplay.INLINE, 40, "font", "typst 0.15.1")
-    private val identity = FormulaTransform(sx = 1.0, ky = 0.0, kx = 0.0, sy = 1.0, tx = 0, ty = 0)
-    private val glyphs = FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(0L), listOf(0L), FormulaPaint.RunColor)
+    private val identity = FormulaTransform(sx = 1.0, ky = 0.0, kx = 0.0, sy = 1.0, tx = Emu(0), ty = Emu(0))
+    private val glyphs = FormulaItem.Glyphs(FormulaFont.MATH, Emu(139_700), listOf(3570), listOf(Emu(0L)), listOf(Emu(0L)), FormulaPaint.RunColor)
 
     private fun layoutOf(vararg items: FormulaItem) =
         FormulaLayout(advance = Emu(79_908), ascent = Emu(500), descent = Emu(-20), items = items.toList(), key = key)
@@ -39,7 +39,7 @@ class JsonFlowFragmentCodecTest {
         (1..depth).fold(glyphs as FormulaItem) { inner, _ -> FormulaItem.Group(identity, null, listOf(inner)) }
 
     private fun strokedLine(thickness: Long) = FormulaItem.Shape(
-        0, 0, FormulaGeometry.Line(1_000, 0), null, FormulaFillRule.NON_ZERO,
+        Emu(0), Emu(0), FormulaGeometry.Line(Emu(1_000), Emu(0)), null, FormulaFillRule.NON_ZERO,
         FormulaStroke(FormulaPaint.RunColor, Emu(thickness), LineCap.BUTT, LineJoin.MITER, 4.0, emptyList(), Emu(0))
     )
 

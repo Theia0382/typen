@@ -125,10 +125,10 @@ class ResidualPointerRoutingTest : BaseTest() {
     // 도형 — px (100,100)~(200,200).
     private val shape = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(1_270_000L, 1_270_000L, 2_540_000L, 2_540_000L),
+        bounds = RectEMU(Emu(1_270_000L), Emu(1_270_000L), Emu(2_540_000L), Emu(2_540_000L)),
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
-        geometry = ShapeGeometry(vertices = listOf(PointEMU(1_270_000L, 1_270_000L), PointEMU(2_540_000L, 2_540_000L))),
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(Emu(1_270_000L), Emu(1_270_000L)), PointEMU(Emu(2_540_000L), Emu(2_540_000L)))),
         style = ShapeStyle.DEFAULT,
         transform = ElementTransform.IDENTITY
     )
@@ -269,10 +269,10 @@ class ResidualPointerRoutingTest : BaseTest() {
 
     // 화면 px → EMU(dpi 72, IDENTITY, margins 0, page top 0): EMU = px × 12,700. 끝 핸들 anchor (287.5, 287.5).
     private fun handleAnchors(): SelectionHandleAnchors = SelectionHandleAnchors(
-        start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        end = PageAnchoredPoint(pageId, PointEMU(3_651_250L, 3_651_250L)),
-        startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
-        endFocusRef = PageAnchoredPoint(pageId, PointEMU(3_556_000L, 3_683_000L))
+        start = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        end = PageAnchoredPoint(pageId, PointEMU(Emu(3_651_250L), Emu(3_651_250L))),
+        startFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(0L), Emu(0L))),
+        endFocusRef = PageAnchoredPoint(pageId, PointEMU(Emu(3_556_000L), Emu(3_683_000L)))
     )
 
     private fun document(overlays: List<PageElement> = emptyList()): Document {
@@ -308,8 +308,8 @@ class ResidualPointerRoutingTest : BaseTest() {
             hitTestOverlay = { _, point, isCandidate ->
                 listOf<PageElement>(shape).lastOrNull { element ->
                     isCandidate(element) &&
-                        point.x in element.bounds.left..element.bounds.right &&
-                        point.y in element.bounds.top..element.bounds.bottom
+                        point.x.value in element.bounds.left.value..element.bounds.right.value &&
+                        point.y.value in element.bounds.top.value..element.bounds.bottom.value
                 }
             }
         )

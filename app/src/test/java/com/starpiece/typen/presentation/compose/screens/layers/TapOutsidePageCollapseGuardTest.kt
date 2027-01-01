@@ -2,6 +2,8 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.application.viewmodel.EditorViewModel
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.PointPx
@@ -71,7 +73,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(999f, 999f), touchUpAt(PointPx(999f, 999f)), TapSession())
+        ).tap(PointPx(Px(999f), Px(999f)), touchUpAt(PointPx(Px(999f), Px(999f))), TapSession())
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -81,15 +83,15 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
 
     @Test
     fun `hit resolved dispatches MoveCursor and does not collapse`() {
-        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val expectedPoint = PointEMU(Emu(123_000L), Emu(456_000L))
         val resolver = mockk<InputCoordinateResolver>()
         every { resolver.axis } returns PageFlowAxis.VERTICAL
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
@@ -99,15 +101,15 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 50f,
+                screenX = Px(40f),
+                screenY = Px(50f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(123_000L, 456_000L)
+        } returns PointEMU(Emu(123_000L), Emu(456_000L))
 
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
@@ -119,7 +121,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(40f, 50f), touchUpAt(PointPx(40f, 50f)), TapSession())
+        ).tap(PointPx(Px(40f), Px(50f)), touchUpAt(PointPx(Px(40f), Px(50f))), TapSession())
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
@@ -141,26 +143,26 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = -10f,
-                screenY = 100f,
+                screenX = Px(-10f),
+                screenY = Px(100f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PageLocalHit(pageId, PointEMU(0L, 500_000L))
+        } returns PageLocalHit(pageId, PointEMU(Emu(0L), Emu(500_000L)))
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = -10f,
-                screenY = 100f,
+                screenX = Px(-10f),
+                screenY = Px(100f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(-57_150L, 500_000L)
+        } returns PointEMU(Emu(-57_150L), Emu(500_000L))
 
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
@@ -172,7 +174,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(-10f, 100f), touchUpAt(PointPx(-10f, 100f)), TapSession())
+        ).tap(PointPx(Px(-10f), Px(100f)), touchUpAt(PointPx(Px(-10f), Px(100f))), TapSession())
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
@@ -188,26 +190,26 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
         every {
             resolver.screenPixelToPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 100f,
+                screenX = Px(40f),
+                screenY = Px(100f),
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PageLocalHit(pageId, PointEMU(100_000L, 500_000L))
+        } returns PageLocalHit(pageId, PointEMU(Emu(100_000L), Emu(500_000L)))
         every {
             resolver.screenPixelToOwnerPageLocalEMU(
                 document = document,
-                screenX = 40f,
-                screenY = 100f,
+                screenX = Px(40f),
+                screenY = Px(100f),
                 ownerPageId = pageId,
                 dpi = dpi,
                 transformStateProvider = any(),
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PointEMU(100_000L, 500_000L)
+        } returns PointEMU(Emu(100_000L), Emu(500_000L))
 
         var onTapDispatchedCalls = 0
         var onTapOutsidePageCalls = 0
@@ -219,12 +221,12 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
                 onTapDispatched = { onTapDispatchedCalls++ },
                 onTapOutsidePage = { onTapOutsidePageCalls++ }
             )
-        ).tap(PointPx(40f, 100f), touchUpAt(PointPx(40f, 100f)), TapSession())
+        ).tap(PointPx(Px(40f), Px(100f)), touchUpAt(PointPx(Px(40f), Px(100f))), TapSession())
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
                 EditorCommand.MoveCursor(
-                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = PointEMU(100_000L, 500_000L), basis = LayoutBasis(document))
+                    target = CursorTarget.Coordinate(pageId = pageId, pointPageLocal = PointEMU(Emu(100_000L), Emu(500_000L)), basis = LayoutBasis(document))
                 )
             )
         }

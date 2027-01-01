@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.document.PenType
 import com.starpiece.typen.document.StrokePoint
@@ -47,7 +48,7 @@ class HandwritingViewModelCommittedPointsTest : BaseTest() {
 
     @Test
     fun `확정한 획의 점 목록은 진행 중 목록이 아니고 원소가 같다`() {
-        val points = (0L until 5L).map { StrokePoint(x = it * 10, y = it * 20, pressure = 0.5f, timestamp = it) }
+        val points = (0L until 5L).map { StrokePoint(x = Emu(it * 10), y = Emu(it * 20), pressure = 0.5f, timestamp = it) }
         handwritingViewModel.startLiveStroke(PageId.generate(), points[0])
         points.drop(1).forEach { handwritingViewModel.continueLiveStroke(it) }
 

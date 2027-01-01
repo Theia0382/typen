@@ -99,7 +99,7 @@ class TextRasterDriftGuardTest : BaseTest() {
         var singleGlyphLineCount = 0
 
         parent.flow.paragraphs.forEachIndexed { paraIndex, paragraph ->
-            val lineLayout = measurementEngine.getLineLayout(document, paragraph.id, Emu(contentWidthEmu))
+            val lineLayout = measurementEngine.getLineLayout(document, paragraph.id, contentWidthEmu)
             assertWithMessage("paraIndex=$paraIndex 의 line layout 이 null 이다").that(lineLayout).isNotNull()
             val distinctChars = paragraph.runs.single().text.toSet().size
             val isSingleGlyph = distinctChars == 1
@@ -123,10 +123,10 @@ class TextRasterDriftGuardTest : BaseTest() {
 
                 if (isSingleGlyph) {
                     singleGlyphLineCount++
-                    val kerningBoundEmu = contentWidthEmu + KERNING_BOUND_EMU_PER_SEGMENT * line.segments.size
-                    if (line.width > Emu(kerningBoundEmu)) {
+                    val kerningBoundEmu = contentWidthEmu + Emu(KERNING_BOUND_EMU_PER_SEGMENT * line.segments.size)
+                    if (line.width > kerningBoundEmu) {
                         kerningViolations += KerningViolation(
-                            paraIndex, lineIndex, line.width.value, kerningBoundEmu, line.segments.size
+                            paraIndex, lineIndex, line.width.value, kerningBoundEmu.value, line.segments.size
                         )
                     }
                 }
@@ -159,7 +159,7 @@ class TextRasterDriftGuardTest : BaseTest() {
 
         val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = measurementEngine.computeContentArea(parent.pageSettings).width
-        val lineLayout = measurementEngine.getLineLayout(document, jParagraph.id, Emu(contentWidthEmu))
+        val lineLayout = measurementEngine.getLineLayout(document, jParagraph.id, contentWidthEmu)
         assertWithMessage("'J' 문단의 line layout 이 null 이다").that(lineLayout).isNotNull()
 
         // PaintPool 을 거치지 않은 원시 Paint — hinted, LINEAR 미설정. typeface·textSize 만

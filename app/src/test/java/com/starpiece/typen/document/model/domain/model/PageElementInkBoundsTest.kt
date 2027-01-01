@@ -34,11 +34,11 @@ class PageElementInkBoundsTest {
     private fun rectangle(style: ShapeStyle = ShapeStyle.DEFAULT, transform: ElementTransform = ElementTransform.IDENTITY) =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L)),
             zOrder = StackingTier.GRAPHICS.zOrder,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L))
+                vertices = listOf(PointEMU(Emu(1_000_000L), Emu(1_000_000L)), PointEMU(Emu(2_000_000L), Emu(2_000_000L)))
             ),
             style = style,
             transform = transform
@@ -46,7 +46,7 @@ class PageElementInkBoundsTest {
 
     private fun image(style: ImageStyle = ImageStyle.DEFAULT) = testImage(
         id = ElementId.generate(),
-        bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+        bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L)),
         zOrder = StackingTier.GRAPHICS.zOrder,
         media = testMedia("media/fixture.png"),
         mimeType = "image/png",
@@ -59,34 +59,34 @@ class PageElementInkBoundsTest {
         // 1 000 000)-(4 000 000, 2 000 000).
         val bundle = listOf(rectangle(), image().translatedBy(Emu(2_000_000L), Emu(0L)))
 
-        assertThat(PageElement.unionInkBoundsEmu(bundle)).isEqualTo(RectEMU(987_300L, 987_300L, 4_000_000L, 2_012_700L))
-        assertThat(PageElement.unionDisplayBoundsEmu(bundle)).isEqualTo(RectEMU(1_000_000L, 1_000_000L, 4_000_000L, 2_000_000L))
+        assertThat(PageElement.unionInkBoundsEmu(bundle)).isEqualTo(RectEMU(Emu(987_300L), Emu(987_300L), Emu(4_000_000L), Emu(2_012_700L)))
+        assertThat(PageElement.unionDisplayBoundsEmu(bundle)).isEqualTo(RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(4_000_000L), Emu(2_000_000L)))
         assertThat(PageElement.unionInkBoundsEmu(emptyList<PageElement>())).isNull()
     }
 
     @Test
     fun `default shape ink widens the display rect by half the line width`() {
-        assertThat(rectangle().inkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 2_012_700L, 2_012_700L))
+        assertThat(rectangle().inkBoundsEmu()).isEqualTo(RectEMU(Emu(987_300L), Emu(987_300L), Emu(2_012_700L), Emu(2_012_700L)))
     }
 
     @Test
     fun `thick shape line widens the ink further`() {
         val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = Pt(8f))))
-        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(949_200L, 949_200L, 2_050_800L, 2_050_800L))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(Emu(949_200L), Emu(949_200L), Emu(2_050_800L), Emu(2_050_800L)))
     }
 
     @Test
     fun `miter rectangle uses the right angle upper bound`() {
         val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(joinStyle = LineJoin.MITER)))
-        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(982_039L, 982_039L, 2_017_961L, 2_017_961L))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(Emu(982_039L), Emu(982_039L), Emu(2_017_961L), Emu(2_017_961L)))
     }
 
     /** 오프셋 (+500,000, 0) 이 반영된 표시 rect (1,500,000, …)-(2,500,000, …) 를 기준으로 넓힌다. */
     @Test
     fun `ink follows the transformed display rect`() {
         val shape = rectangle(transform = ElementTransform(offsetX = Emu(500_000L)))
-        assertThat(shape.displayBoundsEmu()).isEqualTo(RectEMU(1_500_000L, 1_000_000L, 2_500_000L, 2_000_000L))
-        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(1_487_300L, 987_300L, 2_512_700L, 2_012_700L))
+        assertThat(shape.displayBoundsEmu()).isEqualTo(RectEMU(Emu(1_500_000L), Emu(1_000_000L), Emu(2_500_000L), Emu(2_000_000L)))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(Emu(1_487_300L), Emu(987_300L), Emu(2_512_700L), Emu(2_012_700L)))
     }
 
     @Test
@@ -99,25 +99,25 @@ class PageElementInkBoundsTest {
     @Test
     fun `image border widens the ink`() {
         val bordered = image(ImageStyle(border = LineStyle(width = Pt(4f))))
-        assertThat(bordered.inkBoundsEmu()).isEqualTo(RectEMU(974_600L, 974_600L, 2_025_400L, 2_025_400L))
+        assertThat(bordered.inkBoundsEmu()).isEqualTo(RectEMU(Emu(974_600L), Emu(974_600L), Emu(2_025_400L), Emu(2_025_400L)))
     }
 
     @Test
     fun `stroke ink is its curve box widened by the max half pen width and the lod tolerance`() {
         val stroke = testStroke(
             id = ElementId.generate(),
-            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(1_000_000L), Emu(1_000_000L), Emu(2_000_000L), Emu(2_000_000L)),
             zOrder = StackingTier.HANDWRITING.zOrder,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
             baseWidth = 8f,
             points = listOf(
-                StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = 1f, timestamp = 0L),
-                StrokePoint(x = 2_000_000L, y = 2_000_000L, pressure = 1f, timestamp = 1L)
+                StrokePoint(x = Emu(1_000_000L), y = Emu(1_000_000L), pressure = 1f, timestamp = 0L),
+                StrokePoint(x = Emu(2_000_000L), y = Emu(2_000_000L), pressure = 1f, timestamp = 1L)
             )
         )
         // PEN 8pt — 최대 굵기 8pt(필압 무관), 반폭 4pt = 4 × 12 700 = 50 800 EMU. 점 둘(내부 점 없음)이라 곡선 상자는 점 범위이고,
         // 그 상자를 반폭 + LOD 허용 오차 1 440 = 52 240 만큼 넓힌다(점 범위를 반폭만큼 넓힌 사각형을 포함한다).
-        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(947_760L, 947_760L, 2_052_240L, 2_052_240L))
+        assertThat(stroke.inkBoundsEmu()).isEqualTo(RectEMU(Emu(947_760L), Emu(947_760L), Emu(2_052_240L), Emu(2_052_240L)))
     }
 }

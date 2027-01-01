@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import android.content.ContentResolver
 import com.starpiece.typen.document.OverlayReorder
@@ -407,7 +408,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100L), Emu(100L)))
 
  // Act — deselect 가 commitCrop 을 선행.
  imageViewModel.deselectImage()
@@ -453,7 +454,7 @@ class ImageViewModelTest : BaseTest() {
  imageViewModel.beginImageCrop()
  val ctrl = imageViewModel.transformController
  ctrl.beginTransform()
- ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(0L, 0L), PointEMU(100L, 100L))
+ ctrl.crop(HandlePosition.CROP_TOP_LEFT, PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(100L), Emu(100L)))
 
  // Act — image B 로 전환 (crop A 종료 트리거).
  imageViewModel.selectImage(imageB.id)
@@ -566,7 +567,7 @@ class ImageViewModelTest : BaseTest() {
  // NOTE: left/top/right/bottom(Int) → RectEMU(Long) cascade로 .toLong() 변환.
  return testImage(
  id = ElementId.generate(),
- bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
+ bounds = RectEMU(left = Emu(left.toLong()), top = Emu(top.toLong()), right = Emu(right.toLong()), bottom = Emu(bottom.toLong())),
  zOrder = 0,
  media = testMedia("media/img-test.png"),
  mimeType = "image/png",

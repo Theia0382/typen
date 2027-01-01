@@ -134,7 +134,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(350f, 1315f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1315f)), set)
 
         assertThat(result).isEqualTo(HitTarget.TextWithElementSelected)
     }
@@ -147,7 +147,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (_, ic, set) = controllers(backgroundScope) { documentFlow.value }
         ic.select(image.id)
 
-        val result = resolveDown(document, PointPx(350f, 1315f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1315f)), set)
 
         assertThat(result).isEqualTo(HitTarget.TextWithElementSelected)
     }
@@ -164,14 +164,14 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(350f, 1015f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1015f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
         assertThat(element.elementId).isEqualTo(shape.id)
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
-        assertPointWithin(PointEMU(2_000_250, 5_800_725), element.grabBase.point, tolerance = 2)
+        assertPointWithin(PointEMU(Emu(2_000_250), Emu(5_800_725)), element.grabBase.point, tolerance = 2)
     }
 
     @Test
@@ -182,14 +182,14 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (_, ic, set) = controllers(backgroundScope) { documentFlow.value }
         ic.select(image.id)
 
-        val result = resolveDown(document, PointPx(350f, 1015f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1015f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
         assertThat(element.elementId).isEqualTo(image.id)
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
-        assertPointWithin(PointEMU(2_000_250, 5_800_725), element.grabBase.point, tolerance = 2)
+        assertPointWithin(PointEMU(Emu(2_000_250), Emu(5_800_725)), element.grabBase.point, tolerance = 2)
     }
 
     // ==============================
@@ -204,7 +204,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(2200f, 440f), set)
+        val result = resolveDown(document, PointPx(Px(2200f), Px(440f)), set)
 
         assertThat(result).isEqualTo(HitTarget.TextWithElementSelected)
     }
@@ -217,14 +217,14 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(1960f, 440f), set)
+        val result = resolveDown(document, PointPx(Px(1960f), Px(440f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
         assertThat(element.elementId).isEqualTo(shape.id)
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
-        assertPointWithin(PointEMU(11_201_400, 2_514_600), element.grabBase.point, tolerance = 2)
+        assertPointWithin(PointEMU(Emu(11_201_400), Emu(2_514_600)), element.grabBase.point, tolerance = 2)
     }
 
     @Test
@@ -235,7 +235,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
         // 미선택 — self-hit·핸들 모두 skip. step4 page-keyed resolve 만 발화한다.
 
-        val result = resolveDown(document, PointPx(2200f, 440f), set)
+        val result = resolveDown(document, PointPx(Px(2200f), Px(440f)), set)
 
         assertThat(result).isEqualTo(HitTarget.Text)
     }
@@ -253,7 +253,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         documentFlow.value = document
         val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
 
-        val result = resolveDown(document, PointPx(350f, 1002f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1002f)), set)
 
         assertThat(result).isEqualTo(HitTarget.Text)
     }
@@ -266,7 +266,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         documentFlow.value = document
         val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
 
-        val result = resolveDown(document, PointPx(350f, 990f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(990f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
@@ -287,7 +287,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(350f, 300f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(300f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
@@ -295,7 +295,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         assertThat(element.grabbedHandle).isNull()
         assertThat(element.selected).isTrue()
         assertThat(element.grabBase.pageId).isEqualTo(p1)
-        assertPointWithin(PointEMU(2_000_250, 1_714_500), element.grabBase.point, tolerance = 2)
+        assertPointWithin(PointEMU(Emu(2_000_250), Emu(1_714_500)), element.grabBase.point, tolerance = 2)
     }
 
     @Test
@@ -306,10 +306,10 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
         // 미선택 — first-select page-keyed 경로(사각형 안이라 clamp 항등).
 
-        val result = resolveDown(document, PointPx(350f, 300f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(300f)), set)
 
         assertThat(result).isEqualTo(
-            HitTarget.Element(shape.id, null, GrabBase(p1, PointEMU(2_000_250, 1_714_500)), selected = false)
+            HitTarget.Element(shape.id, null, GrabBase(p1, PointEMU(Emu(2_000_250), Emu(1_714_500))), selected = false)
         )
     }
 
@@ -321,7 +321,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (_, _, set) = controllers(backgroundScope) { documentFlow.value }
         // 미선택 — P2(band)에는 overlay 가 없어 page-keyed resolve 가 miss 한다.
 
-        val result = resolveDown(document, PointPx(350f, 1015f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1015f)), set)
 
         assertThat(result).isEqualTo(HitTarget.Text)
     }
@@ -334,7 +334,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val (sc, _, set) = controllers(backgroundScope) { documentFlow.value }
         sc.select(shape.id)
 
-        val result = resolveDown(document, PointPx(350f, 1050f), set)
+        val result = resolveDown(document, PointPx(Px(350f), Px(1050f)), set)
 
         assertThat(result).isInstanceOf(HitTarget.Element::class.java)
         val element = result as HitTarget.Element
@@ -381,7 +381,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
     }
 
     private fun assertPointWithin(expected: PointEMU, actual: PointEMU, tolerance: Long) {
-        assertThat(abs(expected.x - actual.x) <= tolerance && abs(expected.y - actual.y) <= tolerance)
+        assertThat(abs((expected.x - actual.x).value) <= tolerance && abs((expected.y - actual.y).value) <= tolerance)
             .isTrue()
     }
 
@@ -416,13 +416,13 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
                 vertices = listOf(
-                    PointEMU(left.toLong(), top.toLong()),
-                    PointEMU(right.toLong(), bottom.toLong())
+                    PointEMU(Emu(left.toLong()), Emu(top.toLong())),
+                    PointEMU(Emu(right.toLong()), Emu(bottom.toLong()))
                 )
             ),
             style = ShapeStyle.DEFAULT,
@@ -432,7 +432,7 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
     private fun imageAt(left: Int, top: Int, right: Int, bottom: Int): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-selfbody-ownerlocal-test.png"),
             mimeType = "image/png"

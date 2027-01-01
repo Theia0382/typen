@@ -167,12 +167,12 @@ class PolymorphicPageElementSerializationTest {
  @Test
  fun `StrokeElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
  val originalPoints = listOf(
- StrokePoint(x = 100L, y = 200L, pressure = 0.5f, timestamp = 1000L),
- StrokePoint(x = 300L, y = 400L, pressure = 0.75f, timestamp = 2000L)
+ StrokePoint(x = Emu(100L), y = Emu(200L), pressure = 0.5f, timestamp = 1000L),
+ StrokePoint(x = Emu(300L), y = Emu(400L), pressure = 0.75f, timestamp = 2000L)
  )
  val original = testStroke(
  id = ElementId("stroke-fields-1"),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 5,
  penType = PenType.PRESSURE_PEN,
  color = 0xFFFF0000.toInt(), // 빨강
@@ -185,13 +185,13 @@ class PolymorphicPageElementSerializationTest {
 
  // 모든 inline 필드 동등성 검증
  assertThat(decoded.id).isEqualTo(ElementId("stroke-fields-1"))
- assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 1000, 1000))
+ assertThat(decoded.bounds).isEqualTo(RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)))
  assertThat(decoded.zOrder).isEqualTo(5)
  assertThat(decoded.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(decoded.color).isEqualTo(0xFFFF0000.toInt())
  assertThat(decoded.baseWidth.value).isEqualTo(2.5f)
  assertThat(decoded.absolutePoints).hasSize(2)
- assertThat(decoded.absolutePoints[0].x).isEqualTo(100)
+ assertThat(decoded.absolutePoints[0].x).isEqualTo(Emu(100))
  assertThat(decoded.absolutePoints[1].pressure).isEqualTo(0.75f)
  }
 
@@ -199,15 +199,15 @@ class PolymorphicPageElementSerializationTest {
  fun `ShapeElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
  val original = ShapeElement(
  id = ElementId("shape-fields-1"),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 3,
  shapeType = ShapeType.RECTANGLE,
  geometry = ShapeGeometry(
  vertices = listOf(
- PointEMU(0, 0),
- PointEMU(1000, 0),
- PointEMU(1000, 1000),
- PointEMU(0, 1000)
+ PointEMU(Emu(0), Emu(0)),
+ PointEMU(Emu(1000), Emu(0)),
+ PointEMU(Emu(1000), Emu(1000)),
+ PointEMU(Emu(0), Emu(1000))
  )
  ),
  style = ShapeStyle.DEFAULT,
@@ -218,7 +218,7 @@ class PolymorphicPageElementSerializationTest {
  val decoded = readJson.decodeFromString(PageElementSerializer, encoded) as ShapeElement
 
  assertThat(decoded.id).isEqualTo(ElementId("shape-fields-1"))
- assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 1000, 1000))
+ assertThat(decoded.bounds).isEqualTo(RectEMU(Emu(0), Emu(0), Emu(1000), Emu(1000)))
  assertThat(decoded.zOrder).isEqualTo(3)
  assertThat(decoded.shapeType).isEqualTo(ShapeType.RECTANGLE)
  assertThat(decoded.geometry.vertices).hasSize(4)
@@ -230,7 +230,7 @@ class PolymorphicPageElementSerializationTest {
  fun `ImageElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
  val original = testImage(
  id = ElementId("image-fields-1"),
- bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 5000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(5000), bottom = Emu(5000)),
  zOrder = 2,
  media = testMedia("media/image-abc-123.png"),
  mimeType = "image/png",
@@ -247,7 +247,7 @@ class PolymorphicPageElementSerializationTest {
  val decoded = readJson.decodeFromString(PageElementSerializer, encoded) as ImageElement
 
  assertThat(decoded.id).isEqualTo(ElementId("image-fields-1"))
- assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 5000, 5000))
+ assertThat(decoded.bounds).isEqualTo(RectEMU(Emu(0), Emu(0), Emu(5000), Emu(5000)))
  assertThat(decoded.zOrder).isEqualTo(2)
  assertThat(decoded.body.raw).isEqualTo("media/image-abc-123.png")
  assertThat(decoded.mimeType).isEqualTo("image/png")
@@ -296,24 +296,24 @@ class PolymorphicPageElementSerializationTest {
 
  private fun createStrokeElement(id: String): StrokeElement = testStroke(
  id = ElementId(id),
- bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1000), bottom = Emu(1000)),
  zOrder = 0,
  penType = PenType.PEN,
  color = 0xFF000000.toInt(),
  baseWidth = 1.0f,
  points = listOf(
- StrokePoint(x = 0L, y = 0L, pressure = 0.5f, timestamp = 0L),
- StrokePoint(x = 1000L, y = 1000L, pressure = 0.5f, timestamp = 100L)
+ StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 0.5f, timestamp = 0L),
+ StrokePoint(x = Emu(1000L), y = Emu(1000L), pressure = 0.5f, timestamp = 100L)
  )
  )
 
  private fun createShapeElement(id: String): ShapeElement = ShapeElement(
  id = ElementId(id),
- bounds = RectEMU(left = 0, top = 0, right = 500, bottom = 500),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(500), bottom = Emu(500)),
  zOrder = 1,
  shapeType = ShapeType.LINE,
  geometry = ShapeGeometry(
- vertices = listOf(PointEMU(0, 0), PointEMU(500, 500))
+ vertices = listOf(PointEMU(Emu(0), Emu(0)), PointEMU(Emu(500), Emu(500)))
  ),
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY
@@ -321,7 +321,7 @@ class PolymorphicPageElementSerializationTest {
 
  private fun createImageElement(id: String): ImageElement = testImage(
  id = ElementId(id),
- bounds = RectEMU(left = 0, top = 0, right = 2000, bottom = 2000),
+ bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(2000), bottom = Emu(2000)),
  zOrder = 2,
  media = testMedia("media/image-${id}.png"),
  mimeType = "image/png",

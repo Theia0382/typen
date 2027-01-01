@@ -42,7 +42,7 @@ class EditorEngineImplSelectPageTextTest {
     private fun stubCaretOn(pageId: PageId) {
         stubLayoutEngine.stubCaretPosition = CaretPosition(
             pageId = pageId,
-            rect = RectEMU(0, 0, 0, 0),
+            rect = RectEMU(Emu(0), Emu(0), Emu(0), Emu(0)),
             baselineOffsetEmu = Emu(0L)
         )
     }

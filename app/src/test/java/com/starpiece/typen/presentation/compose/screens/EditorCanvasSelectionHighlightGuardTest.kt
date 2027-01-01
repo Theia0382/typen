@@ -86,7 +86,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
-        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+        val stubRect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L))
 
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubSelectionBounds =
@@ -96,7 +96,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         // 아래 assertDoesNotExist 가 게이트 유무와 무관하게 항상 참이 된다.
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
             baselineOffsetEmu = Emu(0L)
         )
 
@@ -124,7 +124,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
-        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+        val stubRect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L))
 
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubSelectionBounds =
@@ -158,7 +158,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
             baselineOffsetEmu = Emu(0L)
         )
 
@@ -193,7 +193,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
             baselineOffsetEmu = Emu(0L)
         )
 
@@ -218,14 +218,14 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
-        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+        val stubRect = RectEMU(left = Emu(100_000L), top = Emu(200_000L), right = Emu(300_000L), bottom = Emu(400_000L))
 
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubSelectionBounds =
             listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
         layoutEngine.stubCaretPosition = CaretPosition(
             pageId = page.id,
-            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(10_000L), bottom = Emu(100_000L)),
             baselineOffsetEmu = Emu(0L)
         )
 
@@ -254,7 +254,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine.stubSelectionBounds = listOf(
             SelectionFragment(
                 pageId = page.id,
-                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+                rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(100_000L), bottom = Emu(100_000L)))
             )
         )
 

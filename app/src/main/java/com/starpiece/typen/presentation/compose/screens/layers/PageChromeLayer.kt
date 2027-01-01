@@ -58,10 +58,10 @@ internal class PageChromePainter {
         // 띠 두께 — 페이지 사각형 성분과 함께 Canvas 좌표(px)에 바로 쓴다.
         val t = TransformState.screenLengthToContentPx(PageChromeStyle.BORDER_SCREEN_PX, scale).value
         for (rect in pageRects) {
-            canvas.drawRect(rect.left - t, rect.top - t, rect.right + t, rect.top, borderPaint)
-            canvas.drawRect(rect.left - t, rect.bottom, rect.right + t, rect.bottom + t, borderPaint)
-            canvas.drawRect(rect.left - t, rect.top, rect.left, rect.bottom, borderPaint)
-            canvas.drawRect(rect.right, rect.top, rect.right + t, rect.bottom, borderPaint)
+            canvas.drawRect(rect.left.value - t, rect.top.value - t, rect.right.value + t, rect.top.value, borderPaint)
+            canvas.drawRect(rect.left.value - t, rect.bottom.value, rect.right.value + t, rect.bottom.value + t, borderPaint)
+            canvas.drawRect(rect.left.value - t, rect.top.value, rect.left.value, rect.bottom.value, borderPaint)
+            canvas.drawRect(rect.right.value, rect.top.value, rect.right.value + t, rect.bottom.value, borderPaint)
         }
     }
 }

@@ -84,8 +84,8 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
         // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
         val bounds = element.geometry.calculateBounds()
         return PointEMU(
-            bounds.centerX + element.transform.offsetX.value,
-            bounds.centerY + element.transform.offsetY.value
+            bounds.centerX + element.transform.offsetX,
+            bounds.centerY + element.transform.offsetY
         )
     }
 
@@ -214,12 +214,12 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     private fun resizePolygonGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Long,
-        deltaY: Long
+        deltaX: Emu,
+        deltaY: Emu
     ): ShapeGeometry {
         val oldBounds = shape.geometry.calculateBounds()
-        val oldW = oldBounds.width.toDouble()
-        val oldH = oldBounds.height.toDouble()
+        val oldW = oldBounds.width.value.toDouble()
+        val oldH = oldBounds.height.value.toDouble()
         if (oldW == 0.0 || oldH == 0.0) return shape.geometry
 
         var newLeft = oldBounds.left
@@ -241,15 +241,15 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
         // 끄는 변이 맞은편 변을 넘으면 폭·높이가 음수가 되어 비율 사상이 정점을 거울상으로 뒤집는다 — 사각형·타원과 같이
         // 뒤집힌 모양으로 이어 간다(0 을 지나는 프레임은 한 줄로 납작해진 모양).
-        val newW = (newRight - newLeft).toDouble()
-        val newH = (newBottom - newTop).toDouble()
+        val newW = (newRight - newLeft).value.toDouble()
+        val newH = (newBottom - newTop).value.toDouble()
 
         val newVertices = shape.geometry.vertices.map { v ->
-            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
-            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            val ratioX = (v.x - oldBounds.left).value.toDouble() / oldW
+            val ratioY = (v.y - oldBounds.top).value.toDouble() / oldH
             PointEMU(
-                (newLeft + ratioX * newW).toLong(),
-                (newTop + ratioY * newH).toLong()
+                Emu((newLeft.value + ratioX * newW).toLong()),
+                Emu((newTop.value + ratioY * newH).toLong())
             )
         }
 

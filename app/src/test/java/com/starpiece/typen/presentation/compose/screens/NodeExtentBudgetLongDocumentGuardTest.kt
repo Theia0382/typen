@@ -138,7 +138,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         val viewportIntSize = IntSize(VIEWPORT_PX.toInt(), VIEWPORT_PX.toInt())
         val constrained = viewportManager.constrainTransform(
             document = document,
-            transformState = TransformState(scale = 1f, offsetY = 1.0e7f),
+            transformState = TransformState(scale = 1f, offsetY = Px(1.0e7f)),
             viewportSize = viewportIntSize,
             dpi = dpi
         )
@@ -146,7 +146,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             "원값 소비 — constrainTransform 의 pan 밴드 상한(offsetY)이 예산(${MAX_NODE_EXTENT_PX_LITERAL}px) " +
                 "이내로 눌렸다. 원값 cumulativeContentHeightPx 가 절사되면 pan 이 문서 끝까지 도달하지" +
                 " 못한다(좌표 keystone 회귀)."
-        ).that(constrained.offsetY.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        ).that(constrained.offsetY.value.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         // offsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
         //   (offsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
@@ -156,7 +156,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 2_000f
         val pageViewports = viewportManager.getPageViewports(
             document = document,
-            transformState = TransformState(scale = 1f, offsetY = deepScrollOffsetY),
+            transformState = TransformState(scale = 1f, offsetY = Px(deepScrollOffsetY)),
             viewportSize = viewportIntSize,
             dpi = dpi
         )
@@ -164,14 +164,14 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         assertWithMessage(
             "원값 소비 — getPageViewports 의 마지막 가시 페이지 pageOriginContentPx.y 가 예산 이내로 절사됐다" +
                 "(컬링 입력이 원값이어야 한다)."
-        ).that(pageViewports.last().pageOriginContentPx.y.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        ).that(pageViewports.last().pageOriginContentPx.y.value.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         val hit = viewportManager.screenPixelToPageLocalEMU(
             document = document,
-            screenX = 10f,
-            screenY = MAX_NODE_EXTENT_PX_LITERAL + 1000f,
+            screenX = Px(10f),
+            screenY = Px(MAX_NODE_EXTENT_PX_LITERAL + 1000f),
             dpi = dpi,
-            transformStateProvider = { TransformState(scale = 1f, offsetY = MAX_NODE_EXTENT_PX_LITERAL + 1000f) }
+            transformStateProvider = { TransformState(scale = 1f, offsetY = Px(MAX_NODE_EXTENT_PX_LITERAL + 1000f)) }
         )
         assertWithMessage(
             "원값 소비 — 예산 초과 구간(예산+1000px)의 pointer 좌표가 PageLocalHit 을 산출하지 못했다" +

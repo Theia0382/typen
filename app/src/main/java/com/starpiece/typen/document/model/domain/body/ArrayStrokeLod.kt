@@ -24,9 +24,9 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
 
     override val size: Int get() = xs.size
 
-    override fun x(i: Int): Int = xs[i]
+    override fun x(i: Int): Emu = Emu(xs[i].toLong())
 
-    override fun y(i: Int): Int = ys[i]
+    override fun y(i: Int): Emu = Emu(ys[i].toLong())
 
     override fun pressureStep(i: Int): Int = pressures[i].toInt() and 0xFF
 
@@ -68,8 +68,8 @@ class ArrayStrokeLod @StrokeLodConstructor constructor(
             val xs = IntArray(n)
             val ys = IntArray(n)
             for (i in 0 until n) {
-                xs[i] = toIntExactOrThrow(points[i].x, "x", i)
-                ys[i] = toIntExactOrThrow(points[i].y, "y", i)
+                xs[i] = toIntExactOrThrow(points[i].x.value, "x", i)
+                ys[i] = toIntExactOrThrow(points[i].y.value, "y", i)
             }
 
             val keep = BooleanArray(n)

@@ -170,17 +170,17 @@ class RevealGlowFillPathTest : BaseTest() {
         ),
         ephemeralPageIds = emptyList()
     )
-    private val viewports = listOf(PageViewport(page, PointPx(0f, 0f)))
+    private val viewports = listOf(PageViewport(page, PointPx(Px(0f), Px(0f))))
 
     /** 수평 획 (0, 0) → (1,270,000, 0) EMU — dpi 72 에서 (0, 0) → (100, 0) px. */
     private fun horizontalStroke(penType: PenType, baseWidth: Float): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(0L, 0L, 1_270_000L, 1L),
+        bounds = RectEMU(Emu(0L), Emu(0L), Emu(1_270_000L), Emu(1L)),
         zOrder = 0,
         penType = penType,
         color = 0xFF000000.toInt(),
         baseWidth = baseWidth,
-        points = listOf(StrokePoint(x = 0L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_270_000L, y = 0L, pressure = 0.5f))
+        points = listOf(StrokePoint(x = Emu(0L), y = Emu(0L), pressure = 0.5f), StrokePoint(x = Emu(1_270_000L), y = Emu(0L), pressure = 0.5f))
     )
 
     private fun glowOf(stroke: StrokeElement): RevealDrawItem.GlowItem {
@@ -229,12 +229,12 @@ class RevealGlowFillPathTest : BaseTest() {
     /** PEN 수평 획 — bounds 좌상단 (127,000, 0) EMU = (10, 0) px, 점은 상대 (0, 0) → (1,270,000, 0) = 100 px. */
     private fun penStrokeAtTen(): StrokeElement = testStroke(
         id = ElementId.generate(),
-        bounds = RectEMU(127_000L, 0L, 1_397_000L, 1L),
+        bounds = RectEMU(Emu(127_000L), Emu(0L), Emu(1_397_000L), Emu(1L)),
         zOrder = 0,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 2f,
-        points = listOf(StrokePoint(x = 127_000L, y = 0L, pressure = 0.5f), StrokePoint(x = 1_397_000L, y = 0L, pressure = 0.5f))
+        points = listOf(StrokePoint(x = Emu(127_000L), y = Emu(0L), pressure = 0.5f), StrokePoint(x = Emu(1_397_000L), y = Emu(0L), pressure = 0.5f))
     )
 
     private fun glowWith(stroke: StrokeElement, cache: RevealGlowPathCache, bodies: BodyLookup = TestBodies.store): RevealDrawItem.GlowItem {
@@ -248,7 +248,7 @@ class RevealGlowFillPathTest : BaseTest() {
 
         // 형상은 원점 0 획의 펜 글로우(위 펜 leg)와 같다 — 위치는 항이 운반한다.
         assertBounds(bounds(glow.fillPath), -4f, -4f, 104f, 4f)
-        assertThat(glow.strokeOriginContentPx).isEqualTo(PointPx(10f, 0f))
+        assertThat(glow.strokeOriginContentPx).isEqualTo(PointPx(Px(10f), Px(0f)))
     }
 
     @Test
@@ -261,7 +261,7 @@ class RevealGlowFillPathTest : BaseTest() {
         val after = glowWith(stroke.translated(Emu(254_000L), Emu(127_000L)), cache)
 
         assertThat(after.fillPath).isSameInstanceAs(before.fillPath)
-        assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(30f, 10f))
+        assertThat(after.strokeOriginContentPx).isEqualTo(PointPx(Px(30f), Px(10f)))
     }
 
     @Test

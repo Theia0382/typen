@@ -1,5 +1,6 @@
 package com.starpiece.typen.application.viewmodel
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokePoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -14,7 +15,7 @@ import org.junit.Test
  */
 class LiveStrokePointsTest {
 
-    private fun point(x: Long): StrokePoint = StrokePoint(x = x, y = x, pressure = 0.5f, timestamp = 0L)
+    private fun point(x: Long): StrokePoint = StrokePoint(x = Emu(x), y = Emu(x), pressure = 0.5f, timestamp = 0L)
 
     @Test
     fun `두 번 덧붙인 결과는 서로의 점을 보지 않는다`() {

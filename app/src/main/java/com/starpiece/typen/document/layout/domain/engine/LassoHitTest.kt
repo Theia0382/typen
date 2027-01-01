@@ -53,10 +53,10 @@ internal class LassoHitTest {
         const val ELLIPSE_SEGMENTS: Int = 64
 
         private fun cross(o: PointEMU, a: PointEMU, b: PointEMU): Long =
-            (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+            (a.x - o.x).value * (b.y - o.y).value - (a.y - o.y).value * (b.x - o.x).value
 
         private fun onSegment(p: PointEMU, a: PointEMU, b: PointEMU): Boolean =
-            minOf(a.x, b.x) <= p.x && p.x <= maxOf(a.x, b.x) && minOf(a.y, b.y) <= p.y && p.y <= maxOf(a.y, b.y)
+            Emu.min(a.x, b.x) <= p.x && p.x <= Emu.max(a.x, b.x) && Emu.min(a.y, b.y) <= p.y && p.y <= Emu.max(a.y, b.y)
 
         private fun segmentsIntersect(a: PointEMU, b: PointEMU, c: PointEMU, d: PointEMU): Boolean {
             val d1 = cross(c, d, a)
@@ -69,12 +69,12 @@ internal class LassoHitTest {
         }
 
         private fun pointToSegment(p: PointEMU, a: PointEMU, b: PointEMU): Double {
-            val dx = (b.x - a.x).toDouble()
-            val dy = (b.y - a.y).toDouble()
+            val dx = (b.x - a.x).value.toDouble()
+            val dy = (b.y - a.y).value.toDouble()
             val lengthSq = dx * dx + dy * dy
-            if (lengthSq == 0.0) return hypot((p.x - a.x).toDouble(), (p.y - a.y).toDouble())
-            val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq).coerceIn(0.0, 1.0)
-            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+            if (lengthSq == 0.0) return hypot((p.x - a.x).value.toDouble(), (p.y - a.y).value.toDouble())
+            val t = (((p.x - a.x).value * dx + (p.y - a.y).value * dy) / lengthSq).coerceIn(0.0, 1.0)
+            return hypot(p.x.value - (a.x.value + t * dx), p.y.value - (a.y.value + t * dy))
         }
     }
 
@@ -143,8 +143,8 @@ internal class LassoHitTest {
     }
 
     private fun shapeTouches(shape: ShapeElement, lasso: Polygon): Boolean {
-        val pivotX = Emu(shape.bounds.centerX)
-        val pivotY = Emu(shape.bounds.centerY)
+        val pivotX = shape.bounds.centerX
+        val pivotY = shape.bounds.centerY
         fun place(points: List<PointEMU>) = points.map { shape.transform.apply(it, pivotX, pivotY) }
         val halfWidth = shape.inkOutsetEmu()
         return when (shape.shapeType) {
@@ -164,16 +164,18 @@ internal class LassoHitTest {
         if (shape.shapeType == ShapeType.POLYGON) return shape.geometry.vertices
         val v = shape.geometry.normalizedVertices()
         if (v.size < 2) return v
-        val (left, top) = v[0].x to v[0].y
-        val (right, bottom) = v[1].x to v[1].y
+        val left = v[0].x
+        val top = v[0].y
+        val right = v[1].x
+        val bottom = v[1].y
         return if (shape.shapeType == ShapeType.ELLIPSE) {
-            val cx = (left + right) / 2.0
-            val cy = (top + bottom) / 2.0
-            val rx = (right - left) / 2.0
-            val ry = (bottom - top) / 2.0
+            val cx = (left + right).value / 2.0
+            val cy = (top + bottom).value / 2.0
+            val rx = (right - left).value / 2.0
+            val ry = (bottom - top).value / 2.0
             List(ELLIPSE_SEGMENTS) { k ->
                 val angle = 2.0 * PI * k / ELLIPSE_SEGMENTS
-                PointEMU((cx + rx * cos(angle)).roundToLong(), (cy + ry * sin(angle)).roundToLong())
+                PointEMU(Emu((cx + rx * cos(angle)).roundToLong()), Emu((cy + ry * sin(angle)).roundToLong()))
             }
         } else {
             listOf(PointEMU(left, top), PointEMU(right, top), PointEMU(right, bottom), PointEMU(left, bottom))
@@ -198,10 +200,10 @@ internal class LassoHitTest {
     /** 닫힌 다각형 — 마지막 점과 첫 점을 잇는다. */
     private class Polygon(val points: List<PointEMU>) {
         val bounds: RectEMU = RectEMU(
-            left = points.minOf { it.x },
-            top = points.minOf { it.y },
-            right = points.maxOf { it.x },
-            bottom = points.maxOf { it.y }
+            left = Emu(points.minOf { it.x.value }),
+            top = Emu(points.minOf { it.y.value }),
+            right = Emu(points.maxOf { it.x.value }),
+            bottom = Emu(points.maxOf { it.y.value })
         )
 
         private fun edge(i: Int): Pair<PointEMU, PointEMU> = points[i] to points[(i + 1) % points.size]
@@ -213,7 +215,7 @@ internal class LassoHitTest {
                 val (a, b) = edge(i)
                 if ((a.y > p.y) != (b.y > p.y)) {
                     // p.y 높이에서 변 a–b 의 x 가 p.x 보다 오른쪽인가 — 나눗셈 없이 외적 부호로.
-                    val cross = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
+                    val cross = (b.x - a.x).value * (p.y - a.y).value - (p.x - a.x).value * (b.y - a.y).value
                     if ((cross > 0) == (b.y > a.y)) inside = !inside
                 }
             }

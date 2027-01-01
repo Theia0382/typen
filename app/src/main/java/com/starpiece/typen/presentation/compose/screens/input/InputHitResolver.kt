@@ -132,14 +132,14 @@ internal class InputHitResolver(
      */
     private fun resolveSelectionHandle(pos: PointPx): HitTarget.SelectionHandle? {
         val anchors = anchorsProvider() ?: return null
-        val downScreenPx = Offset(pos.x, pos.y)
+        val downScreenPx = Offset(pos.x.value, pos.y.value)
 
         var bestEdge: SelectionEdge? = null
         var bestDistance = Float.MAX_VALUE
         for (edge in listOf(SelectionEdge.End, SelectionEdge.Start)) {
             val anchor = if (edge == SelectionEdge.Start) anchors.start else anchors.end
             val anchorPx = mapping.screenPxOf(anchor.pageId, anchor.point) ?: continue
-            val center = selectionHandleCircleCenter(Offset(anchorPx.x, anchorPx.y), edge, metrics.selectionHandleSizePx)
+            val center = selectionHandleCircleCenter(Offset(anchorPx.x.value, anchorPx.y.value), edge, metrics.selectionHandleSizePx)
             val distance = (downScreenPx - center).getDistance()
             if (distance <= metrics.selectionHandleHitRadiusPx.value && distance < bestDistance) {
                 bestDistance = distance

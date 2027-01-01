@@ -339,8 +339,8 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Quad -> {
                     val path = Path()
                     shape.corners.forEachIndexed { index, corner ->
-                        val x = Emu(corner.x).toPx(dpi).value
-                        val y = Emu(corner.y).toPx(dpi).value
+                        val x = corner.x.toPx(dpi).value
+                        val y = corner.y.toPx(dpi).value
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
@@ -379,7 +379,7 @@ private fun spreadStrokeGlow(
 }
 
 /** 획 원점 기준 점 열의 원점 — 글로우 면 경로를 위치와 무관하게 펼친다. */
-private val STROKE_LOCAL_ORIGIN = PointEMU(0L, 0L)
+private val STROKE_LOCAL_ORIGIN = PointEMU.ZERO
 
 /**
  * [items] 를 native [canvas] 에 실제로 그리는 draw 본체 — [RevealHighlightLayer] 의 draw 람다가
@@ -425,13 +425,13 @@ internal fun drawRevealHighlightContent(
                 paint.style = Paint.Style.FILL
                 paint.color = scaledArgb
                 paint.alpha = scaledAlpha
-                canvas.drawRect(item.rect.left, item.rect.top, item.rect.right, item.rect.bottom, paint)
+                canvas.drawRect(item.rect.left.value, item.rect.top.value, item.rect.right.value, item.rect.bottom.value, paint)
             }
 
             is RevealDrawItem.GlowItem -> {
                 // 산출 때 면으로 펼쳐 둔 글로우 — 채우기만 한다(선 폭 · 끝단 · 꺾임은 펼칠 때 반영됐다).
                 canvas.save()
-                canvas.translate(item.strokeOriginContentPx.x, item.strokeOriginContentPx.y)
+                canvas.translate(item.strokeOriginContentPx.x.value, item.strokeOriginContentPx.y.value)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
@@ -443,7 +443,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.QuadItem -> {
                 canvas.save()
-                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                canvas.translate(item.ownerPageOriginContentPx.x.value, item.ownerPageOriginContentPx.y.value)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
@@ -455,7 +455,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.ShapeItem -> {
                 canvas.save()
-                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
+                canvas.translate(item.ownerPageOriginContentPx.x.value, item.ownerPageOriginContentPx.y.value)
                 val original = item.element
                 val highlighted = ShapeElement(
                     id = original.id,

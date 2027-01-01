@@ -91,7 +91,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.move(Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
-            RectEMU(6_509_200, 1_500_000, 7_509_200, 2_500_000),
+            RectEMU(Emu(6_509_200), Emu(1_500_000), Emu(7_509_200), Emu(2_500_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -106,7 +106,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.move(Emu(2_000_000L), Emu(500_000L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -124,7 +124,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_509_200, 2_500_000),
+            RectEMU(Emu(6_000_000), Emu(1_000_000), Emu(7_509_200), Emu(2_500_000)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -139,7 +139,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(500_000L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -156,7 +156,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.move(Emu(2_000_000L), Emu(0L))
 
-        assertEquals(7_534_600L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_534_600L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     /**
@@ -175,7 +175,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, Emu(2_000_000L), Emu(0L))
 
         assertEquals(
-            RectEMU(5_060_000, 1_000_000, 7_534_600, 2_237_300),
+            RectEMU(Emu(5_060_000), Emu(1_000_000), Emu(7_534_600), Emu(2_237_300)),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -190,7 +190,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.move(Emu(2_000_000L), Emu(0L))
 
-        assertEquals(7_560_000L, controller.selectedElement.value!!.displayBoundsEmu().right)
+        assertEquals(Emu(7_560_000L), controller.selectedElement.value!!.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -214,7 +214,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.finishTransform()
 
-        assertEquals(7_509_200L, captured.captured.element.displayBoundsEmu().right)
+        assertEquals(Emu(7_509_200L), captured.captured.element.displayBoundsEmu().right)
     }
 
     // ========================================
@@ -230,7 +230,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
     fun `G10-6 widening a bordered crop rect stops the border at the wall`() = runTest {
         val image = testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(6_000_000L, 1_000_000L, 7_000_000L, 2_000_000L),
+            bounds = RectEMU(Emu(6_000_000L), Emu(1_000_000L), Emu(7_000_000L), Emu(2_000_000L)),
             zOrder = 0,
             media = testMedia("media/img-crop-border.png"),
             mimeType = "image/png",
@@ -245,11 +245,11 @@ class ElementInkPlacementGuardTest : BaseTest() {
 
         controller.crop(
             HandlePosition.CROP_MIDDLE_RIGHT,
-            PointEMU(7_000_000L, 1_500_000L),
-            PointEMU(8_000_000L, 1_500_000L)
+            PointEMU(Emu(7_000_000L), Emu(1_500_000L)),
+            PointEMU(Emu(8_000_000L), Emu(1_500_000L))
         )
 
-        assertEquals(7_537_775L, controller.selectedElement.value!!.bounds.right)
+        assertEquals(Emu(7_537_775L), controller.selectedElement.value!!.bounds.right)
     }
 
     // ========================================
@@ -277,11 +277,11 @@ class ElementInkPlacementGuardTest : BaseTest() {
     private fun rectangle(left: Int, top: Int, right: Int, bottom: Int, line: LineStyle): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(left.toLong(), top.toLong()), PointEMU(right.toLong(), bottom.toLong()))
+                vertices = listOf(PointEMU(Emu(left.toLong()), Emu(top.toLong())), PointEMU(Emu(right.toLong()), Emu(bottom.toLong())))
             ),
             style = ShapeStyle.DEFAULT.copy(lineStyle = line),
             transform = ElementTransform.IDENTITY
@@ -290,7 +290,7 @@ class ElementInkPlacementGuardTest : BaseTest() {
     private fun image(left: Int, top: Int, right: Int, bottom: Int, style: ImageStyle): ImageElement =
         testImage(
             id = ElementId.generate(),
-            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            bounds = RectEMU(Emu(left.toLong()), Emu(top.toLong()), Emu(right.toLong()), Emu(bottom.toLong())),
             zOrder = 0,
             media = testMedia("media/img-fixture.png"),
             mimeType = "image/png",

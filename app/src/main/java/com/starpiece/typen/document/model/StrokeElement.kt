@@ -66,7 +66,7 @@ class StrokeElement(
 
     init {
         // I-PE1: bounds.width > 0 && bounds.height > 0
-        if (bounds.width <= 0 || bounds.height <= 0) {
+        if (bounds.width <= Emu.ZERO || bounds.height <= Emu.ZERO) {
             throw DomainInvariantViolation(
                 message = "StrokeElement.bounds must have positive width and height " +
                         "(got width=${bounds.width}, height=${bounds.height})",
@@ -116,7 +116,7 @@ class StrokeElement(
         if (deltaX.value == 0L && deltaY.value == 0L) return this
         return StrokeElement(
             id = id,
-            bounds = bounds.offset(deltaX.value, deltaY.value),
+            bounds = bounds.offset(deltaX, deltaY),
             zOrder = zOrder,
             penType = penType,
             color = color,
@@ -166,10 +166,10 @@ class StrokeElement(
                 "StrokeElement.create: points must not be empty"
             }
 
-            var minX = Long.MAX_VALUE
-            var maxX = Long.MIN_VALUE
-            var minY = Long.MAX_VALUE
-            var maxY = Long.MIN_VALUE
+            var minX = Emu(Long.MAX_VALUE)
+            var maxX = Emu(Long.MIN_VALUE)
+            var minY = Emu(Long.MAX_VALUE)
+            var maxY = Emu(Long.MIN_VALUE)
             for (point in points) {
                 if (point.x < minX) minX = point.x
                 if (point.x > maxX) maxX = point.x
@@ -233,15 +233,15 @@ class StrokeElement(
         val widthFactor = when (penType) {
             PenType.PEN, PenType.HIGHLIGHTER -> 1.0
             PenType.PRESSURE_PEN -> max(1.0 + 2.0 * c, 1.0 + 2.0 * StrokeCurveGeometry.CAP_CONTROL_RATIO)
-            PenType.ERASER -> return bounds.expand(h.value)
+            PenType.ERASER -> return bounds.expand(h)
         }
         val inkMargin = Emu(ceil(widthFactor * h.value).toLong())
-        val pointBounds = bounds.expand(inkMargin.value)
+        val pointBounds = bounds.expand(inkMargin)
         val n = lod.size
         if (n == 0) return pointBounds
 
-        val xs = LongArray(n) { origin.x + lod.x(it) }
-        val ys = LongArray(n) { origin.y + lod.y(it) }
+        val xs = LongArray(n) { (origin.x + lod.x(it)).value }
+        val ys = LongArray(n) { (origin.y + lod.y(it)).value }
         val delta = ceil(
             1.01 * max(
                 StrokeCurveGeometry.MIN_SEGMENT_DISTANCE_PX.toEmu(Px.MIN_DPI).value.toDouble(),
@@ -297,8 +297,8 @@ class StrokeElement(
             top = minOf(top, floor(ys[i] - c * spreadY).toLong())
             bottom = maxOf(bottom, ceil(ys[i] + c * spreadY).toLong())
         }
-        val curveBox = RectEMU(left, top, right, bottom)
-        return pointBounds.union(curveBox.expand((inkMargin + ArrayStrokeLod.STROKE_TOLERANCE_EMU).value))
+        val curveBox = RectEMU(Emu(left), Emu(top), Emu(right), Emu(bottom))
+        return pointBounds.union(curveBox.expand(inkMargin + ArrayStrokeLod.STROKE_TOLERANCE_EMU))
     }
 
     /**

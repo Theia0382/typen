@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.model
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import com.starpiece.typen.application.viewmodel.ShapeViewModel
 import com.starpiece.typen.document.ElementTransform
@@ -50,11 +51,11 @@ class SelectedShapeStyleRouterTest : BaseTest() {
     /** ELLIPSE element fixture — 다음-그리기 도구 타입(RECTANGLE)과 상이한 타입. */
     private fun selectedElement(): ShapeElement = ShapeElement(
         id = ElementId.generate(),
-        bounds = RectEMU(left = 0L, top = 0L, right = 1000L, bottom = 1000L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1000L), bottom = Emu(1000L)),
         zOrder = 0,
         shapeType = ShapeType.ELLIPSE,
         geometry = ShapeGeometry(
-            vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))
+            vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))
         ),
         style = elementStyle,
         transform = ElementTransform.IDENTITY

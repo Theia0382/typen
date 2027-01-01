@@ -114,7 +114,7 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
      */
     @Test
     fun `flip 배치 — Selection 메뉴 상단이 핸들 시각 하단 아래이고 Caret 메뉴보다 29px 아래다`() {
-        val rect = RectEMU(left = 100_000L, top = 0L, right = 1_000_000L, bottom = 200_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(200_000L))
         val measured = measureBothMenus(rect)
 
         // 3. flip 성립 증거 — Caret 메뉴(여유 0)가 rect 아래에 놓였다.
@@ -144,7 +144,7 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
      */
     @Test
     fun `위쪽 배치 — 핸들 여유가 상단 anchor 배치에 영향을 주지 않는다`() {
-        val rect = RectEMU(left = 100_000L, top = 5_000_000L, right = 1_000_000L, bottom = 5_200_000L)
+        val rect = RectEMU(left = Emu(100_000L), top = Emu(5_000_000L), right = Emu(1_000_000L), bottom = Emu(5_200_000L))
         val measured = measureBothMenus(rect)
 
         // 위쪽 배치 증거 — Popup 하단이 rect 상단 위.
@@ -249,8 +249,8 @@ class TextContextMenuHandleClearanceGuardTest : BaseTest() {
         val scale = (bottomLeftRoot.y - topLeftRoot.y).toDouble() / node.size.height.toDouble()
         assertWithMessage("첫 페이지 anchor 노드에서 유효한 배율을 얻지 못했다(scale=$scale)")
             .that(scale).isGreaterThan(0.0)
-        val top = topLeftRoot.y + rect.top / EMU_PER_MDPI_PX * scale
-        val bottom = topLeftRoot.y + rect.bottom / EMU_PER_MDPI_PX * scale
+        val top = topLeftRoot.y + rect.top.value / EMU_PER_MDPI_PX * scale
+        val bottom = topLeftRoot.y + rect.bottom.value / EMU_PER_MDPI_PX * scale
         return top to bottom
     }
 

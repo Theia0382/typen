@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.DocumentId
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import org.junit.Test
 
@@ -23,8 +24,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `축이 다르면(방향 전환 프레임) false`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 800f)
-        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.HORIZONTAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(800f))
+        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.HORIZONTAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,
@@ -36,7 +37,7 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `직전 스냅숏이 없으면 false`() {
-        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = null,
@@ -48,8 +49,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `사용자 변형 상태가 아니면 폭이 변해도 false`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 800f)
-        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(800f))
+        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,
@@ -61,8 +62,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `documentId 가 다르면 false`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 800f)
-        val current = ContentWidthBasis(docB, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(800f))
+        val current = ContentWidthBasis(docB, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,
@@ -74,8 +75,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `dpi 가 다르면 false`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 800f)
-        val current = ContentWidthBasis(docA, dpi = 280f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(800f))
+        val current = ContentWidthBasis(docA, dpi = 280f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,
@@ -87,8 +88,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `폭이 동일하면 false`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
-        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
+        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,
@@ -100,8 +101,8 @@ class ContentWidthReclampDecisionTest {
 
     @Test
     fun `직전 스냅숏 존재 + 사용자 변형 상태 + 같은 문서 + 같은 dpi + 폭 변화면 true`() {
-        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 800f)
-        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = 1000f)
+        val previous = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(800f))
+        val current = ContentWidthBasis(docA, dpi = 160f, axis = PageFlowAxis.VERTICAL, crossExtentPx = Px(1000f))
         assertThat(
             ContentWidthReclampDecision.keepsCenterAxis(
                 previous = previous,

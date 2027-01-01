@@ -2,6 +2,7 @@ package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.starpiece.typen.document.Emu
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -64,9 +65,9 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
      */
     @Test
     fun horizontalBand_usesMainAxisAndNearestEndPage() {
-        assertThat(move(horizontal, -50f, 300f)).isEqualTo(PlacementPoint(p1, PointEMU(-635_000L, 3_810_000L)))
-        assertThat(move(horizontal, 1_500f, 300f)).isEqualTo(PlacementPoint(p3, PointEMU(5_226_000L, 3_810_000L)))
-        assertThat(move(horizontal, 700f, 100f)).isEqualTo(PlacementPoint(p2, PointEMU(4_264_000L, -1_016_000L)))
+        assertThat(move(horizontal, -50f, 300f)).isEqualTo(PlacementPoint(p1, PointEMU(Emu(-635_000L), Emu(3_810_000L))))
+        assertThat(move(horizontal, 1_500f, 300f)).isEqualTo(PlacementPoint(p3, PointEMU(Emu(5_226_000L), Emu(3_810_000L))))
+        assertThat(move(horizontal, 700f, 100f)).isEqualTo(PlacementPoint(p2, PointEMU(Emu(4_264_000L), Emu(-1_016_000L))))
     }
 
     /**
@@ -75,8 +76,8 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
      */
     @Test
     fun verticalBand_usesMainAxisAndNearestEndPage() {
-        assertThat(move(vertical, 300f, -50f)).isEqualTo(PlacementPoint(p1, PointEMU(1_524_000L, -635_000L)))
-        assertThat(move(vertical, 300f, 1_900f)).isEqualTo(PlacementPoint(p3, PointEMU(1_524_000L, 10_306_000L)))
+        assertThat(move(vertical, 300f, -50f)).isEqualTo(PlacementPoint(p1, PointEMU(Emu(1_524_000L), Emu(-635_000L))))
+        assertThat(move(vertical, 300f, 1_900f)).isEqualTo(PlacementPoint(p3, PointEMU(Emu(1_524_000L), Emu(10_306_000L))))
     }
 
     /**
@@ -88,19 +89,19 @@ class InputLayerPageFlowAxisGuardTest : BaseTest() {
     fun horizontalGate_comparesCrossAxis() {
         assertThat(start(horizontal, 700f, 100f)).isNull()
         assertThat(start(horizontal, 700f, 600f)).isNull()
-        assertThat(start(horizontal, 700f, 300f)).isEqualTo(PlacementPoint(p2, PointEMU(4_264_000L, 1_524_000L)))
+        assertThat(start(horizontal, 700f, 300f)).isEqualTo(PlacementPoint(p2, PointEMU(Emu(4_264_000L), Emu(1_524_000L))))
     }
 
     /** 상하 게이트(봉인) — page 1(원점 x 180, 폭 360) 왼쪽 회색 (100, 300) 은 시작하지 않고, (300, 300) 은 (120, 300) px. */
     @Test
     fun verticalGate_comparesCrossAxis() {
         assertThat(start(vertical, 100f, 300f)).isNull()
-        assertThat(start(vertical, 300f, 300f)).isEqualTo(PlacementPoint(p1, PointEMU(1_524_000L, 3_810_000L)))
+        assertThat(start(vertical, 300f, 300f)).isEqualTo(PlacementPoint(p1, PointEMU(Emu(1_524_000L), Emu(3_810_000L))))
     }
 
-    private fun move(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).movePoint(PointPx(x, y))
+    private fun move(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).movePoint(PointPx(Px(x), Px(y)))
 
-    private fun start(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).startPoint(PointPx(x, y))
+    private fun start(resolver: ViewportManagerImpl, x: Float, y: Float): PlacementPoint? = testPlacementHandler(testMapping({ document }, resolver, dpi)).startPoint(PointPx(Px(x), Px(y)))
 
     private fun page(id: PageId, widthPx: Int, heightPx: Int): PermanentPage {
         val run = Run(id = RunId.generate(), text = "", format = TextFormat())

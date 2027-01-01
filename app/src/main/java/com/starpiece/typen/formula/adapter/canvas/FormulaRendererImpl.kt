@@ -13,6 +13,7 @@ import com.starpiece.typen.document.FormulaLayout
 import com.starpiece.typen.document.FormulaPaint
 import com.starpiece.typen.document.FormulaStroke
 import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 import com.starpiece.typen.core.rendering.util.LinePaintConfigurator
@@ -36,14 +37,14 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
     override fun render(
         canvas: Canvas,
         layout: FormulaLayout,
-        originX: Float,
-        baselineY: Float,
+        originX: Px,
+        baselineY: Px,
         runColor: Int,
         mediaContext: RenderMediaContext,
     ) {
         val pass = Pass(canvas, runColor, mediaContext.dpi)
         canvas.save()
-        canvas.translate(originX, baselineY)
+        canvas.translate(originX.value, baselineY.value)
         pass.items(layout.items)
         canvas.restore()
     }
@@ -52,10 +53,7 @@ class FormulaRendererImpl(private val fonts: FormulaGlyphFonts) : FormulaRendere
     private inner class Pass(val canvas: Canvas, val runColor: Int, val dpi: Float) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        /** 점 좌표 성분(EMU)의 매체 px. */
-        fun px(emu: Long): Float = Emu(emu).toPx(dpi).value
-
-        /** 길이의 매체 px. */
+        /** 길이 · 점 좌표 성분(EMU)의 매체 px — Canvas · Paint 인자로 바로 넘기는 수. */
         fun px(length: Emu): Float = length.toPx(dpi).value
 
         fun color(p: FormulaPaint): Int = when (p) {

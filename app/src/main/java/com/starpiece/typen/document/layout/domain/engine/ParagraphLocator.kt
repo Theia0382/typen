@@ -99,7 +99,7 @@ internal class ParagraphLocator(private val metrics: PageLayoutMetrics) {
             val effectiveAffinity = if (affinity == CursorAffinity.Upstream) {
                 val ownerContentArea = metrics.computeContentArea(page.pageSettings)
                 val paragraph = page.flow.paragraphs[paraIndex]
-                val ownerLineLayout = metrics.getOrComputeLineLayout(paragraph, Emu(ownerContentArea.width))
+                val ownerLineLayout = metrics.getOrComputeLineLayout(paragraph, ownerContentArea.width)
                 if (ownerLineLayout.upstreamLineIndexOrNull(charOffset) != null) {
                     CursorAffinity.Upstream
                 } else {

@@ -2317,7 +2317,7 @@ class EditorViewModelTest {
  initialBodies = TestBodies.store
  )
  val command = EditorCommand.MoveCursor(
- target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(0L, 0L))
+ target = CursorTarget.Coordinate(pageId = PageId.generate(), pointPageLocal = PointEMU(Emu(0L), Emu(0L)))
  )
  every {
  editorEngine.execute(any(), any(), any(), command)
@@ -2488,7 +2488,7 @@ class EditorViewModelTest {
  }
 
  private fun holdAnchor(pageId: PageId, index: Int): ViewportHoldAnchor =
- ViewportHoldAnchor(page = ViewportAnchor(pageId, index, PointEMU(1_000L, 2_000L)), text = null)
+ ViewportHoldAnchor(page = ViewportAnchor(pageId, index, PointEMU(Emu(1_000L), Emu(2_000L))), text = null)
 
  private fun stubDeleteOutcome(pageId: PageId, outcome: ExecutionOutcome) {
  every {
@@ -2727,11 +2727,11 @@ class EditorViewModelTest {
  */
  private fun overlayShape(): ShapeElement = ShapeElement(
  id = ElementId.generate(),
- bounds = RectEMU(0L, 0L, 1000L, 1000L),
+ bounds = RectEMU(Emu(0L), Emu(0L), Emu(1000L), Emu(1000L)),
  zOrder = 0,
  shapeType = ShapeType.RECTANGLE,
  geometry = ShapeGeometry(
- vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))
+ vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(1000L), Emu(1000L)))
  ),
  style = ShapeStyle.DEFAULT,
  transform = ElementTransform.IDENTITY

@@ -19,9 +19,9 @@ import com.starpiece.typen.document.SourcePlacement
 class DefaultImageCropGeometry : ImageCropGeometry {
 
     override fun sourcePlacement(bounds: RectEMU, crop: ImageCrop?): SourcePlacement {
-        val w = bounds.width.toDouble()
-        val h = bounds.height.toDouble()
-        val cropOrigin = Vec2(bounds.left.toDouble(), bounds.top.toDouble())
+        val w = bounds.width.value.toDouble()
+        val h = bounds.height.value.toDouble()
+        val cropOrigin = Vec2(bounds.left.value.toDouble(), bounds.top.value.toDouble())
         val identity = SourcePlacement(cropOrigin, Vec2(w, 0.0), Vec2(0.0, h))
         if (crop == null) return identity
         // crop rect 두 변의 source 분율 벡터 — es = TR − TL, fs = BL − TL.
@@ -45,16 +45,16 @@ class DefaultImageCropGeometry : ImageCropGeometry {
     }
 
     override fun cropFor(cropRect: RectEMU, source: SourcePlacement): ImageCrop? {
-        val tl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.top.toDouble())))
-        val tr = snapUnit(source.inverse(Vec2(cropRect.right.toDouble(), cropRect.top.toDouble())))
-        val bl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.bottom.toDouble())))
+        val tl = snapUnit(source.inverse(Vec2(cropRect.left.value.toDouble(), cropRect.top.value.toDouble())))
+        val tr = snapUnit(source.inverse(Vec2(cropRect.right.value.toDouble(), cropRect.top.value.toDouble())))
+        val bl = snapUnit(source.inverse(Vec2(cropRect.left.value.toDouble(), cropRect.bottom.value.toDouble())))
         return cropOf(tl, tr, bl)
     }
 
     override fun cropForImageAxis(cropRect: RectEMU, source: SourcePlacement): ImageCrop? {
-        val tl = snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.top.toDouble())))
-        val tr = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.right.toDouble(), cropRect.top.toDouble()))))
-        val bl = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.left.toDouble(), cropRect.bottom.toDouble()))))
+        val tl = snapUnit(source.inverse(Vec2(cropRect.left.value.toDouble(), cropRect.top.value.toDouble())))
+        val tr = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.right.value.toDouble(), cropRect.top.value.toDouble()))))
+        val bl = foldedOntoAxis(tl, snapUnit(source.inverse(Vec2(cropRect.left.value.toDouble(), cropRect.bottom.value.toDouble()))))
         return cropOf(tl, tr, bl)
     }
 
@@ -102,8 +102,8 @@ class DefaultImageCropGeometry : ImageCropGeometry {
                 planes += insideSourcePlanes(source, corner.point, if (movesX) 1.0 else 0.0, if (movesY) 1.0 else 0.0)
             }
         }
-        val w = base.width.toDouble()
-        val h = base.height.toDouble()
+        val w = base.width.value.toDouble()
+        val h = base.height.value.toDouble()
         when (sx) {
             -1 -> planes += HalfPlane(1.0, 0.0, w - minWidth(source))
             1 -> planes += HalfPlane(-1.0, 0.0, w - minWidth(source))
@@ -116,8 +116,8 @@ class DefaultImageCropGeometry : ImageCropGeometry {
         }
         val target = Vec2(if (sx != 0) totalDx.value.toDouble() else 0.0, if (sy != 0) totalDy.value.toDouble() else 0.0)
         val d = ConvexRegion(planes).nearestPoint(target) ?: return base
-        val dx = Math.round(d.x)
-        val dy = Math.round(d.y)
+        val dx = Emu(Math.round(d.x))
+        val dy = Emu(Math.round(d.y))
         return RectEMU(
             left = if (sx == -1) base.left + dx else base.left,
             top = if (sy == -1) base.top + dy else base.top,
@@ -138,8 +138,8 @@ class DefaultImageCropGeometry : ImageCropGeometry {
         val d = extra?.let { insideSource.intersect(it).nearestPoint(target) }
             ?: insideSource.nearestPoint(target)
             ?: Vec2.ZERO
-        val dx = Math.round(d.x)
-        val dy = Math.round(d.y)
+        val dx = Emu(Math.round(d.x))
+        val dy = Emu(Math.round(d.y))
         return base.offset(dx, dy)
     }
 
@@ -149,11 +149,11 @@ class DefaultImageCropGeometry : ImageCropGeometry {
         val sign = if (det > 0.0) 1.0 else -1.0
         val scaledUnit = det * sign
         val toCenter = Vec2(
-            (cropRect.left + cropRect.right) / 2.0,
-            (cropRect.top + cropRect.bottom) / 2.0
+            (cropRect.left + cropRect.right).value / 2.0,
+            (cropRect.top + cropRect.bottom).value / 2.0
         ) - source.origin
-        val a = cropRect.width / 2.0
-        val b = cropRect.height / 2.0
+        val a = cropRect.width.value / 2.0
+        val b = cropRect.height.value / 2.0
         val centerS = sign * cross(toCenter, source.yAxis)
         val centerT = sign * cross(source.xAxis, toCenter)
         var k = Double.POSITIVE_INFINITY
@@ -207,12 +207,12 @@ class DefaultImageCropGeometry : ImageCropGeometry {
     override fun fitCropRect(cropRect: RectEMU, source: SourcePlacement): RectEMU {
         val k = fitScale(cropRect, source)
         if (k >= 1.0) return cropRect
-        val w = cropRect.width.toDouble()
-        val h = cropRect.height.toDouble()
+        val w = cropRect.width.value.toDouble()
+        val h = cropRect.height.value.toDouble()
         val minScale = maxOf(minWidth(source) / w, minHeight(source) / h)
         val scale = maxOf(k, minScale).coerceAtMost(1.0)
-        val insetX = kotlin.math.ceil(w * (1.0 - scale) / 2.0).toLong()
-        val insetY = kotlin.math.ceil(h * (1.0 - scale) / 2.0).toLong()
+        val insetX = Emu(kotlin.math.ceil(w * (1.0 - scale) / 2.0).toLong())
+        val insetY = Emu(kotlin.math.ceil(h * (1.0 - scale) / 2.0).toLong())
         val shrunk = RectEMU(cropRect.left + insetX, cropRect.top + insetY, cropRect.right - insetX, cropRect.bottom - insetY)
         return if (scale > k) translateCropRect(shrunk, Emu.ZERO, Emu.ZERO, source, null) else shrunk
     }
@@ -222,10 +222,10 @@ class DefaultImageCropGeometry : ImageCropGeometry {
     private class CropCorner(val point: Vec2, val isRight: Boolean, val isBottom: Boolean)
 
     private fun cropCorners(rect: RectEMU): List<CropCorner> = listOf(
-        CropCorner(Vec2(rect.left.toDouble(), rect.top.toDouble()), isRight = false, isBottom = false),
-        CropCorner(Vec2(rect.right.toDouble(), rect.top.toDouble()), isRight = true, isBottom = false),
-        CropCorner(Vec2(rect.left.toDouble(), rect.bottom.toDouble()), isRight = false, isBottom = true),
-        CropCorner(Vec2(rect.right.toDouble(), rect.bottom.toDouble()), isRight = true, isBottom = true)
+        CropCorner(Vec2(rect.left.value.toDouble(), rect.top.value.toDouble()), isRight = false, isBottom = false),
+        CropCorner(Vec2(rect.right.value.toDouble(), rect.top.value.toDouble()), isRight = true, isBottom = false),
+        CropCorner(Vec2(rect.left.value.toDouble(), rect.bottom.value.toDouble()), isRight = false, isBottom = true),
+        CropCorner(Vec2(rect.right.value.toDouble(), rect.bottom.value.toDouble()), isRight = true, isBottom = true)
     )
 
     /**

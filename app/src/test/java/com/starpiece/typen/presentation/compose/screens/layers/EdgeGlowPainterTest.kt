@@ -100,8 +100,8 @@ class EdgeGlowPainterTest : BaseTest() {
 
     @Test
     fun `소수 좌표 변에서 사각형 밖 첫 화소부터 칠하고 사각형 안 마지막 화소는 칠하지 않는다`() {
-        val rect = RectPx(20f, 20f, 120.25f, 160f)
-        val bitmap = draw(listOf(EdgeGlowSegment(rect, PageSide.RIGHT, 60f, 100f, 1f)))
+        val rect = RectPx(Px(20f), Px(20f), Px(120.25f), Px(160f))
+        val bitmap = draw(listOf(EdgeGlowSegment(rect, PageSide.RIGHT, Px(60f), Px(100f), 1f)))
 
         assertAlpha(bitmap, 120, 80, 202, "첫 바깥 화소 d=0.25")
         assertAlpha(bitmap, 119, 80, 0, "사각형 안 마지막 화소")
@@ -109,12 +109,12 @@ class EdgeGlowPainterTest : BaseTest() {
 
     @Test
     fun `왼쪽 · 위 변은 각각 왼쪽 · 위로 번진다`() {
-        val left = draw(listOf(EdgeGlowSegment(RECT, PageSide.LEFT, 60f, 100f, 1f)))
+        val left = draw(listOf(EdgeGlowSegment(RECT, PageSide.LEFT, Px(60f), Px(100f), 1f)))
         assertAlpha(left, 0, 80, 67, "왼쪽 d=19.5")
         assertAlpha(left, 19, 80, 200, "왼쪽 d=0.5")
         assertAlpha(left, 20, 80, 0, "왼쪽 사각형 안")
 
-        val top = draw(listOf(EdgeGlowSegment(RECT, PageSide.TOP, 60f, 100f, 1f)))
+        val top = draw(listOf(EdgeGlowSegment(RECT, PageSide.TOP, Px(60f), Px(100f), 1f)))
         assertAlpha(top, 80, 0, 67, "위 d=19.5")
         assertAlpha(top, 80, 19, 200, "위 d=0.5")
         assertAlpha(top, 80, 20, 0, "위 사각형 안")
@@ -122,7 +122,7 @@ class EdgeGlowPainterTest : BaseTest() {
 
     @Test
     fun `끝점이 모서리 가까이 있으면 끝 원이 모서리를 돌아 옆 변 바깥까지 번진다`() {
-        val bitmap = draw(listOf(EdgeGlowSegment(RECT, PageSide.BOTTOM, 60f, 110f, 1f)))
+        val bitmap = draw(listOf(EdgeGlowSegment(RECT, PageSide.BOTTOM, Px(60f), Px(110f), 1f)))
 
         assertAlpha(bitmap, 125, 155, 87, "아래 변 연장선 위 — 끝점까지 16.14")
         assertAlpha(bitmap, 125, 165, 85, "아래 변 연장선 아래 — 끝점까지 16.45")
@@ -211,12 +211,12 @@ class EdgeGlowPainterTest : BaseTest() {
 
     private companion object {
         val EASE_OUT = CubicBezierEasing(0f, 0f, 0.58f, 1f)
-        val RECT = RectPx(20f, 20f, 120f, 160f)
+        val RECT = RectPx(Px(20f), Px(20f), Px(120f), Px(160f))
         const val RADIUS = 40f
         const val PEAK = 0.8f
 
-        fun right(from: Float, to: Float, alpha: Float = 1f) = EdgeGlowSegment(RECT, PageSide.RIGHT, from, to, alpha)
-        fun bottom(from: Float, to: Float, alpha: Float = 1f) = EdgeGlowSegment(RECT, PageSide.BOTTOM, from, to, alpha)
+        fun right(from: Float, to: Float, alpha: Float = 1f) = EdgeGlowSegment(RECT, PageSide.RIGHT, Px(from), Px(to), alpha)
+        fun bottom(from: Float, to: Float, alpha: Float = 1f) = EdgeGlowSegment(RECT, PageSide.BOTTOM, Px(from), Px(to), alpha)
 
         val CORNER_PAIR = listOf(right(60f, 160f), bottom(60f, 120f))
     }

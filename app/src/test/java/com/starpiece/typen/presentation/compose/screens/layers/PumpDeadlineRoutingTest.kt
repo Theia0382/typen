@@ -193,11 +193,11 @@ class PumpDeadlineRoutingTest : BaseTest() {
     private fun host(): Fixture {
         val shape = ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(pxToEmu(200f), pxToEmu(250f), pxToEmu(300f), pxToEmu(350f)),
+            bounds = RectEMU(Emu(pxToEmu(200f)), Emu(pxToEmu(250f)), Emu(pxToEmu(300f)), Emu(pxToEmu(350f))),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(pxToEmu(200f), pxToEmu(250f)), PointEMU(pxToEmu(300f), pxToEmu(350f)))
+                vertices = listOf(PointEMU(Emu(pxToEmu(200f)), Emu(pxToEmu(250f))), PointEMU(Emu(pxToEmu(300f)), Emu(pxToEmu(350f))))
             ),
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform.IDENTITY
@@ -225,7 +225,7 @@ class PumpDeadlineRoutingTest : BaseTest() {
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, DefaultElementPagePlacement(), DefaultImageCropGeometry(), scope)
         val controllers = ElementControllerSet(shapeController, imageController, hitTestOverlay = { _, point, _ ->
             shape.takeIf {
-                point.x in pxToEmu(200f)..pxToEmu(300f) && point.y in pxToEmu(250f)..pxToEmu(350f)
+                point.x.value in pxToEmu(200f)..pxToEmu(300f) && point.y.value in pxToEmu(250f)..pxToEmu(350f)
             }
         })
         val viewportManager = ViewportManagerImpl(PageFlowAxis.VERTICAL)

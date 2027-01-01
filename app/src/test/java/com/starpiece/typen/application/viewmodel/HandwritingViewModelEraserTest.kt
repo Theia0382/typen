@@ -123,8 +123,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Act — eraser 가 모든 stroke 와 교차하는 충분히 큰 반경.
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 50L,
- eraserCenterY = 50L,
+ eraserCenterX = Emu(50L),
+ eraserCenterY = Emu(50L),
  eraserRadius = Emu(200L)
  )
 
@@ -158,8 +158,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Act
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 50L,
- eraserCenterY = 50L,
+ eraserCenterX = Emu(50L),
+ eraserCenterY = Emu(50L),
  eraserRadius = Emu(100L)
  )
 
@@ -189,8 +189,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Act — eraser 좌표는 (50, 50), 반경 100.
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 50L,
- eraserCenterY = 50L,
+ eraserCenterX = Emu(50L),
+ eraserCenterY = Emu(50L),
  eraserRadius = Emu(100L)
  )
 
@@ -212,8 +212,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Act
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 50L,
- eraserCenterY = 50L,
+ eraserCenterX = Emu(50L),
+ eraserCenterY = Emu(50L),
  eraserRadius = Emu(100L)
  )
 
@@ -240,8 +240,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // Act — 부재 pageId 로 호출.
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 50L,
- eraserCenterY = 50L,
+ eraserCenterX = Emu(50L),
+ eraserCenterY = Emu(50L),
  eraserRadius = Emu(100L)
  )
 
@@ -298,8 +298,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  // (segmentIntersectsCircle 안 `b * b ~ 10^28` 영역 Double widening 안 산술)
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = boundaryCenter,
- eraserCenterY = boundaryCenter,
+ eraserCenterX = Emu(boundaryCenter),
+ eraserCenterY = Emu(boundaryCenter),
  eraserRadius = Emu(boundaryRadius)
  )
 
@@ -330,8 +330,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
 
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 1_500_000L,
- eraserCenterY = 1_000_000L + 254_000L,
+ eraserCenterX = Emu(1_500_000L),
+ eraserCenterY = Emu(1_000_000L + 254_000L),
  eraserRadius = Emu(76_200L)
  )
 
@@ -350,8 +350,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
 
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 1_500_000L,
- eraserCenterY = 1_000_000L + 279_400L,
+ eraserCenterX = Emu(1_500_000L),
+ eraserCenterY = Emu(1_000_000L + 279_400L),
  eraserRadius = Emu(76_200L)
  )
 
@@ -371,8 +371,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(inside))
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 1_500_000L,
- eraserCenterY = 1_000_000L + 133_350L,
+ eraserCenterX = Emu(1_500_000L),
+ eraserCenterY = Emu(1_000_000L + 133_350L),
  eraserRadius = Emu(76_200L)
  )
  verify(exactly = 1) {
@@ -383,8 +383,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(outside))
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 1_500_000L,
- eraserCenterY = 1_000_000L + 146_050L,
+ eraserCenterX = Emu(1_500_000L),
+ eraserCenterY = Emu(1_000_000L + 146_050L),
  eraserRadius = Emu(76_200L)
  )
  verify(exactly = 0) {
@@ -407,9 +407,9 @@ class HandwritingViewModelEraserTest : BaseTest() {
  fun `G2-4 ink allowance is per segment not the whole stroke maximum`() = runTest {
  fun thinThenThickStroke() = testCreateStroke(
  points = listOf(
- StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 0L),
- StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 1L),
- StrokePoint(x = 3_000_000L, y = 1_000_000L, pressure = 1.0f, timestamp = 2L)
+ StrokePoint(x = Emu(1_000_000L), y = Emu(1_000_000L), pressure = 0.0f, timestamp = 0L),
+ StrokePoint(x = Emu(2_000_000L), y = Emu(1_000_000L), pressure = 0.0f, timestamp = 1L),
+ StrokePoint(x = Emu(3_000_000L), y = Emu(1_000_000L), pressure = 1.0f, timestamp = 2L)
  ),
  penType = PenType.PRESSURE_PEN,
  color = 0xFF000000.toInt(),
@@ -420,8 +420,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(besideThin))
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 1_500_000L,
- eraserCenterY = 1_000_000L + 114_300L,
+ eraserCenterX = Emu(1_500_000L),
+ eraserCenterY = Emu(1_000_000L + 114_300L),
  eraserRadius = Emu(76_200L)
  )
  verify(exactly = 0) {
@@ -432,8 +432,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  documentFlow.value = documentWithOverlays(listOf(besideThick))
  handwritingViewModel.eraseStrokeElementsAt(
  pageId = pageId,
- eraserCenterX = 2_500_000L,
- eraserCenterY = 1_000_000L + 127_000L,
+ eraserCenterX = Emu(2_500_000L),
+ eraserCenterY = Emu(1_000_000L + 127_000L),
  eraserRadius = Emu(76_200L)
  )
  verify(exactly = 1) {
@@ -450,7 +450,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = Emu(50L), eraserCenterY = Emu(50L), eraserRadius = Emu(100L))
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
  verifyOrder {
@@ -464,7 +464,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val far = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
  documentFlow.value = documentWithOverlays(listOf(far))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = Emu(50L), eraserCenterY = Emu(50L), eraserRadius = Emu(100L))
 
  verify(exactly = 0) { editorViewModel.beginEraseGroup() }
  verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>()) }
@@ -488,7 +488,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = Emu(50L), eraserCenterY = Emu(50L), eraserRadius = Emu(100L))
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
  verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id)) }
@@ -505,7 +505,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
  documentFlow.value = documentWithOverlays(listOf(stroke))
 
- handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = 50L, eraserCenterY = 50L, eraserRadius = Emu(100L))
+ handwritingViewModel.eraseStrokeElementsAt(pageId = pageId, eraserCenterX = Emu(50L), eraserCenterY = Emu(50L), eraserRadius = Emu(100L))
  main.scheduler.advanceUntilIdle()
 
  verify(exactly = 1) { editorViewModel.beginEraseGroup() }
@@ -534,14 +534,14 @@ class HandwritingViewModelEraserTest : BaseTest() {
 
  return testStroke(
  id = ElementId.generate(),
- bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
+ bounds = RectEMU(left = Emu(startX), top = Emu(startY), right = Emu(endX), bottom = Emu(endY)),
  zOrder = 0,
  penType = PenType.PEN,
  color = 0xFF000000.toInt(),
  baseWidth = 2.0f,
  points = listOf(
- StrokePoint(x = startX, y = startY, pressure = 1.0f, timestamp = 0L),
- StrokePoint(x = endX, y = endY, pressure = 1.0f, timestamp = 1L)
+ StrokePoint(x = Emu(startX), y = Emu(startY), pressure = 1.0f, timestamp = 0L),
+ StrokePoint(x = Emu(endX), y = Emu(endY), pressure = 1.0f, timestamp = 1L)
  )
  )
  }
@@ -557,8 +557,8 @@ class HandwritingViewModelEraserTest : BaseTest() {
  endPressure: Float
  ): StrokeElement = testCreateStroke(
  points = listOf(
- StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = startPressure, timestamp = 0L),
- StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = endPressure, timestamp = 1L)
+ StrokePoint(x = Emu(1_000_000L), y = Emu(1_000_000L), pressure = startPressure, timestamp = 0L),
+ StrokePoint(x = Emu(2_000_000L), y = Emu(1_000_000L), pressure = endPressure, timestamp = 1L)
  ),
  penType = penType,
  color = 0xFF000000.toInt(),

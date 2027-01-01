@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.typen.document.ElementId
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.ImageElement
 import com.starpiece.typen.document.ImageCrop
 import com.starpiece.typen.document.ImageStyle
@@ -66,7 +67,7 @@ class ImageRendererImplCropPreviewTest : BaseTest() {
     private val crop = ImageCrop(left = 0.25f, top = 0.25f, right = 0.75f, bottom = 0.75f)
 
     /** committed bounds (= 현 crop rect). 0.25..0.75 inch @ 160dpi → pixel (40,40,120,120). */
-    private val bounds = RectEMU(left = 228_600L, top = 228_600L, right = 685_800L, bottom = 685_800L)
+    private val bounds = RectEMU(left = Emu(228_600L), top = Emu(228_600L), right = Emu(685_800L), bottom = Emu(685_800L))
 
     /** 독립 손계산 리터럴 — source rect F 꼭짓점 pixel (TL · TR · BR · BL). */
     private val expectedFrameCorners = floatArrayOf(0f, 0f, 160f, 0f, 160f, 160f, 0f, 160f)

@@ -2,6 +2,7 @@ package com.starpiece.typen.core.rendering.testing
 
 import android.graphics.Canvas
 import com.starpiece.typen.document.FormulaLayout
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.core.rendering.FormulaRenderer
 import com.starpiece.typen.core.rendering.RenderMediaContext
 
@@ -21,11 +22,11 @@ class RecordingFormulaRenderer : FormulaRenderer {
     override fun render(
         canvas: Canvas,
         layout: FormulaLayout,
-        originX: Float,
-        baselineY: Float,
+        originX: Px,
+        baselineY: Px,
         runColor: Int,
         mediaContext: RenderMediaContext,
     ) {
-        calls += Call(layout, originX, baselineY, runColor, mediaContext.dpi)
+        calls += Call(layout, originX.value, baselineY.value, runColor, mediaContext.dpi)
     }
 }

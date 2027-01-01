@@ -154,9 +154,9 @@ class PageJumpEffectGateGuardTest : BaseTest() {
         )
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi).value
         val px = fullW.toFloat() / 2f
-        val expectedLeft = (0f - initialEntry.offsetX) * initialEntry.scale +
+        val expectedLeft = (0f - initialEntry.offsetX.value) * initialEntry.scale +
             px * (1f - initialEntry.scale)
-        val expectedRight = (contentWidthPx - initialEntry.offsetX) * initialEntry.scale +
+        val expectedRight = (contentWidthPx - initialEntry.offsetX.value) * initialEntry.scale +
             px * (1f - initialEntry.scale)
 
         val (realLeft, realRight) = measureContentAnchorXEdges(editorCanvasRootX.get())

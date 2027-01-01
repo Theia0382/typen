@@ -1,6 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PointPx
@@ -32,7 +34,7 @@ class PageLocalContentRectsTest : BaseTest() {
     fun `converts rects on first page with zero pageTop`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 2)
         val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
-        val rect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L))
 
         val result = computePageLocalContentRects(
             pageId = document.pages[0].id,
@@ -43,10 +45,10 @@ class PageLocalContentRectsTest : BaseTest() {
 
         assertThat(result).hasSize(1)
         val contentRect = result.single()
-        assertThat(contentRect.left).isWithin(0.01f).of(0f)
-        assertThat(contentRect.top).isWithin(0.01f).of(0f)
-        assertThat(contentRect.right).isWithin(0.01f).of(rightPx)
-        assertThat(contentRect.bottom).isWithin(0.01f).of(bottomPx)
+        assertThat(contentRect.left.value).isWithin(0.01f).of(0f)
+        assertThat(contentRect.top.value).isWithin(0.01f).of(0f)
+        assertThat(contentRect.right.value).isWithin(0.01f).of(rightPx)
+        assertThat(contentRect.bottom.value).isWithin(0.01f).of(bottomPx)
     }
 
     /**
@@ -59,9 +61,9 @@ class PageLocalContentRectsTest : BaseTest() {
         val pageTop = 1000f
         val pageViewports = listOf(
             PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN),
-            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, pageTop))
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(Px(0f), Px(pageTop)))
         )
-        val sameRect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
+        val sameRect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L))
 
         val resultPage1 = computePageLocalContentRects(
             pageId = document.pages[0].id,
@@ -81,20 +83,20 @@ class PageLocalContentRectsTest : BaseTest() {
         val rect1 = resultPage1.single()
         val rect2 = resultPage2.single()
 
-        assertThat(rect1.top).isWithin(0.01f).of(0f)
-        assertThat(rect1.bottom).isWithin(0.01f).of(bottomPx)
-        assertThat(rect2.top).isWithin(0.01f).of(pageTop)
-        assertThat(rect2.bottom).isWithin(0.01f).of(bottomPx + pageTop)
+        assertThat(rect1.top.value).isWithin(0.01f).of(0f)
+        assertThat(rect1.bottom.value).isWithin(0.01f).of(bottomPx)
+        assertThat(rect2.top.value).isWithin(0.01f).of(pageTop)
+        assertThat(rect2.bottom.value).isWithin(0.01f).of(bottomPx + pageTop)
 
         // pageTop 가산 관측 — 두 결과의 y 차이가 pageTop 과 일치.
-        assertThat(rect2.top - rect1.top).isWithin(0.01f).of(pageTop)
-        assertThat(rect2.bottom - rect1.bottom).isWithin(0.01f).of(pageTop)
+        assertThat((rect2.top - rect1.top).value).isWithin(0.01f).of(pageTop)
+        assertThat((rect2.bottom - rect1.bottom).value).isWithin(0.01f).of(pageTop)
 
         // left/right 는 page-local 좌표라 y 전용 pageTop 가산 대상이 아님 — 두 결과가 동일
         // (원점 x 가 0 인 fixture 라 이 leg 는 y 전용 가산만 관측한다 — x 가산은 아래
         // `adds pageOriginContentPx xy on all four edges` 가 별도로 봉인).
-        assertThat(rect2.left).isWithin(0.01f).of(rect1.left)
-        assertThat(rect2.right).isWithin(0.01f).of(rect1.right)
+        assertThat(rect2.left.value).isWithin(0.01f).of(rect1.left.value)
+        assertThat(rect2.right.value).isWithin(0.01f).of(rect1.right.value)
     }
 
     /**
@@ -105,9 +107,9 @@ class PageLocalContentRectsTest : BaseTest() {
     @Test
     fun `adds pageOriginContentPx xy on all four edges`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
-        val origin = PointPx(37f, 500f)
+        val origin = PointPx(Px(37f), Px(500f))
         val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = origin)
-        val rect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
+        val rect = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L))
 
         val result = computePageLocalContentRects(
             pageId = document.pages[0].id,
@@ -118,10 +120,10 @@ class PageLocalContentRectsTest : BaseTest() {
 
         assertThat(result).hasSize(1)
         val contentRect = result.single()
-        assertThat(contentRect.left).isWithin(0.01f).of(37f)
-        assertThat(contentRect.top).isWithin(0.01f).of(500f)
-        assertThat(contentRect.right).isWithin(0.01f).of(rightPx + 37f)
-        assertThat(contentRect.bottom).isWithin(0.01f).of(bottomPx + 500f)
+        assertThat(contentRect.left.value).isWithin(0.01f).of(37f)
+        assertThat(contentRect.top.value).isWithin(0.01f).of(500f)
+        assertThat(contentRect.right.value).isWithin(0.01f).of(rightPx + 37f)
+        assertThat(contentRect.bottom.value).isWithin(0.01f).of(bottomPx + 500f)
     }
 
     @Test
@@ -131,7 +133,7 @@ class PageLocalContentRectsTest : BaseTest() {
 
         val result = computePageLocalContentRects(
             pageId = PageId.generate(), // pageViewports 에 없는 pageId
-            rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)),
+            rects = listOf(RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(1_000_000L), bottom = Emu(500_000L))),
             pageViewports = listOf(page1Viewport),
             dpi = dpi
         )

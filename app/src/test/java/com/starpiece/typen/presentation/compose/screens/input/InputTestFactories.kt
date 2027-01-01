@@ -98,7 +98,7 @@ internal fun testTextInputHandler(
         viewportSizeProvider = { IntSize.Zero },
         onViewportTransform = {}
     ),
-    edgeBandPx = 0f,
+    edgeBandPx = Px(0f),
     density = 1f
 )
 
@@ -166,11 +166,11 @@ internal fun testLassoHandler(
     mapping = mapping,
     lasso = lasso,
     kinds = { LassoKind.entries.toSet() },
-    touchSlop = touchSlop,
+    touchSlop = Px(touchSlop),
     onLongPress = onLongPress,
     onSelectionChanging = {}
 )
 
 /** 첫 down 에서 [elapsedMillis] 지난 프레임. */
 internal fun drawingSample(x: Float, y: Float, pressure: Float = 1f, elapsedMillis: Long = 0L): DrawingSample =
-    DrawingSample(PointPx(x, y), pressure, elapsedMillis, movedPx = 0f)
+    DrawingSample(PointPx(Px(x), Px(y)), pressure, elapsedMillis, movedPx = Px(0f))

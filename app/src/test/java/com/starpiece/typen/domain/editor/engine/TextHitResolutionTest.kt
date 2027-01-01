@@ -1,6 +1,7 @@
 package com.starpiece.typen.domain.editor.engine
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.DocumentId
 import com.starpiece.typen.document.PageId
@@ -32,7 +33,7 @@ class TextHitResolutionTest {
 
     private val pageId = PageId.generate()
     private val paragraphId = ParagraphId.generate()
-    private val point = PointEMU(100L, 200L)
+    private val point = PointEMU(Emu(100L), Emu(200L))
 
     private fun document(text: String, lineSpacing: Float = 1.0f, id: ParagraphId = paragraphId): Document {
         val paragraph = Paragraph(

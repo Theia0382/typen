@@ -194,19 +194,19 @@ class EditorCanvasReleaseGateInstrumentedTest {
         val firstPageId: PageId = (editorViewModel.document.value.pages.first() as PermanentPage).id
         s1 = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(0L, 0L), PointEMU(200_000L, 200_000L)),
+            vertices = listOf(PointEMU(Emu(0L), Emu(0L)), PointEMU(Emu(200_000L), Emu(200_000L))),
             style = ShapeStyle.DEFAULT
         )
         s2 = makeShapeElement(
             type = ShapeType.RECTANGLE,
-            vertices = listOf(PointEMU(400_000L, 400_000L), PointEMU(600_000L, 600_000L)),
+            vertices = listOf(PointEMU(Emu(400_000L), Emu(400_000L)), PointEMU(Emu(600_000L), Emu(600_000L))),
             style = ShapeStyle.DEFAULT
         )
         val imageKey = BodyKey.newMedia(MediaFormat.PNG)
         bodies.pin(imageKey, MediaBody(MediaBytes(byteArrayOf(1, 2, 3, 4))))
         image = ImageElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = 800_000L, top = 800_000L, right = 1_000_000L, bottom = 1_100_000L),
+            bounds = RectEMU(left = Emu(800_000L), top = Emu(800_000L), right = Emu(1_000_000L), bottom = Emu(1_100_000L)),
             zOrder = 0,
             body = imageKey,
             mimeType = "image/png",

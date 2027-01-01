@@ -5,6 +5,7 @@ import com.starpiece.typen.core.rendering.RenderTarget
 import com.starpiece.typen.core.rendering.image.cache.ImageBitmapCache
 import com.starpiece.typen.core.rendering.image.lod.BitmapImageLodEncoder
 import com.starpiece.typen.core.rendering.image.rendering.ImageRendererImpl
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.storage.adapter.typen.testing.Typen27TestWriter
 import com.starpiece.typen.document.storage.adapter.typen.testing.deserialize
 import com.starpiece.typen.document.storage.adapter.typen.testing.testTypenSerializer
@@ -68,7 +69,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
 
     private fun image(id: String, referenceKey: String, bytes: ByteArray): ImageElement = testImage(
         id = ElementId(id),
-        bounds = RectEMU(left = 0, top = 0, right = 914_400, bottom = 914_400),
+        bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(914_400), bottom = Emu(914_400)),
         zOrder = 0,
         media = testMedia(referenceKey, bytes),
         mimeType = "image/png"
@@ -106,7 +107,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
         val element = { id: String ->
             testImage(
                 id = ElementId(id),
-                bounds = RectEMU(left = 0, top = 0, right = 914_400, bottom = 914_400),
+                bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(914_400), bottom = Emu(914_400)),
                 zOrder = 0,
                 media = media,
                 mimeType = "image/png"
@@ -163,7 +164,7 @@ class ImageBodyOpenGuardTest : BaseTest() {
 
     private fun lodOnly(lod: ImageLod): ImageElement = ImageElement(
         id = ElementId("lod-only"),
-        bounds = RectEMU(left = 0, top = 0, right = 914_400, bottom = 914_400),
+        bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(914_400), bottom = Emu(914_400)),
         zOrder = 0,
         body = testMedia("media/img-lod-only.png").key,
         mimeType = "image/png",

@@ -218,7 +218,7 @@ private fun formula(source: String, display: FormulaDisplay, format: TextFormat)
 
 /** 왼쪽 위와 크기를 mm 로 준 사각형. */
 private fun box(left: Long, top: Long, width: Long, height: Long) =
-    RectEMU(left * MM, top * MM, (left + width) * MM, (top + height) * MM)
+    RectEMU(Emu(left * MM), Emu(top * MM), Emu((left + width) * MM), Emu((top + height) * MM))
 
 private fun shape(type: ShapeType, bounds: RectEMU, line: LineStyle, fill: FillStyle, rotation: Float = 0f): PageElement = ShapeElement(
     id = ElementId.generate(),
@@ -262,8 +262,8 @@ private fun wave(pen: PenType, color: Int, width: Float, left: Long, top: Long, 
     val points = (0..steps).map { step ->
         val t = step.toDouble() / steps
         StrokePoint(
-            x = left * MM + (length * MM * t).toLong(),
-            y = top * MM + (amplitude * MM * sin(t * 6 * PI)).toLong(),
+            x = Emu(left * MM + (length * MM * t).toLong()),
+            y = Emu(top * MM + (amplitude * MM * sin(t * 6 * PI)).toLong()),
             pressure = (0.6 + 0.4 * sin(t * 4 * PI)).toFloat(),
             timestamp = step * 8L,
         )

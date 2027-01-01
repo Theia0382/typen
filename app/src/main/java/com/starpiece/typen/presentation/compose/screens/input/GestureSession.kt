@@ -1,8 +1,8 @@
 package com.starpiece.typen.presentation.compose.screens.input
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageId
 import com.starpiece.typen.viewport.PointPx
@@ -110,7 +110,7 @@ internal interface SelectionDragSignal {
 internal class SelectionDragSession(
     val downPx: PointPx,
     private val viewportSizeProvider: () -> IntSize,
-    private val edgeBandPx: Float
+    private val edgeBandPx: Px
 ) : SelectionDragSignal {
     /** 잡은 선택 끝. 잡기가 성립하지 않았으면 `null`. */
     var edge: SelectionEdge? = null
@@ -143,7 +143,7 @@ internal class SelectionDragSession(
     override fun edgeTickPointer(): PointPx? {
         if (!edgeArmed) return null
         val pointer = lastPointerPx ?: return null
-        return pointer.takeIf { edgeVector(Offset(it.x, it.y), viewportSizeProvider(), edgeBandPx) != null }
+        return pointer.takeIf { edgeVector(it, viewportSizeProvider(), edgeBandPx) != null }
     }
 }
 

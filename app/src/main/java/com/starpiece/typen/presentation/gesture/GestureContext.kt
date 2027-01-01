@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.gesture
 
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.presentation.input.InputMode
 
 /**
@@ -27,7 +28,7 @@ data class GestureContext(
     val fingerAsPenEnabled: Boolean,
     val shapeAvailable: Boolean,
     val hitTarget: HitTarget,
-    val touchSlop: Float,
+    val touchSlop: Px,
     val tapCount: Int = 1,
     val placementActive: Boolean = false,
     val cropSessionActive: Boolean = false

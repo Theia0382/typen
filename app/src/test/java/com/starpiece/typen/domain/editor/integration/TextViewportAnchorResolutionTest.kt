@@ -2,6 +2,7 @@ package com.starpiece.typen.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.PointEMU
 import com.starpiece.typen.document.model.Document
 import com.starpiece.typen.document.PageSettings
@@ -71,7 +72,7 @@ class TextViewportAnchorResolutionTest {
         val anchor = ViewportAnchor(
             pageId = caret.pageId,
             pageIndex = doc.pages.indexOfFirst { it.id == caret.pageId },
-            point = PointEMU(caret.rect.left + 10_000L, caret.rect.top + 20_000L)
+            point = PointEMU(caret.rect.left + Emu(10_000L), caret.rect.top + Emu(20_000L))
         )
         return anchor to Cursor(p10.id, 1)
     }
@@ -139,7 +140,7 @@ class TextViewportAnchorResolutionTest {
         val outside = ViewportAnchor(
             pageId = owner.ephemeralPageIds[1],
             pageIndex = 2,
-            point = PointEMU(50_000L, -1_000_000L)
+            point = PointEMU(Emu(50_000L), Emu(-1_000_000L))
         )
 
         assertThat(captureTextViewportAnchor(doc, layoutEngine, outside)).isNull()

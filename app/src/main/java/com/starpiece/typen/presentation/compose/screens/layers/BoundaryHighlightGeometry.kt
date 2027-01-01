@@ -1,5 +1,6 @@
 package com.starpiece.typen.presentation.compose.screens.layers
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.RectEMU
 import com.starpiece.typen.document.PageSide
 import com.starpiece.typen.viewport.PointPx
@@ -15,12 +16,20 @@ import com.starpiece.typen.viewport.RectPx
  * @param side 막힌 변.
  * @return 변 방향 구간 (page-local EMU, `first ≤ last`).
  */
-internal fun contactSpanEmu(contactBounds: RectEMU, page: RectEMU, side: PageSide): LongRange = when (side) {
+internal fun contactSpanEmu(contactBounds: RectEMU, page: RectEMU, side: PageSide): ContactSpanEmu = when (side) {
     PageSide.LEFT, PageSide.RIGHT ->
-        contactBounds.top.coerceIn(page.top, page.bottom)..contactBounds.bottom.coerceIn(page.top, page.bottom)
+        ContactSpanEmu(contactBounds.top.coerceIn(page.top, page.bottom), contactBounds.bottom.coerceIn(page.top, page.bottom))
     PageSide.TOP, PageSide.BOTTOM ->
-        contactBounds.left.coerceIn(page.left, page.right)..contactBounds.right.coerceIn(page.left, page.right)
+        ContactSpanEmu(contactBounds.left.coerceIn(page.left, page.right), contactBounds.right.coerceIn(page.left, page.right))
 }
+
+/**
+ * 페이지 변 방향의 닫힌 구간 `[first, last]` — [contactSpanEmu] 의 결과 (page-local EMU).
+ *
+ * @property first 구간 시작 (EMU)
+ * @property last 구간 끝 — 구간에 든다 (EMU)
+ */
+internal data class ContactSpanEmu(val first: Emu, val last: Emu)
 
 /**
  * 막힌 [side] 의 빛 선분 — 페이지 사각형(content px)의 그 변 위 접촉 구간 [span] 이다. 위치는 위치 합성 함수
@@ -39,7 +48,7 @@ internal fun boundaryGlowSegment(
     pageOriginContentPx: PointPx,
     page: RectEMU,
     side: PageSide,
-    span: LongRange,
+    span: ContactSpanEmu,
     dpi: Float,
     alpha: Float
 ): EdgeGlowSegment {

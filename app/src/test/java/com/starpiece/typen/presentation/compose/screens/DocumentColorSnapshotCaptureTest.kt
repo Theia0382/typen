@@ -1,5 +1,7 @@
 package com.starpiece.typen.presentation.compose.screens
 
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Px
 import com.starpiece.typen.viewport.PageFlowAxis
 import com.starpiece.typen.viewport.TransformState
 import com.starpiece.typen.document.layout.domain.testing.TestFormulaFonts
@@ -104,7 +106,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Test
     fun `그림은 편집 캔버스 정변환과 같은 자리에 문서만 그린다 — 도형 · 흰 용지 · 페이지 밖 투명`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
-        val transform = TransformState(scale = 2f, offsetX = -150f, offsetY = -125f)
+        val transform = TransformState(scale = 2f, offsetX = Px(-150f), offsetY = Px(-125f))
         val viewport = IntSize(400, 300)
 
         val snapshot = capture(stack, transform, viewport, origin = IntOffset(0, 0))
@@ -125,7 +127,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Test
     fun `고를 영역은 가시 페이지와 viewport 의 교집합이고 원점은 viewport 화면 좌표다`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
-        val transform = TransformState(scale = 2f, offsetX = -150f, offsetY = -125f)
+        val transform = TransformState(scale = 2f, offsetX = Px(-150f), offsetY = Px(-125f))
 
         val snapshot = capture(stack, transform, IntSize(400, 300), origin = IntOffset(37, 81))
 
@@ -145,7 +147,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Test
     fun `고를 영역의 오른쪽 · 아래 변은 내림으로 안쪽 정수화된다`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
-        val transform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+        val transform = TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f))
 
         val snapshot = capture(stack, transform, IntSize(400, 600), origin = IntOffset(0, 0))
 
@@ -161,7 +163,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Test
     fun `고를 영역의 왼쪽 · 위 변은 올림으로 안쪽 정수화된다`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
-        val transform = TransformState(scale = 1f, offsetX = -10.4f, offsetY = -20.6f)
+        val transform = TransformState(scale = 1f, offsetX = Px(-10.4f), offsetY = Px(-20.6f))
 
         val snapshot = capture(stack, transform, IntSize(400, 300), origin = IntOffset(0, 0))
 
@@ -189,7 +191,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
 
         val zoomedIn = capture(
-            stack, TransformState(scale = 2f, offsetX = -150f, offsetY = -125f), IntSize(400, 300), origin = IntOffset(0, 0)
+            stack, TransformState(scale = 2f, offsetX = Px(-150f), offsetY = Px(-125f)), IntSize(400, 300), origin = IntOffset(0, 0)
         )
         assertWithMessage("스냅샷이 만들어져야 한다").that(zoomedIn).isNotNull()
         val edge = zoomedIn!!.bitmap
@@ -201,7 +203,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         assertWithMessage("용지 바로 위 밖 (300,99)").that(edge.getPixel(300, 99)).isEqualTo(0x00000000)
 
         val zoomedOut = capture(
-            stack, TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f), IntSize(400, 600), origin = IntOffset(0, 0)
+            stack, TransformState(scale = 0.5f, offsetX = Px(0f), offsetY = Px(0f)), IntSize(400, 600), origin = IntOffset(0, 0)
         )
         assertWithMessage("스냅샷이 만들어져야 한다").that(zoomedOut).isNotNull()
         assertWithMessage("페이지 오른쪽 밖 (398,300)")
@@ -245,7 +247,7 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     @Test
     fun `가시 페이지가 viewport 와 겹치지 않으면 null 이다`() {
         val stack = stackAssembler.assembleIsolated(redSquareDocument())
-        val transform = TransformState(scale = 1f, offsetX = 1000f, offsetY = 0f)
+        val transform = TransformState(scale = 1f, offsetX = Px(1000f), offsetY = Px(0f))
         val viewport = IntSize(400, 300)
         val viewportPages = viewportManager.getPageViewports(
             document = stack.document,
@@ -338,11 +340,11 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
     private fun redSquareDocument(): Document {
         val square = ShapeElement(
             id = ElementId("shape-eyedropper-capture"),
-            bounds = RectEMU(left = 300_000, top = 300_000, right = 1_200_000, bottom = 1_200_000),
+            bounds = RectEMU(left = Emu(300_000), top = Emu(300_000), right = Emu(1_200_000), bottom = Emu(1_200_000)),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(300_000, 300_000), PointEMU(1_200_000, 1_200_000))
+                vertices = listOf(PointEMU(Emu(300_000), Emu(300_000)), PointEMU(Emu(1_200_000), Emu(1_200_000)))
             ),
             style = ShapeStyle.DEFAULT.withFillColor(Color.RED)
         )

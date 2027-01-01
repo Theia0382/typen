@@ -1,5 +1,6 @@
 package com.starpiece.typen.core.rendering.image.rendering
 
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.Pt
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -73,7 +74,7 @@ class ImageRendererImplBorderTest : BaseTest() {
 
     private fun imageElement(id: String, border: LineStyle?): ImageElement = testImage(
         id = ElementId(id),
-        bounds = RectEMU(left = 0L, top = 0L, right = 914_400L, bottom = 914_400L),
+        bounds = RectEMU(left = Emu(0L), top = Emu(0L), right = Emu(914_400L), bottom = Emu(914_400L)),
         zOrder = 0,
         media = testMedia("media/img-$id.png"),
         mimeType = "image/png",

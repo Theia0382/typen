@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class HandlePositionNearestHitTest {
 
-    private val bounds = RectEMU(left = 0, top = 0, right = 1_000_000, bottom = 1_000_000)
+    private val bounds = RectEMU(left = Emu(0), top = Emu(0), right = Emu(1_000_000), bottom = Emu(1_000_000))
 
     @Test
     fun `findHandleAt should return nearest handle not first match when rotation center is within top center radius`() {
@@ -26,8 +26,8 @@ class HandlePositionNearestHitTest {
         val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = Emu(180_000L), includeEdgeMidpoints = true)
 
         val result = HandlePosition.findHandleAt(
-            x = 500_000L,
-            y = -180_000L,
+            x = Emu(500_000L),
+            y = Emu(-180_000L),
             handles = handles,
             radius = Emu(200_000)
         )
@@ -43,8 +43,8 @@ class HandlePositionNearestHitTest {
         val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = Emu(180_000L), includeEdgeMidpoints = true)
 
         val result = HandlePosition.findHandleAt(
-            x = 750_000L,
-            y = 1_000_000L,
+            x = Emu(750_000L),
+            y = Emu(1_000_000L),
             handles = handles,
             radius = Emu(300_000)
         )
@@ -66,7 +66,7 @@ class HandlePositionNearestHitTest {
             HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT,
             HandlePosition.ROTATION
         ).inOrder()
-        assertThat(HandlePosition.findHandleAt(x = 500_000L, y = 0L, handles = handles, radius = Emu(100_000))).isNull()
+        assertThat(HandlePosition.findHandleAt(x = Emu(500_000L), y = Emu(0L), handles = handles, radius = Emu(100_000))).isNull()
         assertThat(
             HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = Emu(180_000L), includeEdgeMidpoints = true).keys
         ).hasSize(9)

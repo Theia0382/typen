@@ -70,12 +70,12 @@ class LayoutEngineImplLayoutTest {
         )
         val area = engine.computeContentArea(settings)
 
-        assertThat(area.left).isEqualTo(50_000)
-        assertThat(area.top).isEqualTo(100_000)
-        assertThat(area.right).isEqualTo(950_000)
-        assertThat(area.bottom).isEqualTo(1_900_000)
-        assertThat(area.width).isEqualTo(900_000)
-        assertThat(area.height).isEqualTo(1_800_000)
+        assertThat(area.left).isEqualTo(Emu(50_000))
+        assertThat(area.top).isEqualTo(Emu(100_000))
+        assertThat(area.right).isEqualTo(Emu(950_000))
+        assertThat(area.bottom).isEqualTo(Emu(1_900_000))
+        assertThat(area.width).isEqualTo(Emu(900_000))
+        assertThat(area.height).isEqualTo(Emu(1_800_000))
     }
 
     @Test
@@ -84,10 +84,10 @@ class LayoutEngineImplLayoutTest {
         val settings = LayoutEngineV2Fixtures.pageSettingsZeroMargin()
         val area = engine.computeContentArea(settings)
 
-        assertThat(area.left).isEqualTo(0)
-        assertThat(area.top).isEqualTo(0)
-        assertThat(area.right).isEqualTo(PageSize.A4.widthEmu.value.toInt())
-        assertThat(area.bottom).isEqualTo(PageSize.A4.heightEmu.value.toInt())
+        assertThat(area.left).isEqualTo(Emu(0))
+        assertThat(area.top).isEqualTo(Emu(0))
+        assertThat(area.right).isEqualTo(PageSize.A4.widthEmu)
+        assertThat(area.bottom).isEqualTo(PageSize.A4.heightEmu)
     }
 
     @Test
@@ -96,10 +96,10 @@ class LayoutEngineImplLayoutTest {
         val area = engine.computeContentArea(PageSettings.DEFAULT)
 
         // A4 = 7,560,000 × 10,692,000 EMU, margin 40mm = 1,440,000 EMU
-        assertThat(area.left).isEqualTo(1_440_000)
-        assertThat(area.top).isEqualTo(1_440_000)
-        assertThat(area.right).isEqualTo(7_560_000 - 1_440_000)
-        assertThat(area.bottom).isEqualTo(10_692_000 - 1_440_000)
+        assertThat(area.left).isEqualTo(Emu(1_440_000))
+        assertThat(area.top).isEqualTo(Emu(1_440_000))
+        assertThat(area.right).isEqualTo(Emu((7_560_000 - 1_440_000).toLong()))
+        assertThat(area.bottom).isEqualTo(Emu((10_692_000 - 1_440_000).toLong()))
     }
 
     @Test
@@ -111,8 +111,8 @@ class LayoutEngineImplLayoutTest {
         )
         val area = engine.computeContentArea(settings)
         // A5 = 5,328,000 × 7,560,000 EMU
-        assertThat(area.width).isEqualTo(5_328_000)
-        assertThat(area.height).isEqualTo(7_560_000)
+        assertThat(area.width).isEqualTo(Emu(5_328_000))
+        assertThat(area.height).isEqualTo(Emu(7_560_000))
     }
 
     // ============================================================

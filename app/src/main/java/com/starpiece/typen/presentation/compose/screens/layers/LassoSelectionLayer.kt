@@ -190,10 +190,10 @@ internal fun LassoSelectionLayer(
         val translation: GraphicsLayerScope.() -> Unit = {
             val preview = movePreview()
             val owner = ownerOrigin
-            val t = if (preview == null || owner == null) PointPx(0f, 0f)
+            val t = if (preview == null || owner == null) PointPx.ORIGIN
             else bundleLayerTranslationPx(preview.offsetEmu, owner, sourceOrigin, dpi)
-            translationX = t.x
-            translationY = t.y
+            translationX = t.x.value
+            translationY = t.y.value
         }
         // 본체 노드 — 끄는 동안이면 잡은 element 전부(자르지 않음), 멈춰 있으면 고른 획의 소유 페이지 밖 몫만.
         val pageRectEmu = remember(document, d.pageId) { document.findPage(d.pageId)?.pageSettings?.pageSize?.toRectEMU() }
@@ -234,7 +234,7 @@ internal fun LassoSelectionLayer(
             val rect = RectPx.fromPageLocal(bounds, sourceOrigin, dpi)
             applyDash(borderPaint, lassoDashChrome(density, scaleProvider()))
             drawIntoCanvas { composeCanvas ->
-                composeCanvas.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, borderPaint)
+                composeCanvas.nativeCanvas.drawRect(rect.left.value, rect.top.value, rect.right.value, rect.bottom.value, borderPaint)
             }
         }
     }
@@ -257,7 +257,7 @@ internal fun drawBundleBodies(
 ) {
     val saveCount = canvas.save()
     try {
-        canvas.translate(origin.x, origin.y)
+        canvas.translate(origin.x.value, origin.y.value)
         for (element in elements) {
             when (element) {
                 is StrokeElement -> strokeRenderer.render(canvas, element, mediaContext)
@@ -302,7 +302,7 @@ internal fun drawOffPageStrokeBodies(
     if (offPage.isEmpty()) return
     val saveCount = canvas.save()
     try {
-        canvas.translate(origin.x, origin.y)
+        canvas.translate(origin.x.value, origin.y.value)
         canvas.clipOutRect(pageRectEmu.toMediaRectF(dpi))
         for (element in offPage) {
             strokeRenderer.render(canvas, element, mediaContext)

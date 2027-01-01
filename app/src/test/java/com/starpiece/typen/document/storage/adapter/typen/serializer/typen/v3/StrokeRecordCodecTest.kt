@@ -1,6 +1,7 @@
 package com.starpiece.typen.document.storage.adapter.typen.serializer.typen.v3
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.typen.document.Emu
 import com.starpiece.typen.document.StrokeBody
 import com.starpiece.typen.document.StrokeLod
 import com.starpiece.typen.document.CorruptedContainerException
@@ -24,8 +25,8 @@ class StrokeRecordCodecTest {
 
     private val body = StrokeBody(
         listOf(
-            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 1000),
-            StrokePoint(x = 3, y = -2, pressure = 1.0f, timestamp = 1008),
+            StrokePoint(x = Emu(0), y = Emu(0), pressure = 0.5f, timestamp = 1000),
+            StrokePoint(x = Emu(3), y = Emu(-2), pressure = 1.0f, timestamp = 1008),
         )
     )
 
@@ -57,16 +58,16 @@ class StrokeRecordCodecTest {
     fun bodyPayload_keepsPressureBitsAndLongCoordinates() {
         val odd = StrokeBody(
             listOf(
-                StrokePoint(x = Long.MAX_VALUE / 2, y = Long.MIN_VALUE / 2, pressure = Float.fromBits(0x3EAAAAAB), timestamp = 0),
-                StrokePoint(x = -1, y = 1, pressure = -0.0f, timestamp = -5),
+                StrokePoint(x = Emu(Long.MAX_VALUE / 2), y = Emu(Long.MIN_VALUE / 2), pressure = Float.fromBits(0x3EAAAAAB), timestamp = 0),
+                StrokePoint(x = Emu(-1), y = Emu(1), pressure = -0.0f, timestamp = -5),
             )
         )
 
         val encoded = StrokeBodyCodec(VarInt()).encodePayload(odd)
         val decoded = StrokeBodyCodec(VarInt()).decodePayload(encoded, 0, encoded.size, "test").points
 
-        assertThat(decoded.map { it.x }).containsExactly(Long.MAX_VALUE / 2, -1L).inOrder()
-        assertThat(decoded.map { it.y }).containsExactly(Long.MIN_VALUE / 2, 1L).inOrder()
+        assertThat(decoded.map { it.x.value }).containsExactly(Long.MAX_VALUE / 2, -1L).inOrder()
+        assertThat(decoded.map { it.y.value }).containsExactly(Long.MIN_VALUE / 2, 1L).inOrder()
         assertThat(decoded.map { it.pressure.toRawBits() }).containsExactly(0x3EAAAAAB, (-0.0f).toRawBits()).inOrder()
         assertThat(decoded.map { it.timestamp }).containsExactly(0L, -5L).inOrder()
     }

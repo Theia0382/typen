@@ -372,12 +372,12 @@ class FormulaEditingTest {
         val pageId = document.pages.first().id
         val stub = StubLayoutEngine().apply {
             stubTextHitResult = TextHitResult(p.id, 0, 0, 1, 2)
-            stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(RectEMU(0, 0, 100, 100))))
+            stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)))))
         }
         val engine = EditorEngineImpl(layoutEngine = stub, pageTranslation = DefaultElementPageTranslation())
         val cursor = Cursor(p.id, 0)
 
-        val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(50, 50)))
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50))))
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.WordSelected)
         assertThat(result.selection).isEqualTo(Selection(Cursor(p.id, 2), Cursor(p.id, 3)))
@@ -390,12 +390,12 @@ class FormulaEditingTest {
         val pageId = document.pages.first().id
         val stub = StubLayoutEngine().apply {
             stubTextHitResult = TextHitResult(p.id, 0, 0, 2, 3)
-            stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(RectEMU(0, 0, 100, 100))))
+            stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(RectEMU(Emu(0), Emu(0), Emu(100), Emu(100)))))
         }
         val cursor = Cursor(p.id, 0)
 
         val result = EditorEngineImpl(layoutEngine = stub, pageTranslation = DefaultElementPageTranslation())
-            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(50, 50)))
+            .execute(document, cursor, Selection.collapsed(cursor), EditorCommand.SelectWordAt(pageId, PointEMU(Emu(50), Emu(50))))
 
         assertThat(result.selection).isEqualTo(Selection(Cursor(p.id, 3), Cursor(p.id, 5)))
     }
