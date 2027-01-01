@@ -1,0 +1,6 @@
+import com.starpiece.typen.document.Pt
+import com.starpiece.typen.document.Px
+
+fun draw(width: Px) = width.value
+
+fun call() = draw(Pt(1f)) // EXPECT-ERROR: mismatch

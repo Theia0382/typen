@@ -25,18 +25,14 @@ internal class CodeModelReader(
 ) {
 
     private val basePath = basePackage.replace('.', '/')
+    private val paths = PackagePaths(basePackage)
 
     /** 코드를 읽는다. */
     fun read(): CodeModel {
         val sourceFiles = sources.files().associateBy { it.path }
         val all = classes.read().map(BytecodeClass::parse).associateBy { it.name }
-        val fileOfClass = HashMap<String, String?>()
-        // 중첩 클래스는 바깥 클래스의 파일에 붙인다 — 인라인 함수의 본문을 옮겨 만든 클래스(`…$$inlined$map$1`)는 소스 파일
-        // 이름으로 그 인라인 함수의 파일을 적는다. 바깥 클래스가 없는 클래스(`ComposableSingletons$XKt`)는 자기가 적은 이름을 쓴다
-        fun fileOf(name: String): String? = fileOfClass.getOrPut(name) {
-            val top = name.substringBeforeLast('/') + "/" + name.substringAfterLast('/').substringBefore('$')
-            if (top != name && top in all) fileOf(top) else all[name]?.sourceFile?.let { packagePathOf(name) + it }
-        }
+        val classSourceFiles = ClassSourceFiles(paths, all)
+        fun fileOf(name: String): String? = classSourceFiles.fileOf(name)
         val product = all.values.filter { fileOf(it.name) in sourceFiles }
         val shapes = product.associate { it.name to kinds.shapeOf(it) }
 
@@ -164,14 +160,8 @@ internal class CodeModelReader(
         return false
     }
 
-    /** 앱 패키지 아래 경로의 폴더 부분(`document/model/`, 앱 패키지 바로 아래면 빈 문자열). */
-    private fun packagePathOf(internalName: String): String {
-        val folder = internalName.substringBeforeLast('/', "")
-        return if (folder == basePath) "" else folder.removePrefix("$basePath/") + "/"
-    }
-
     private fun declarationName(internalName: String, simpleName: String): String {
-        val folder = packagePathOf(internalName).trimEnd('/')
+        val folder = paths.folderOf(internalName).trimEnd('/')
         return if (folder.isEmpty()) simpleName else folder.replace('/', '.') + "." + simpleName
     }
 

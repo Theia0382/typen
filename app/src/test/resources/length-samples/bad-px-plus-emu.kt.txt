@@ -1,0 +1,4 @@
+import com.starpiece.typen.document.Emu
+import com.starpiece.typen.document.Pt
+
+fun sum() = Pt(1f).toPx(160f) + Emu(1) // EXPECT-ERROR: mismatch
